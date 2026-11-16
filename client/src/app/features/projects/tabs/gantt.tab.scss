@@ -1,0 +1,53 @@
+:host { display: block; }
+.toolbar { gap: var(--fyr-space-8); }
+.field.inline { flex-direction: row; align-items: center; gap: var(--fyr-space-8); }
+.reasons { margin: 4px 0 0; padding-left: 18px; }
+.legend { gap: var(--fyr-space-16); font-size: 0.8125rem; color: var(--fyr-text-muted); }
+.lg { display: inline-flex; align-items: center; gap: 6px; }
+.sw { display: inline-block; width: 22px; height: 10px; border-radius: 3px; }
+.sw.committed { background: #FF755F; }
+.sw.tentative { background: repeating-linear-gradient(45deg, #FFC475 0 4px, transparent 4px 7px); border: 1px solid #FFC475; }
+.sw.computed { border: 1px dashed var(--fyr-text-muted); }
+.sw.critical { background: #9F342E; }
+.sw.ghost { background: var(--fyr-text-muted); opacity: 0.5; height: 5px; }
+.diamond-sw { width: 10px; height: 10px; background: #322337; transform: rotate(45deg); display: inline-block; }
+.today-sw { width: 2px; height: 14px; background: #FF755F; display: inline-block; }
+
+.gantt { position: relative; overflow: auto; height: min(68vh, 720px); border: 1px solid var(--fyr-border); border-radius: var(--fyr-radius-12); background: var(--fyr-surface); }
+.gantt:focus-visible { outline: 2px solid var(--fyr-focus); }
+.g-head { position: sticky; top: 0; z-index: 4; display: flex; height: 32px; background: var(--fyr-surface); border-bottom: 1px solid var(--fyr-border); }
+.g-label { position: sticky; left: 0; z-index: 3; flex: none; display: flex; align-items: center; gap: 6px; padding-right: 8px;
+  background: var(--fyr-surface); border-right: 1px solid var(--fyr-border); overflow: hidden; height: 100%; }
+.g-label.head { font-weight: 700; color: var(--fyr-text-muted); padding-left: 8px; font-size: 0.8125rem; }
+.g-ticks { position: relative; flex: none; height: 100%; }
+.tick { position: absolute; top: 0; bottom: 0; padding: 8px 0 0 3px; font: 0.6875rem var(--fyr-font-numeric); color: var(--fyr-text-muted); border-left: 1px solid var(--fyr-border); white-space: nowrap; }
+.tick.major { color: var(--fyr-text); font-weight: 700; }
+.g-body { position: relative; }
+.g-chart { position: absolute; top: 0; }
+.nonwork { position: absolute; top: 0; bottom: 0; width: 32px; background: var(--fyr-surface-2); }
+.today { position: absolute; top: 0; bottom: 0; width: 2px; background: #FF755F; z-index: 1; }
+.arrows { position: absolute; top: 0; left: 0; overflow: visible; color: var(--fyr-text-muted); z-index: 2; pointer-events: none; }
+.arrows path { fill: none; stroke: currentColor; stroke-width: 1.4; }
+.arrows path.crit { stroke: #9F342E; color: #9F342E; stroke-width: 2; }
+.g-row { position: absolute; left: 0; right: 0; height: 36px; display: flex; border-bottom: 1px solid var(--fyr-border); }
+.g-row.group .g-label { background: var(--fyr-surface-2); }
+.g-lane { position: relative; flex: none; height: 100%; }
+.code { color: var(--fyr-text-muted); font-size: 0.75rem; flex: none; }
+.linkish { background: none; border: 0; padding: 0; color: var(--fyr-text); text-align: left; cursor: pointer; min-width: 0; font: inherit; }
+.linkish:hover { text-decoration: underline; }
+.linkish:focus-visible { outline: 2px solid var(--fyr-focus); }
+.bar { position: absolute; top: 9px; height: 18px; border-radius: 4px; overflow: hidden; cursor: pointer; z-index: 2; }
+.bar.committed { background: #FF755F; }
+.bar.tentative { background: repeating-linear-gradient(45deg, rgba(255, 196, 117, 0.9) 0 6px, rgba(255, 196, 117, 0.45) 6px 10px); border: 1px solid #FFC475; }
+.bar.computed { background: transparent; border: 1px dashed var(--fyr-text-muted); }
+.bar.critical { background: #9F342E; border-color: #9F342E; }
+.bar.done { opacity: 0.7; }
+.bar .fill, .summary .fill { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(33, 23, 37, 0.45); }
+.bar.critical .fill { background: rgba(255, 247, 239, 0.4); }
+.summary { position: absolute; top: 13px; height: 10px; background: #322337; border-radius: 2px; overflow: hidden; z-index: 2; }
+.summary .fill { background: #FFC475; }
+.ghost { position: absolute; top: 28px; height: 5px; background: var(--fyr-text-muted); opacity: 0.45; border-radius: 2px; z-index: 1; }
+.diamond { position: absolute; top: 11px; width: 14px; height: 14px; background: #322337; transform: rotate(45deg); z-index: 2; border: 1px solid #FFF7EF; }
+.diamond.critical { background: #9F342E; }
+dialog.wide { width: min(760px, calc(100vw - 32px)); }
+.dep-add { border: 1px solid var(--fyr-border); border-radius: var(--fyr-radius-12); padding: var(--fyr-space-12); }

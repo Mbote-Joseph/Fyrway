@@ -1,0 +1,106 @@
+@let p = ctx.project();
+@if (!p) {
+  <div class="page">
+    <fy-empty icon="projects" title="Project not found" message="It may have been moved to Trash.">
+      <a class="btn" routerLink="/projects">Back to projects</a>
+    </fy-empty>
+  </div>
+} @else {
+  <div class="page">
+    <header class="page-header head">
+      <div class="stack" style="gap:6px">
+        <a class="muted small" routerLink="/projects">← Projects</a>
+        <div class="title-row">
+          <span class="swatch" [style.background]="p.color" aria-hidden="true"></span>
+          <h1>{{ p.name }}</h1>
+          <span class="chip planned no-dot">{{ typeLabels[p.type] }}</span>
+          @if (health(); as h) { <span class="chip" [class]="'chip ' + healthUi[h.level].cls" [attr.title]="h.reasons.join(' · ')">{{ healthUi[h.level].label }}</span> }
+          @if (p.status === 'archived') { <span class="chip blocked">Archived</span> }
+        </div>
+        <div class="muted small row">
+          @if (client(); as c) { <span>Client: <a [routerLink]="['/clients', c.id]">{{ c.name }}</a></span> }
+          @if (p.billingEnabled && p.type !== 'personal') { <span>Billing on · <span class="mono">{{ p.currency }}</span>@if (p.hourlyRate) { <span class="mono"> {{ p.hourlyRate }}/h</span> }</span> }
+          <span>{{ health()?.progress ?? 0 }}% complete</span>
+        </div>
+      </div>
+      <div class="row actions no-print">
+        <div class="field status">
+          <label for="pd-status" class="sr-only">Project status</label>
+          <select id="pd-status" class="select" [ngModel]="p.status" (ngModelChange)="setStatus($event)">
+            @for (s of statuses; track s) { <option [value]="s">{{ statusLabels[s] }}</option> }
+          </select>
+        </div>
+        <button class="btn" type="button" (click)="openEdit()"><fy-icon name="edit" [size]="16" /> Edit project</button>
+        @if (p.status === 'archived') {
+          <button class="btn" type="button" (click)="restore()">Restore</button>
+        } @else {
+          <button class="btn" type="button" (click)="archive()"><fy-icon name="archive" [size]="16" /> Archive</button>
+        }
+        <button class="btn" type="button" (click)="saveAsTemplate()">Save as template</button>
+        <a class="btn ghost" routerLink="/learning" [queryParams]="{ project: p.id }"><fy-icon name="lightbulb" [size]="16" /> Learning</a>
+      </div>
+    </header>
+
+    @if (p.status === 'archived') {
+      <p class="banner info" role="note">This project is archived. Its history and any linked invoices stay available. Restore it to plan new work.</p>
+    }
+
+    <nav class="tabs" aria-label="Project sections">
+      @for (t of tabs(); track t.path) {
+        <a [routerLink]="t.path" routerLinkActive="active" ariaCurrentWhenActive="page">{{ t.label }}</a>
+      }
+    </nav>
+    <router-outlet />
+  </div>
+
+  <dialog class="fy-dialog wide" #editDlg aria-labelledby="pd-edit-title">
+    <form class="dialog-body stack" [formGroup]="form" (ngSubmit)="saveEdit()">
+      <h2 id="pd-edit-title">Edit project</h2>
+      <div class="field"><label for="pe-name">Name</label>
+        <input id="pe-name" class="input" formControlName="name" [attr.aria-invalid]="form.controls.name.invalid && form.controls.name.touched" />
+        @if (form.controls.name.invalid && form.controls.name.touched) { <span class="error">Give the project a name.</span> }</div>
+      <div class="grid-2">
+        <div class="field"><label for="pe-type">Type</label>
+          <select id="pe-type" class="select" formControlName="type" (change)="typeChanged()">
+            @for (t of types; track t) { <option [value]="t">{{ typeLabels[t] }}</option> }</select></div>
+        <div class="field"><label for="pe-client">Client</label>
+          <select id="pe-client" class="select" formControlName="clientId"><option value="">No client</option>
+            @for (c of clients(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></div>
+      </div>
+      @if (formType() === 'personal') {
+        <p class="banner info" role="note">Billing is hidden and off for personal projects.@if (wasBilling() || invoiceCount() > 0) { Existing invoices ({{ invoiceCount() }}) stay in Invoices and remain auditable. }</p>
+      } @else {
+        <label class="checkbox"><input type="checkbox" formControlName="billingEnabled" /> Enable billing for this project</label>
+        <div class="grid-2">
+          <div class="field"><label for="pe-cur">Currency</label>
+            <select id="pe-cur" class="select" formControlName="currency">@for (c of currencies; track c) { <option [value]="c">{{ c }}</option> }</select></div>
+          <div class="field"><label for="pe-rate">Hourly rate</label>
+            <input id="pe-rate" class="input mono" inputmode="decimal" formControlName="hourlyRate" placeholder="0.00" [attr.aria-invalid]="form.controls.hourlyRate.invalid" />
+            @if (form.controls.hourlyRate.invalid) { <span class="error">Use a number like 85 or 85.50.</span> }</div>
+        </div>
+      }
+      <div class="grid-2">
+        <div class="field"><label for="pe-ps">Planned start</label><input id="pe-ps" class="input" type="date" formControlName="plannedStart" /></div>
+        <div class="field"><label for="pe-pe">Planned end</label><input id="pe-pe" class="input" type="date" formControlName="plannedEnd" /></div>
+        <div class="field"><label for="pe-as">Actual start</label><input id="pe-as" class="input" type="date" formControlName="actualStart" /></div>
+        <div class="field"><label for="pe-ae">Actual end</label><input id="pe-ae" class="input" type="date" formControlName="actualEnd" /></div>
+      </div>
+      @if (dateError()) { <p class="banner danger" role="alert">{{ dateError() }}</p> }
+      <div class="field"><label for="pe-obj">Objective</label><textarea id="pe-obj" class="textarea" formControlName="objective"></textarea></div>
+      <div class="grid-2">
+        <div class="field"><label for="pe-scope">Scope</label><textarea id="pe-scope" class="textarea" formControlName="scope"></textarea></div>
+        <div class="field"><label for="pe-oos">Out of scope</label><textarea id="pe-oos" class="textarea" formControlName="outOfScope"></textarea></div>
+      </div>
+      <div class="field"><label for="pe-rc">Review criteria</label><textarea id="pe-rc" class="textarea" formControlName="reviewCriteria"></textarea></div>
+      <div class="grid-2">
+        <div class="field"><label for="pe-own">Owners</label><input id="pe-own" class="input" formControlName="owners" /><span class="hint">Separate with commas.</span></div>
+        <div class="field"><label for="pe-tags">Tags</label><input id="pe-tags" class="input" formControlName="tags" /><span class="hint">Separate with commas.</span></div>
+      </div>
+      <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label">Color</legend>
+        <div class="colors">@for (c of colors; track c) {
+          <label><input type="radio" formControlName="color" [value]="c" /><span class="swatch" [style.background]="c"></span><span class="sr-only">{{ c }}</span></label> }</div>
+      </fieldset>
+      <div class="row"><button class="btn primary" type="submit">Save project</button><button class="btn" type="button" (click)="closeEdit()">Cancel</button></div>
+    </form>
+  </dialog>
+}

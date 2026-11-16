@@ -1,0 +1,112 @@
+<div class="tabs" role="tablist" aria-label="Requirements sections">
+  <button type="button" role="tab" [attr.aria-selected]="sub() === 'register'" (click)="sub.set('register')">Register ({{ ctx.requirements().length }})</button>
+  <button type="button" role="tab" [attr.aria-selected]="sub() === 'import'" (click)="sub.set('import')">Import</button>
+  <button type="button" role="tab" [attr.aria-selected]="sub() === 'review'" (click)="sub.set('review')">Review</button>
+  <button type="button" role="tab" [attr.aria-selected]="sub() === 'trace'" (click)="sub.set('trace')">Traceability</button>
+</div>
+
+@switch (sub()) {
+  @case ('register') {
+    <section class="stack" aria-label="Requirements register">
+      <div class="row toolbar">
+        <div class="field"><label for="rq-q" class="sr-only">Filter requirements</label>
+          <input id="rq-q" class="input" type="search" placeholder="Filter requirements" [ngModel]="q()" (ngModelChange)="q.set($event)" /></div>
+        <div class="field"><label for="rq-p" class="sr-only">Priority</label>
+          <select id="rq-p" class="select" [ngModel]="fPriority()" (ngModelChange)="fPriority.set($event)">
+            <option value="">All priorities</option>
+            @for (p of priorities; track p) { <option [value]="p">{{ PRIORITY_LABEL[p] }}</option> }
+          </select></div>
+        <div class="field"><label for="rq-s" class="sr-only">Review status</label>
+          <select id="rq-s" class="select" [ngModel]="fStatus()" (ngModelChange)="fStatus.set($event)">
+            <option value="">All statuses</option>
+            @for (s of statuses; track s) { <option [value]="s">{{ REVIEW_LABEL[s] }}</option> }
+          </select></div>
+        <span class="spacer"></span>
+        <fy-req-ai />
+        <button class="btn primary" type="button" (click)="openNew()">Add requirement</button>
+      </div>
+
+      @if (ctx.requirements().length === 0) {
+        <fy-empty icon="listView" title="No requirements yet" message="Add them one by one, or paste a brief in Import to extract them.">
+          <button class="btn" type="button" (click)="sub.set('import')">Import a brief</button>
+        </fy-empty>
+      } @else {
+        <div class="table-wrap">
+          <table class="table" aria-label="Requirements">
+            <thead><tr><th>Ref</th><th>Title</th><th>Source</th><th>Priority</th><th>Description</th><th>Acceptance criteria</th><th>Review status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              @for (r of filtered(); track r.id) {
+                <tr>
+                  <td class="mono">{{ r.ref }}</td>
+                  <td><strong>{{ r.title }}</strong>
+                    @if (r.origin !== 'manual') { <div class="muted small">{{ r.origin === 'import' ? 'Imported' : 'AI suggestion' }}@if (r.provenance) { · {{ r.provenance }} }</div> }
+                  </td>
+                  <td>{{ r.source || '—' }}</td>
+                  <td><span class="tag">{{ PRIORITY_LABEL[r.priority] }}</span></td>
+                  <td class="desc small">{{ r.description || '—' }}</td>
+                  <td>
+                    @if (r.acceptanceCriteria.length) {
+                      <ul class="ac">@for (c of r.acceptanceCriteria; track $index) { <li>{{ c }}</li> }</ul>
+                    } @else { <span class="chip warning">No criteria</span> }
+                  </td>
+                  <td>
+                    <span class="chip" [class]="'chip ' + REVIEW_CHIP[r.reviewStatus]">{{ REVIEW_LABEL[r.reviewStatus] }}</span>
+                    <label class="sr-only" [attr.for]="'rs-' + r.id">Review status for {{ r.ref }}</label>
+                    <select class="select sm" [id]="'rs-' + r.id" [ngModel]="r.reviewStatus" (ngModelChange)="setStatus(r, $event)">
+                      @for (s of statuses; track s) { <option [value]="s">{{ REVIEW_LABEL[s] }}</option> }
+                    </select>
+                  </td>
+                  <td class="row" style="flex-wrap:nowrap">
+                    @if (r.reviewStatus !== 'approved') { <button class="btn sm" type="button" (click)="approve(r)" [attr.aria-label]="'Approve ' + r.ref">Approve</button> }
+                    <button class="btn ghost sm" type="button" (click)="openEdit(r.id)" [attr.aria-label]="'Edit ' + r.ref">Edit</button>
+                    <button class="btn ghost sm" type="button" (click)="remove(r)" [attr.aria-label]="'Delete ' + r.ref">Delete</button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td colspan="8" class="muted">No requirements match these filters.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+  @case ('import') { <fy-req-import (saved)="sub.set('register')" /> }
+  @case ('review') { <fy-req-review (openRequirement)="openEdit($event)" /> }
+  @case ('trace') { <fy-req-trace /> }
+}
+
+<dialog class="fy-dialog wide" #reqDlg aria-labelledby="rq-dlg-title">
+  <form class="dialog-body stack" [formGroup]="form" (ngSubmit)="save()">
+    <h2 id="rq-dlg-title">{{ editingId() ? 'Edit' : 'New' }} requirement <span class="mono muted">{{ editingRef() }}</span></h2>
+    <div class="field">
+      <label for="rq-title">Title</label>
+      <input id="rq-title" class="input" formControlName="title" [attr.aria-invalid]="form.controls.title.invalid && form.controls.title.touched" />
+      @if (form.controls.title.invalid && form.controls.title.touched) { <span class="error">Add a short title.</span> }
+    </div>
+    <div class="grid-2">
+      <div class="field"><label for="rq-source">Source</label><input id="rq-source" class="input" formControlName="source" placeholder="Client brief, supervisor, meeting…" /></div>
+      <div class="field"><label for="rq-priority">Priority (MoSCoW)</label>
+        <select id="rq-priority" class="select" formControlName="priority">@for (p of priorities; track p) { <option [value]="p">{{ PRIORITY_LABEL[p] }}</option> }</select></div>
+    </div>
+    <div class="field"><label for="rq-desc">Description</label><textarea id="rq-desc" class="textarea" formControlName="description"></textarea></div>
+    <fieldset class="stack" style="border:0;padding:0;margin:0">
+      <legend class="label">Acceptance criteria</legend>
+      @for (c of acceptance.controls; track $index; let i = $index) {
+        <div class="ac-row">
+          <label class="sr-only" [attr.for]="'ac-' + i">Criterion {{ i + 1 }}</label>
+          <input class="input" [id]="'ac-' + i" [formControl]="c" placeholder="Given … when … then …" />
+          <button class="btn ghost icon sm" type="button" (click)="moveCriterion(i, -1)" [disabled]="i === 0" [attr.aria-label]="'Move criterion ' + (i + 1) + ' up'">↑</button>
+          <button class="btn ghost icon sm" type="button" (click)="moveCriterion(i, 1)" [disabled]="i === acceptance.length - 1" [attr.aria-label]="'Move criterion ' + (i + 1) + ' down'">↓</button>
+          <button class="btn ghost sm" type="button" (click)="removeCriterion(i)" [attr.aria-label]="'Remove criterion ' + (i + 1)">Remove</button>
+        </div>
+      }
+      <div><button class="btn sm" type="button" (click)="addCriterion()">Add criterion</button></div>
+    </fieldset>
+    <div class="field"><label for="rq-status">Review status</label>
+      <select id="rq-status" class="select" formControlName="reviewStatus">@for (s of statuses; track s) { <option [value]="s">{{ REVIEW_LABEL[s] }}</option> }</select>
+      <span class="hint">Editing an approved requirement marks it Changed so the change is reviewed.</span>
+    </div>
+    <div class="row"><button class="btn primary" type="submit">Save requirement</button><button class="btn" type="button" (click)="close()">Cancel</button></div>
+  </form>
+</dialog>

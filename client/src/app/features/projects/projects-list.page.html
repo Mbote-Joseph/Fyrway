@@ -1,0 +1,80 @@
+<div class="page">
+  <header class="page-header">
+    <h1>Projects</h1>
+    <div class="row">
+      <a class="btn ghost" routerLink="/projects/templates">Templates</a>
+      <a class="btn primary" routerLink="/projects/new"><fy-icon name="plus" [size]="16" /> New project</a>
+    </div>
+  </header>
+
+  <div class="row filters" role="search" aria-label="Filter projects">
+    <div class="field grow"><label for="pl-q">Search</label>
+      <input id="pl-q" class="input" type="search" placeholder="Name, client, tag" [ngModel]="q()" (ngModelChange)="q.set($event)" /></div>
+    <div class="field"><label for="pl-type">Type</label>
+      <select id="pl-type" class="select" [ngModel]="fType()" (ngModelChange)="fType.set($event)"><option value="">All types</option>
+        @for (t of types; track t) { <option [value]="t">{{ typeLabels[t] }}</option> }</select></div>
+    <div class="field"><label for="pl-status">Status</label>
+      <select id="pl-status" class="select" [ngModel]="fStatus()" (ngModelChange)="fStatus.set($event)"><option value="">All statuses</option>
+        @for (s of statuses; track s) { <option [value]="s">{{ statusLabels[s] }}</option> }</select></div>
+    <div class="field"><label for="pl-client">Client</label>
+      <select id="pl-client" class="select" [ngModel]="fClient()" (ngModelChange)="fClient.set($event)"><option value="">All clients</option>
+        @for (c of clients(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></div>
+    <div class="field"><label for="pl-tag">Tag</label>
+      <select id="pl-tag" class="select" [ngModel]="fTag()" (ngModelChange)="fTag.set($event)"><option value="">All tags</option>
+        @for (t of tags(); track t) { <option [value]="t">#{{ t }}</option> }</select></div>
+    <div class="field"><label for="pl-group">Group by</label>
+      <select id="pl-group" class="select" [ngModel]="group()" (ngModelChange)="group.set($event)">
+        <option value="type">Type</option><option value="status">Status</option><option value="client">Client</option><option value="none">No grouping</option></select></div>
+    <div class="field"><label for="pl-sort">Sort</label>
+      <select id="pl-sort" class="select" [ngModel]="sort()" (ngModelChange)="sort.set($event)">
+        <option value="name">Name</option><option value="end">Planned end</option><option value="progress">Progress</option><option value="health">Health (worst first)</option><option value="updated">Recently updated</option></select></div>
+    <label class="checkbox"><input type="checkbox" [checked]="showArchived()" (change)="showArchived.set(!showArchived())" /> Show archived</label>
+  </div>
+
+  @if (allProjects().length === 0) {
+    <fy-empty icon="projects" title="No projects yet" message="Start from a template for freelance work, a thesis, a senior project, a side project or something personal.">
+      <a class="btn primary" routerLink="/projects/new">New project</a>
+    </fy-empty>
+  } @else if (filtered().length === 0) {
+    <fy-empty icon="filter" title="No projects match" message="Change or clear the filters.">
+      <button class="btn" type="button" (click)="clearFilters()">Clear filters</button>
+    </fy-empty>
+  } @else {
+    @for (g of groups(); track g.key) {
+      <section class="group" [attr.aria-label]="g.label">
+        <h2>{{ g.label }} <span class="muted small">({{ g.items.length }})</span></h2>
+        <ul class="list card" style="padding:0">
+          @for (p of g.items; track p.id) {
+            @let m = metaOf(p.id);
+            <li class="proj" [attr.data-project]="p.name">
+              <div style="min-width:0">
+                <a class="name" [routerLink]="['/projects', p.id, 'overview']"><span class="swatch" [style.background]="p.color" aria-hidden="true"></span>{{ p.name }}</a>
+                <div class="muted small row" style="gap:6px">
+                  <span class="chip planned no-dot">{{ typeLabels[p.type] }}</span>
+                  <span>{{ statusLabels[p.status] }}</span>
+                  @if (clientOf(p); as c) { <span>· {{ c }}</span> }
+                  @if (m?.nextDue) { <span>· next due <span class="mono">{{ formatDate(m!.nextDue) }}</span></span> }
+                  @for (t of p.tags; track t) { <span class="tag">#{{ t }}</span> }
+                </div>
+              </div>
+              <div class="stack" style="gap:4px">
+                @if (m) {
+                  <span class="chip" [class]="'chip ' + healthUi[m.health.level].cls" [attr.title]="m.health.reasons.join(' · ')">{{ healthUi[m.health.level].label }}</span>
+                  <div class="prog" [attr.aria-label]="m.health.progress + '% complete'"><div class="progress"><span [style.width.%]="m.health.progress"></span></div><span class="mono small">{{ m.health.progress }}%</span></div>
+                }
+              </div>
+              <div class="acts">
+                @if (p.status === 'archived') {
+                  <button class="btn sm" type="button" (click)="restore(p.id)" [attr.aria-label]="'Restore ' + p.name">Restore</button>
+                } @else {
+                  <button class="btn ghost sm" type="button" (click)="archive(p)" [attr.aria-label]="'Archive ' + p.name">Archive</button>
+                }
+                <button class="btn ghost sm" type="button" (click)="trash(p)" [attr.aria-label]="'Move ' + p.name + ' to Trash'"><fy-icon name="trash" [size]="16" /></button>
+              </div>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  }
+</div>

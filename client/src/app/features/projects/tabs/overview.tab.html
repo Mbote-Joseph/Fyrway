@@ -1,0 +1,134 @@
+@let p = ctx.project();
+@if (p) {
+  <div class="grid-2">
+    <section class="card stack" aria-labelledby="ov-health">
+      <div class="card-header">
+        <h2 id="ov-health">Health and progress</h2>
+        @if (health(); as h) { <span class="chip" [class]="'chip ' + healthUi[h.level].cls">{{ healthUi[h.level].label }}</span> }
+      </div>
+      @if (health(); as h) {
+        <div class="row"><div class="progress" style="flex:1" role="progressbar" aria-label="Project progress" [attr.aria-valuenow]="h.progress" aria-valuemin="0" aria-valuemax="100"><span [style.width.%]="h.progress"></span></div><span class="mono">{{ h.progress }}%</span></div>
+        <ul class="reasons" aria-label="Health reasons">@for (r of h.reasons; track r) { <li>{{ r }}</li> }</ul>
+      }
+      <dl class="dl">
+        <dt>Planned</dt><dd class="mono">{{ formatDate(p.plannedStart) }} – {{ formatDate(p.plannedEnd) }}</dd>
+        <dt>Actual</dt><dd class="mono">{{ formatDate(p.actualStart) }} – {{ formatDate(p.actualEnd) }}</dd>
+        <dt>Estimated</dt><dd class="mono">{{ estimates().estimated ? formatMinutes(estimates().estimated) : '—' }}</dd>
+        <dt>Logged</dt><dd class="mono">{{ estimates().logged ? formatMinutes(estimates().logged) : '—' }}@if (estimates().variancePct != null) { <span class="muted"> ({{ estimates().variancePct! > 0 ? '+' : '' }}{{ estimates().variancePct }}% vs estimate)</span> }</dd>
+      </dl>
+    </section>
+
+    <section class="card stack" aria-labelledby="ov-next">
+      <h2 id="ov-next">Why next</h2>
+      @for (r of next(); track r.task.id) {
+        <div class="list-item" style="padding:6px 0">
+          <div class="grow">
+            <a class="title" [routerLink]="['/tasks', r.task.id]">{{ r.task.title }}</a>
+            <div class="meta">{{ r.reasons.join(' · ') }}@if (r.heldBack) { · <strong>Held back:</strong> {{ r.heldBackReason }} }</div>
+          </div>
+          <fy-status-chip [task]="r.task" [today]="ctx.today()" />
+        </div>
+      } @empty { <p class="muted">No open, unblocked work in this project.</p> }
+    </section>
+  </div>
+
+  <div class="grid-2" style="margin-top: 16px">
+    <section class="card stack" aria-labelledby="ov-brief">
+      <h2 id="ov-brief">Objective and scope</h2>
+      <div><h3 class="label">Objective</h3><p class="pre">{{ p.objective || 'No objective yet. Use Edit project to add one.' }}</p></div>
+      <div><h3 class="label">Scope</h3><p class="pre">{{ p.scope || '—' }}</p></div>
+      <div><h3 class="label">Out of scope</h3><p class="pre">{{ p.outOfScope || '—' }}</p></div>
+      <div><h3 class="label">Review criteria</h3><p class="pre">{{ p.reviewCriteria || '—' }}</p></div>
+    </section>
+
+    <section class="card stack" aria-labelledby="ov-deliv">
+      <h2 id="ov-deliv">Deliverables</h2>
+      @if (deliverables().length === 0) { <p class="muted">No phases or deliverables yet. Build them in the <a routerLink="../wbs">WBS</a>.</p> }
+      <ul class="list">
+        @for (d of deliverables(); track d.id) {
+          <li style="padding:6px 0">
+            <div class="row between"><span><span class="mono muted" style="margin-right:6px">{{ d.code }}</span><strong>{{ d.title }}</strong></span><span class="mono small">{{ d.progress }}%</span></div>
+            @if (d.deliverables) { <div class="muted small">{{ d.deliverables }}</div> }
+          </li>
+        }
+      </ul>
+      <h3 class="label">Next milestones</h3>
+      <ul class="list">
+        @for (m of milestones(); track m.id) { <li class="row between" style="padding:4px 0"><span>◆ {{ m.title }}</span><span class="mono small">{{ formatDate(m.date) }}</span></li> }
+        @empty { <li class="muted small">No upcoming milestones.</li> }
+      </ul>
+    </section>
+  </div>
+
+  <div class="grid-2" style="margin-top: 16px">
+    <section class="card stack" aria-labelledby="ov-flow">
+      <h2 id="ov-flow">Flow</h2>
+      <div class="wip stack">
+        <form class="inline-form" (submit)="$event.preventDefault(); saveWip()">
+          <div class="field"><label for="ov-wip">Project WIP limit (in progress)</label>
+            <input id="ov-wip" class="input mono" type="number" min="0" max="99" name="wip" [ngModel]="wipValue()" (ngModelChange)="wipDraft = $event" /></div>
+          <button class="btn" type="submit">Save WIP limit</button>
+        </form>
+        <span class="hint muted small">{{ inProgress() }} in progress now. 0 uses the workspace limit ({{ ctx.settings().wipLimit }}).</span>
+      </div>
+      <h3 class="label">Dependencies</h3>
+      <p class="small">{{ depSummary().links }} links · {{ depSummary().waiting }} tasks waiting on unfinished predecessors · {{ depSummary().blocked.length }} blocked</p>
+      @for (t of depSummary().blocked; track t.id) { <p class="banner danger small">“{{ t.title }}” is blocked{{ t.blockedReason ? ': ' + t.blockedReason : '' }}.</p> }
+      <h3 class="label">Constraints</h3>
+      @for (c of constraints(); track $index) {
+        <p class="banner small" [class.danger]="c.confidence === 'confirmed'"><strong>{{ c.confidence === 'confirmed' ? 'Confirmed' : 'Likely' }}:</strong>&nbsp;{{ c.message }}</p>
+      } @empty { <p class="muted small">No constraints detected.</p> }
+    </section>
+
+    <section class="card stack" aria-labelledby="ov-people">
+      <h2 id="ov-people">People</h2>
+      <h3 class="label">Owners</h3>
+      <div class="tags">
+        @for (o of p.owners; track o) { <span class="tag">{{ o }}<button type="button" class="tagx" (click)="removeOwner(o)" [attr.aria-label]="'Remove owner ' + o">×</button></span> }
+      </div>
+      <form class="add-row" (submit)="$event.preventDefault(); addOwner()"><label class="sr-only" for="ov-owner">Add owner</label>
+        <input id="ov-owner" class="input" name="owner" [(ngModel)]="newOwner" placeholder="Add owner" /><button class="btn" type="submit">Add owner</button></form>
+      <h3 class="label">Stakeholders and contacts</h3>
+      <ul class="list">
+        @for (c of p.contacts; track c.id) {
+          <li class="list-item"><div class="grow"><div class="title">{{ c.name }}</div><div class="meta">{{ c.role || '—' }}@if (c.email) { · {{ c.email }} }</div></div>
+            <button class="btn ghost sm" type="button" (click)="removeContact(c.id)" [attr.aria-label]="'Remove contact ' + c.name">Remove</button></li>
+        } @empty { <li class="muted small">No stakeholders yet.</li> }
+      </ul>
+      <form class="inline-form" (submit)="$event.preventDefault(); addContact()">
+        <div class="field"><label for="ov-cn">Name</label><input id="ov-cn" class="input" name="cn" [(ngModel)]="contact.name" /></div>
+        <div class="field"><label for="ov-cr">Role</label><input id="ov-cr" class="input" name="cr" [(ngModel)]="contact.role" placeholder="Supervisor, client…" /></div>
+        <div class="field"><label for="ov-ce">Email</label><input id="ov-ce" class="input" type="email" name="ce" [(ngModel)]="contact.email" /></div>
+        <button class="btn" type="submit" [disabled]="!contact.name.trim()">Add contact</button>
+      </form>
+    </section>
+  </div>
+
+  <div class="grid-2" style="margin-top: 16px">
+    <section class="card stack" aria-labelledby="ov-tags">
+      <h2 id="ov-tags">Tags</h2>
+      <div class="tags">
+        @for (t of p.tags; track t) { <span class="tag">#{{ t }}<button type="button" class="tagx" (click)="removeTag(t)" [attr.aria-label]="'Remove tag ' + t">×</button></span> }
+        @empty { <span class="muted small">No tags.</span> }
+      </div>
+      <form class="add-row" (submit)="$event.preventDefault(); addTag()"><label class="sr-only" for="ov-tag">Add tag</label>
+        <input id="ov-tag" class="input" name="tag" [(ngModel)]="newTag" placeholder="Add tag" /><button class="btn" type="submit">Add tag</button></form>
+    </section>
+
+    <section class="card stack" aria-labelledby="ov-cf">
+      <h2 id="ov-cf">Custom fields</h2>
+      @for (f of p.customFields; track f.key) {
+        <div class="inline-form">
+          <div class="field"><label [attr.for]="'cfl-' + f.key">Field</label><input class="input" [id]="'cfl-' + f.key" [value]="f.label" (change)="editField(f, { label: val($event) })" /></div>
+          <div class="field"><label [attr.for]="'cfv-' + f.key">Value</label><input class="input" [id]="'cfv-' + f.key" [value]="f.value" (change)="editField(f, { value: val($event) })" /></div>
+          <button class="btn ghost sm" type="button" (click)="removeField(f)" [attr.aria-label]="'Remove field ' + f.label">Remove</button>
+        </div>
+      } @empty { <p class="muted small">Add fields like “Course code” or “Contract number”.</p> }
+      <form class="inline-form" (submit)="$event.preventDefault(); addField()">
+        <div class="field"><label for="ov-fl">New field</label><input id="ov-fl" class="input" name="fl" [(ngModel)]="field.label" /></div>
+        <div class="field"><label for="ov-fv">Value</label><input id="ov-fv" class="input" name="fv" [(ngModel)]="field.value" /></div>
+        <button class="btn" type="submit" [disabled]="!field.label.trim()">Add field</button>
+      </form>
+    </section>
+  </div>
+}

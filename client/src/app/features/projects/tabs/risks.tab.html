@@ -1,0 +1,169 @@
+<div class="tabs" role="tablist" aria-label="Risks and issues sections">
+  <button type="button" role="tab" [attr.aria-selected]="sub() === 'risks'" (click)="sub.set('risks')">Risks ({{ risks().length }})</button>
+  <button type="button" role="tab" [attr.aria-selected]="sub() === 'issues'" (click)="sub.set('issues')">Issues ({{ issues().length }})</button>
+  <button type="button" role="tab" [attr.aria-selected]="sub() === 'changes'" (click)="sub.set('changes')">Change requests ({{ changes().length }})</button>
+  <button type="button" role="tab" [attr.aria-selected]="sub() === 'log'" (click)="sub.set('log')">Scope decisions</button>
+</div>
+
+@switch (sub()) {
+  @case ('risks') {
+    <section class="stack" aria-label="Risks">
+      <form class="row" (submit)="$event.preventDefault(); addRisk()">
+        <label class="sr-only" for="new-risk">New risk</label>
+        <input id="new-risk" class="input grow" name="newRisk" [(ngModel)]="newRisk" placeholder="Describe a risk, e.g. Client feedback arrives late" />
+        <button class="btn primary" type="submit" [disabled]="!newRisk.trim()">Add risk</button>
+      </form>
+      @if (risks().length === 0) {
+        <fy-empty icon="warning" title="No risks recorded" message="Add what could go wrong, how likely it is and how you will reduce it." />
+      } @else {
+        <div class="table-wrap">
+          <table class="table" aria-label="Risk register">
+            <thead><tr><th>Risk</th><th>Probability (1–5)</th><th>Impact (1–5)</th><th>Score</th><th>Owner</th><th>Mitigation</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              @for (r of risks(); track r.id) {
+                <tr>
+                  <td><input class="input wide" [value]="r.title" [attr.aria-label]="'Risk title'" (change)="setRisk(r, { title: val($event) })" /></td>
+                  <td>
+                    <select class="select" [attr.aria-label]="'Probability for ' + r.title" [ngModel]="r.probability" (ngModelChange)="setRisk(r, { probability: $event })">
+                      @for (n of scale; track n) { <option [ngValue]="n">{{ n }}</option> }
+                    </select>
+                  </td>
+                  <td>
+                    <select class="select" [attr.aria-label]="'Impact for ' + r.title" [ngModel]="r.impact" (ngModelChange)="setRisk(r, { impact: $event })">
+                      @for (n of scale; track n) { <option [ngValue]="n">{{ n }}</option> }
+                    </select>
+                  </td>
+                  <td><span class="score mono" [class]="'score mono ' + scoreClass(r)">{{ r.probability * r.impact }}</span> <span class="muted small">{{ scoreLabel(r) }}</span></td>
+                  <td><input class="input" [value]="r.owner" [attr.aria-label]="'Owner for ' + r.title" (change)="setRisk(r, { owner: val($event) })" /></td>
+                  <td><input class="input wide" [value]="r.mitigation" [attr.aria-label]="'Mitigation for ' + r.title" (change)="setRisk(r, { mitigation: val($event) })" /></td>
+                  <td>
+                    <select class="select" [attr.aria-label]="'Status for ' + r.title" [ngModel]="r.status" (ngModelChange)="setRisk(r, { status: $event })">
+                      <option value="open">Open</option><option value="mitigating">Mitigating</option><option value="occurred">Occurred</option><option value="closed">Closed</option>
+                    </select>
+                  </td>
+                  <td><button class="btn ghost sm" type="button" (click)="remove('risk', r.id, r.title)" [attr.aria-label]="'Delete risk ' + r.title">Delete</button></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+  @case ('issues') {
+    <section class="stack" aria-label="Issues">
+      <form class="row" (submit)="$event.preventDefault(); addIssue()">
+        <label class="sr-only" for="new-issue">New issue</label>
+        <input id="new-issue" class="input grow" name="newIssue" [(ngModel)]="newIssue" placeholder="Describe an issue, e.g. Staging server is down" />
+        <button class="btn primary" type="submit" [disabled]="!newIssue.trim()">Add issue</button>
+      </form>
+      @if (issues().length === 0) {
+        <fy-empty icon="flag" title="No open issues" message="Log problems that need follow-up, who owns them and when to check again." />
+      } @else {
+        <div class="table-wrap">
+          <table class="table" aria-label="Issue log">
+            <thead><tr><th>Issue</th><th>Owner</th><th>Status</th><th>Follow-up</th><th>Linked task</th><th>Resolution</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              @for (i of issues(); track i.id) {
+                <tr>
+                  <td><input class="input wide" [value]="i.title" aria-label="Issue title" (change)="setIssue(i, { title: val($event) })" /></td>
+                  <td><input class="input" [value]="i.owner" [attr.aria-label]="'Owner for ' + i.title" (change)="setIssue(i, { owner: val($event) })" /></td>
+                  <td>
+                    <select class="select" [attr.aria-label]="'Status for ' + i.title" [ngModel]="i.status" (ngModelChange)="setIssue(i, { status: $event })">
+                      <option value="open">Open</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option>
+                    </select>
+                  </td>
+                  <td>
+                    <input class="input" type="date" [value]="i.followUpDate ?? ''" [attr.aria-label]="'Follow-up date for ' + i.title" (change)="setIssue(i, { followUpDate: val($event) || null })" />
+                    @if (isLate(i)) { <span class="chip overdue">Follow-up overdue</span> }
+                  </td>
+                  <td>
+                    <select class="select" [attr.aria-label]="'Linked task for ' + i.title" [ngModel]="i.taskId ?? ''" (ngModelChange)="setIssue(i, { taskId: $event || null })">
+                      <option value="">None</option>
+                      @for (t of openTasks(); track t.id) { <option [value]="t.id">{{ t.title }}</option> }
+                    </select>
+                  </td>
+                  <td><input class="input wide" [value]="i.resolution ?? ''" [attr.aria-label]="'Resolution for ' + i.title" (change)="setIssue(i, { resolution: val($event) })" /></td>
+                  <td><button class="btn ghost sm" type="button" (click)="remove('issue', i.id, i.title)" [attr.aria-label]="'Delete issue ' + i.title">Delete</button></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+  @case ('changes') {
+    <section class="stack" aria-label="Change requests">
+      <form class="row" (submit)="$event.preventDefault(); addChange()">
+        <label class="sr-only" for="new-change">New change request</label>
+        <input id="new-change" class="input grow" name="newChange" [(ngModel)]="newChange" placeholder="What change was requested?" />
+        <button class="btn primary" type="submit" [disabled]="!newChange.trim()">Add change request</button>
+      </form>
+      @if (changes().length === 0) {
+        <fy-empty icon="edit" title="No change requests" message="Record scope changes so their impact and decision stay visible." />
+      }
+      @for (c of changes(); track c.id) {
+        <article class="card stack" [attr.aria-label]="'Change request ' + c.title">
+          <div class="row between">
+            <input class="input grow" [value]="c.title" aria-label="Change request title" (change)="setChange(c, { title: val($event) })" />
+            <button class="btn ghost sm" type="button" (click)="remove('change_request', c.id, c.title)" [attr.aria-label]="'Delete change request ' + c.title">Delete</button>
+          </div>
+          <div class="grid-2">
+            <div class="field"><label [attr.for]="'cr-desc-' + c.id">Description</label>
+              <textarea class="textarea" [id]="'cr-desc-' + c.id" [value]="c.description" (change)="setChange(c, { description: val($event) })"></textarea></div>
+            <div class="field"><label [attr.for]="'cr-imp-' + c.id">Impact (schedule, cost, scope)</label>
+              <textarea class="textarea" [id]="'cr-imp-' + c.id" [value]="c.impact" (change)="setChange(c, { impact: val($event) })"></textarea></div>
+            <div class="field"><label [attr.for]="'cr-by-' + c.id">Requested by</label>
+              <input class="input" [id]="'cr-by-' + c.id" [value]="c.requestedBy ?? ''" (change)="setChange(c, { requestedBy: val($event) })" /></div>
+            <div class="field"><label [attr.for]="'cr-dec-' + c.id">Decision</label>
+              <select class="select" [id]="'cr-dec-' + c.id" [ngModel]="c.decision" (ngModelChange)="setChange(c, { decision: $event })">
+                <option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="deferred">Deferred</option>
+              </select>
+              @if (c.decidedAt) { <span class="hint">Decided <span class="mono">{{ formatDateTime(c.decidedAt) }}</span></span> }
+            </div>
+            <div class="field"><label [attr.for]="'cr-note-' + c.id">Decision note</label>
+              <input class="input" [id]="'cr-note-' + c.id" [value]="c.decisionNote ?? ''" (change)="setChange(c, { decisionNote: val($event) })" /></div>
+          </div>
+          <fieldset class="stack" style="border:0;padding:0;margin:0">
+            <legend class="label">Linked requirements</legend>
+            @if (ctx.requirements().length === 0) { <p class="muted small">No requirements yet.</p> }
+            <div class="req-picks">
+              @for (r of ctx.requirements(); track r.id) {
+                <label class="checkbox"><input type="checkbox" [checked]="c.requirementIds.includes(r.id)" (change)="toggleReq(c, r.id, $any($event.target).checked)" /> <span class="mono">{{ r.ref }}</span> {{ r.title }}</label>
+              }
+            </div>
+          </fieldset>
+        </article>
+      }
+    </section>
+  }
+  @case ('log') {
+    <section class="stack" aria-label="Scope-decision log">
+      <form class="card stack" (submit)="$event.preventDefault(); addDecision()">
+        <h3>Log a scope decision</h3>
+        <div class="grid-2">
+          <div class="field"><label for="dec-title">Decision title</label><input id="dec-title" class="input" name="dt" [(ngModel)]="newDecision" placeholder="Blog moves to phase 2" /></div>
+          <div class="field"><label for="dec-text">What was decided and why</label><input id="dec-text" class="input" name="dx" [(ngModel)]="newDecisionText" /></div>
+        </div>
+        <div class="row"><button class="btn primary" type="submit" [disabled]="!newDecision.trim()">Log decision</button></div>
+      </form>
+      @if (log().length === 0) {
+        <fy-empty icon="listView" title="No scope decisions yet" message="Decided change requests and logged decisions appear here." />
+      } @else {
+        <ol class="list card" aria-label="Decisions">
+          @for (d of log(); track d.id) {
+            <li class="list-item">
+              <div class="grow">
+                <div class="title">{{ d.title }}</div>
+                @if (d.detail) { <div class="meta">{{ d.detail }}</div> }
+              </div>
+              <span class="mono muted small">{{ d.kind === 'decision' ? formatDate(d.at) : formatDateTime(d.at) }}</span>
+              @if (d.kind === 'decision') { <button class="btn ghost sm" type="button" (click)="remove('decision', d.id, d.title)" [attr.aria-label]="'Delete decision ' + d.title">Delete</button> }
+            </li>
+          }
+        </ol>
+      }
+    </section>
+  }
+}

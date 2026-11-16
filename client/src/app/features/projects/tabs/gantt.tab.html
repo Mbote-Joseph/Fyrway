@@ -1,0 +1,277 @@
+<div class="stack">
+  <div class="row toolbar no-print" role="toolbar" aria-label="Gantt tools">
+    <div class="field inline">
+      <label for="g-zoom">Zoom</label>
+      <select id="g-zoom" class="select" [ngModel]="zoom()" (ngModelChange)="zoom.set($event)">
+        <option value="day">Day</option><option value="week">Week</option><option value="month">Month</option>
+      </select>
+    </div>
+    <div class="field inline">
+      <label for="g-base">Baseline</label>
+      <select id="g-base" class="select" [ngModel]="baselineId()" (ngModelChange)="baselineId.set($event)">
+        <option value="">None</option>
+        @for (b of ctx.baselines(); track b.id) { <option [value]="b.id">{{ b.name }}</option> }
+      </select>
+    </div>
+    <label class="checkbox"><input type="checkbox" [checked]="tableView()" (change)="tableView.set(!tableView())" /> Table view</label>
+    <span class="spacer"></span>
+    <button class="btn sm" type="button" (click)="scrollToToday()" [disabled]="tableView()">Today</button>
+    <button class="btn sm" type="button" (click)="propose()">Reschedule…</button>
+    <button class="btn sm" type="button" (click)="capture()">Capture baseline</button>
+    <button class="btn sm" type="button" [disabled]="!baseline()" (click)="compareOpen.set(!compareOpen())" [attr.aria-expanded]="compareOpen()">Compare to baseline</button>
+    <button class="btn sm" type="button" (click)="exportCsv()">Export Gantt CSV</button>
+    <button class="btn sm" type="button" (click)="exportPdf()">Export Gantt PDF</button>
+  </div>
+
+  @if (!schedule().sufficient && taskRows().length > 0) {
+    <div class="banner info" role="note">
+      <div>
+        <strong>Critical path not shown yet.</strong>
+        <ul class="reasons">@for (r of schedule().insufficientReasons; track r) { <li>{{ r }}</li> }</ul>
+      </div>
+    </div>
+  }
+
+  @if (conflicts().length > 0) {
+    <section class="card" aria-label="Schedule conflicts">
+      <div class="card-header">
+        <h3>{{ conflicts().length }} schedule {{ conflicts().length === 1 ? 'conflict' : 'conflicts' }}</h3>
+        <button class="btn ghost sm" type="button" (click)="showConflicts.set(!showConflicts())" [attr.aria-expanded]="showConflicts()">{{ showConflicts() ? 'Hide' : 'Show' }}</button>
+      </div>
+      @if (showConflicts()) {
+        <ul class="list">
+          @for (c of conflicts(); track $index) {
+            <li class="list-item">
+              <span class="chip" [class.overdue]="c.kind === 'overdue' || c.kind === 'dependency_violation' || c.kind === 'negative_float'" [class.due-soon]="c.kind !== 'overdue' && c.kind !== 'dependency_violation' && c.kind !== 'negative_float'">{{ c.kind.replace('_', ' ') }}</span>
+              <div class="grow"><div class="title">{{ c.title }}</div><div class="meta">{{ c.message }}</div></div>
+              @if (ctx.taskById().get(c.taskId); as t) { <button class="btn ghost sm" type="button" (click)="open(t)">Edit dates</button> }
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  }
+
+  @if (compareOpen() && comparison(); as cmp) {
+    <section class="card" aria-label="Baseline comparison">
+      <div class="card-header"><h3>Compared with {{ baseline()?.name }}</h3></div>
+      <p class="muted small">{{ cmp.summary }}</p>
+      <div class="table-wrap">
+        <table class="table" aria-label="Baseline comparison table">
+          <thead><tr><th>Task</th><th>Change</th><th>Baseline finish</th><th>Current finish</th><th class="num">Finish Δ (days)</th><th class="num">Start Δ (days)</th></tr></thead>
+          <tbody>
+            @for (row of cmp.rows; track row.taskId) {
+              <tr>
+                <td>{{ row.title }}</td>
+                <td><span class="chip" [class.overdue]="row.change === 'slipped'" [class.done]="row.change === 'pulled_in'" [class.planned]="row.change !== 'slipped' && row.change !== 'pulled_in'">{{ row.changeLabel }}</span></td>
+                <td class="mono">{{ formatDate(row.baselineFinish) }}</td>
+                <td class="mono">{{ formatDate(row.currentFinish) }}</td>
+                <td class="num mono">{{ row.finishDelta ?? '—' }}</td>
+                <td class="num mono">{{ row.startDelta ?? '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+
+  @if (taskRows().length === 0) {
+    <fy-empty icon="gantt" title="Nothing to schedule yet" message="Add tasks in the WBS or Tasks tab and they appear here." />
+  } @else if (tableView()) {
+    <div class="table-wrap">
+      <table class="table" aria-label="Schedule table">
+        <thead><tr><th>Code</th><th>Task</th><th>Start</th><th>Finish</th><th class="num">Duration</th><th class="num">Float</th><th>Critical</th><th>Commitment</th><th>Predecessors</th><th><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody>
+          @for (r of tableRows(); track r.id) {
+            <tr>
+              <td class="mono">{{ r.code }}</td>
+              <td>{{ r.title }}</td>
+              <td class="mono">{{ formatDate(r.start) }}</td>
+              <td class="mono">{{ formatDate(r.finish) }}</td>
+              <td class="num mono">{{ r.duration ?? '—' }}</td>
+              <td class="num mono">{{ r.float ?? '—' }}</td>
+              <td>{{ r.critical ? 'Yes' : 'No' }}</td>
+              <td>{{ r.commitment === 'committed' ? 'Committed' : 'Tentative' }}</td>
+              <td class="mono">{{ r.preds || '—' }}</td>
+              <td><button class="btn ghost sm" type="button" (click)="open(r.task)" [attr.aria-label]="'Edit dates for ' + r.title">Edit</button></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <div class="legend row" aria-label="Legend">
+      <span class="lg"><i class="sw committed"></i> Committed</span>
+      <span class="lg"><i class="sw tentative"></i> Tentative</span>
+      <span class="lg"><i class="sw computed"></i> No dates yet (computed)</span>
+      <span class="lg"><i class="sw critical"></i> Critical path</span>
+      <span class="lg"><i class="sw ghost"></i> Baseline</span>
+      <span class="lg"><i class="diamond-sw"></i> Milestone</span>
+      <span class="lg"><i class="today-sw"></i> Today</span>
+    </div>
+    <div class="gantt" #scroller (scroll)="onScroll($event)" role="region" aria-label="Gantt chart. Use Table view for a screen-reader friendly schedule." tabindex="0">
+      <div class="g-head" [style.width.px]="chartW() + LABEL_W">
+        <div class="g-label head" [style.width.px]="LABEL_W">Task</div>
+        <div class="g-ticks" [style.width.px]="chartW()">
+          @for (t of ticks(); track t.x) { <span class="tick" [class.major]="t.major" [style.left.px]="t.x">{{ t.label }}</span> }
+        </div>
+      </div>
+      <div class="g-body" [style.height.px]="totalH()" [style.width.px]="chartW() + LABEL_W">
+        <div class="g-chart" [style.left.px]="LABEL_W" [style.width.px]="chartW()" [style.height.px]="totalH()" aria-hidden="true">
+          @for (w of weekendBands(); track w) { <span class="nonwork" [style.left.px]="w"></span> }
+          <span class="today" [style.left.px]="todayX()"></span>
+          <svg class="arrows" [attr.width]="chartW()" [attr.height]="totalH()">
+            <defs>
+              <marker id="g-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="currentColor" /></marker>
+            </defs>
+            @for (a of arrows(); track a.id) { <path [attr.d]="a.d" [class.crit]="a.critical" marker-end="url(#g-arrow)" /> }
+          </svg>
+        </div>
+        @for (w of window(); track w.r.key) {
+          <div class="g-row" [class.group]="w.r.kind === 'group'" [style.top.px]="w.i * ROW_H">
+            <div class="g-label" [style.width.px]="LABEL_W" [style.padding-left.px]="8 + w.r.depth * 14">
+              <span class="mono code">{{ w.r.code }}</span>
+              @if (w.r.task; as t) {
+                <button type="button" class="linkish truncate" (click)="open(t)" [attr.aria-label]="'Edit dates: ' + barLabel(w.r)">{{ t.title }}</button>
+                <span class="sr-only">{{ t.commitment === 'committed' ? 'Committed' : 'Tentative' }}</span>
+              } @else {
+                <strong class="truncate">{{ w.r.title }}</strong>
+              }
+            </div>
+            <div class="g-lane" [style.width.px]="chartW()">
+              @if (w.r.task) {
+                @if (baselineMap().get(w.r.key); as be) {
+                  @if (be.start && be.finish) {
+                    <span class="ghost" [style.left.px]="x(be.start)" [style.width.px]="barW({ start: be.start, finish: be.finish })" [attr.title]="'Baseline: ' + formatDate(be.start) + ' – ' + formatDate(be.finish)"></span>
+                  }
+                }
+                @if (w.r.milestone && w.r.finish) {
+                  <span class="diamond" [class.critical]="criticalSet().has(w.r.key)" [style.left.px]="x(w.r.finish) + px() / 2 - 7" [attr.title]="barLabel(w.r)"></span>
+                } @else if (w.r.start && w.r.finish) {
+                  <span [class]="barClass(w.r)" [style.left.px]="x(w.r.start)" [style.width.px]="barW(w.r)" [attr.title]="barLabel(w.r)" (click)="open(w.r.task!)">
+                    <span class="fill" [style.width.%]="w.r.progress"></span>
+                  </span>
+                }
+              } @else if (w.r.start && w.r.finish) {
+                <span class="summary" [style.left.px]="x(w.r.start)" [style.width.px]="barW(w.r)"><span class="fill" [style.width.%]="w.r.progress"></span></span>
+                @if (w.r.milestone && w.r.node?.milestoneDate) { <span class="diamond" [style.left.px]="x(w.r.node!.milestoneDate!) + px() / 2 - 7" [attr.title]="'Milestone ' + w.r.title"></span> }
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+    <p class="muted small">{{ taskRows().length }} tasks · {{ ctx.deps().length }} dependencies @if (schedule().projectFinish) { · forecast finish <span class="mono">{{ formatDate(schedule().projectFinish) }}</span> }</p>
+  }
+</div>
+
+<!-- Date + dependency editor (non-drag date editing) -->
+<dialog class="fy-dialog wide" #editDlg aria-labelledby="g-edit-title" (close)="editing.set(null)">
+  @if (editTask(); as t) {
+    <form class="dialog-body stack" (submit)="$event.preventDefault(); saveDates()">
+      <h2 id="g-edit-title">Schedule “{{ t.title }}”</h2>
+      <div class="grid-2">
+        <div class="field"><label for="g-start">Start</label><input id="g-start" class="input" type="date" name="start" [(ngModel)]="form.startDate" (ngModelChange)="datesChanged()" /></div>
+        <div class="field"><label for="g-due">Due</label><input id="g-due" class="input" type="date" name="due" [(ngModel)]="form.dueDate" (ngModelChange)="datesChanged()" /></div>
+        <div class="field"><label for="g-dur">Duration (working days)</label><input id="g-dur" class="input" type="number" min="0" name="dur" [(ngModel)]="form.durationDays" (ngModelChange)="durationChanged()" /></div>
+        <div class="field"><label for="g-commit">Commitment</label>
+          <select id="g-commit" class="select" name="commit" [(ngModel)]="form.commitment"><option value="tentative">Tentative</option><option value="committed">Committed</option></select>
+          <span class="hint">Committed dates are never moved by bulk reschedule.</span>
+        </div>
+        <div class="field"><label for="g-cons">Constraint</label>
+          <select id="g-cons" class="select" name="cons" [(ngModel)]="form.constraint">
+            <option value="asap">As soon as possible</option><option value="start_no_earlier_than">Start no earlier than</option>
+            <option value="finish_no_later_than">Finish no later than</option><option value="fixed">Fixed dates</option>
+          </select>
+        </div>
+        <div class="field"><label for="g-cdate">Constraint date</label><input id="g-cdate" class="input" type="date" name="cdate" [(ngModel)]="form.constraintDate" [disabled]="form.constraint === 'asap'" /></div>
+      </div>
+      <label class="checkbox"><input type="checkbox" name="ms" [(ngModel)]="form.milestone" /> Milestone (zero duration)</label>
+      @if (dateError()) { <p class="banner danger" role="alert">{{ dateError() }}</p> }
+      <div class="row"><button class="btn primary" type="submit">Save dates</button></div>
+
+      <hr class="sep" />
+      <h3>Dependencies</h3>
+      <div class="grid-2">
+        <div>
+          <h4 class="label">Predecessors</h4>
+          <ul class="list">
+            @for (d of editLinks().predecessors; track d.id) {
+              <li class="list-item"><span class="grow">{{ d.title }} <span class="mono muted">{{ d.label }}</span></span>
+                <button class="btn ghost sm" type="button" (click)="removeDep(d.id)" [attr.aria-label]="'Remove dependency on ' + d.title">Remove</button></li>
+            } @empty { <li class="muted small">None</li> }
+          </ul>
+        </div>
+        <div>
+          <h4 class="label">Successors</h4>
+          <ul class="list">
+            @for (d of editLinks().successors; track d.id) {
+              <li class="list-item"><span class="grow">{{ d.title }} <span class="mono muted">{{ d.label }}</span></span>
+                <button class="btn ghost sm" type="button" (click)="removeDep(d.id)" [attr.aria-label]="'Remove dependency to ' + d.title">Remove</button></li>
+            } @empty { <li class="muted small">None</li> }
+          </ul>
+        </div>
+      </div>
+      <fieldset class="stack dep-add">
+        <legend class="label">Add dependency</legend>
+        <div class="grid-2">
+          <div class="field"><label for="g-dir">Relationship</label>
+            <select id="g-dir" class="select" name="dir" [(ngModel)]="depForm.dir"><option value="pred">This task follows…</option><option value="succ">This task comes before…</option></select></div>
+          <div class="field"><label for="g-other">Other task</label>
+            <select id="g-other" class="select" name="other" [(ngModel)]="depForm.otherId">
+              <option value="">Choose a task</option>
+              @for (o of otherTasks(); track o.key) { <option [value]="o.key">{{ o.code }} {{ o.title }}</option> }
+            </select></div>
+          <div class="field"><label for="g-type">Type</label>
+            <select id="g-type" class="select" name="type" [(ngModel)]="depForm.type">
+              @for (dt of depTypes; track dt) { <option [value]="dt">{{ dt }} — {{ depLabels[dt] }}</option> }
+            </select></div>
+          <div class="field"><label for="g-lag">Lag (working days, negative = lead)</label><input id="g-lag" class="input" type="number" name="lag" [(ngModel)]="depForm.lag" /></div>
+        </div>
+        @if (depError()) { <p class="banner danger" role="alert">{{ depError() }}</p> }
+        <div class="row"><button class="btn" type="button" (click)="addDep()" [disabled]="!depForm.otherId">Add dependency</button></div>
+      </fieldset>
+    </form>
+    <div class="dialog-actions"><button class="btn" type="button" (click)="close()">Close</button></div>
+  }
+</dialog>
+
+<!-- Bulk reschedule preview -->
+<dialog class="fy-dialog wide" #reschedDlg aria-labelledby="g-res-title">
+  <div class="dialog-body stack">
+    <h2 id="g-res-title">Reschedule preview</h2>
+    @if (proposal().length === 0) {
+      <p>All tasks already respect their dependencies. Nothing needs to move.</p>
+    } @else {
+      <p>{{ applicable().length }} {{ applicable().length === 1 ? 'task moves' : 'tasks move' }}. Nothing changes until you confirm.</p>
+      @if (applicable().length) {
+        <div class="table-wrap">
+          <table class="table" aria-label="Proposed date changes">
+            <thead><tr><th>Task</th><th>From</th><th>To</th><th>Reason</th></tr></thead>
+            <tbody>
+              @for (c of applicable(); track c.taskId) {
+                <tr>
+                  <td>{{ c.title }}</td>
+                  <td class="mono">{{ formatDate(c.from.start) }} – {{ formatDate(c.from.due) }}</td>
+                  <td class="mono">{{ formatDate(c.to.start) }} – {{ formatDate(c.to.due) }}</td>
+                  <td>{{ c.reason }} @for (w of c.warnings; track w) { <div class="chip due-soon">{{ w }}</div> }</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      @if (blockedChanges().length) {
+        <h3>Not moved ({{ blockedChanges().length }})</h3>
+        <ul class="list">
+          @for (c of blockedChanges(); track c.taskId) { <li class="list-item"><span class="chip blocked">Kept</span><div class="grow"><div class="title">{{ c.title }}</div><div class="meta">{{ c.reason }}</div></div></li> }
+        </ul>
+      }
+    }
+  </div>
+  <div class="dialog-actions">
+    <button class="btn" type="button" (click)="closeResched()">Cancel</button>
+    <button class="btn primary" type="button" (click)="applyReschedule()" [disabled]="applicable().length === 0">Apply {{ applicable().length }} {{ applicable().length === 1 ? 'change' : 'changes' }}</button>
+  </div>
+</dialog>

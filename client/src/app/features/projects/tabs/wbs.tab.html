@@ -1,0 +1,120 @@
+<div class="stack">
+  <div class="row toolbar no-print" role="toolbar" aria-label="WBS tools">
+    <button class="btn sm" type="button" (click)="expandAll()">Expand all</button>
+    <button class="btn sm" type="button" (click)="collapseAll()">Collapse all</button>
+    <button class="btn sm" type="button" (click)="addRoot('phase')"><fy-icon name="plus" [size]="16" /> Add phase</button>
+    <button class="btn sm" type="button" (click)="addRoot('deliverable')"><fy-icon name="plus" [size]="16" /> Add deliverable</button>
+    <span class="spacer"></span>
+    <button class="btn sm primary" type="button" (click)="generate()">Generate from requirements</button>
+    <button class="btn sm" type="button" (click)="exportCsv()"><fy-icon name="download" [size]="16" /> Export WBS CSV</button>
+    <button class="btn sm" type="button" (click)="exportPdf()"><fy-icon name="download" [size]="16" /> Export WBS PDF</button>
+    <button class="btn sm" type="button" (click)="print()"><fy-icon name="print" [size]="16" /> Print</button>
+  </div>
+  <p class="muted small">{{ counts().nodes }} nodes · {{ counts().tasks }} tasks. Reorder with the arrow buttons or Alt+↑/↓ on a title; Alt+←/→ collapses or expands.</p>
+
+  @if (rows().length === 0) {
+    <fy-empty icon="wbs" title="No work breakdown yet" message="Add a phase, or generate a draft from the requirements register." />
+  } @else {
+    <div class="table-wrap">
+      <table class="table wbs" role="treegrid" aria-label="Work breakdown structure">
+        <thead>
+          <tr><th>Code</th><th>Title</th><th>Type</th><th>Progress</th><th class="num">Estimate</th><th>Dates</th><th>Missing</th><th><span class="sr-only">Actions</span></th></tr>
+        </thead>
+        <tbody>
+          @for (r of rows(); track r.node.id) {
+            @let n = r.node;
+            <tr [attr.aria-level]="r.depth + 1" [attr.aria-expanded]="r.hasChildren ? r.expanded : null" [class.group]="!isTask(n)" [attr.data-code]="n.code">
+              <td class="mono code-cell">
+                <span class="indent" [style.width.px]="r.depth * 16"></span>
+                @if (r.hasChildren) {
+                  <button class="btn ghost icon sm" type="button" (click)="toggle(n.id)" [attr.aria-expanded]="r.expanded" [attr.aria-label]="(r.expanded ? 'Collapse ' : 'Expand ') + n.title">
+                    <fy-icon [name]="r.expanded ? 'chevronDown' : 'chevronRight'" [size]="16" />
+                  </button>
+                } @else { <span class="twisty-gap"></span> }
+                {{ n.code }}
+              </td>
+              <td class="title-cell">
+                @if (n.synthetic) {
+                  <strong>{{ n.title }}</strong> <span class="muted small">(tasks without a WBS node)</span>
+                } @else {
+                  <input class="input inline" [id]="'wbs-title-' + n.id" [value]="n.title" [attr.aria-label]="'Title for ' + n.code"
+                    (change)="rename(n, $event)" (keydown)="onRowKey(n, $event)" (keydown.enter)="$any($event.target).blur()" />
+                }
+              </td>
+              <td>
+                <span class="muted small">{{ kindLabel[n.kind] }}</span>
+                @if (isTask(n)) { <fy-status-chip [task]="task(n)" [today]="ctx.today()" /> }
+                @if (!isTask(n) && !n.synthetic) {
+                  <div class="ms">
+                    <label class="checkbox small"><input type="checkbox" [checked]="$any(n.ref).milestone" (change)="toggleMilestone(n)" /> Milestone</label>
+                    @if ($any(n.ref).milestone) {
+                      <input class="input sm-date" type="date" [value]="$any(n.ref).milestoneDate ?? ''" [attr.aria-label]="'Milestone date for ' + n.title" (change)="setMilestoneDate(n, $event)" />
+                    }
+                  </div>
+                }
+              </td>
+              <td>
+                <div class="prog" [attr.aria-label]="n.progress + '% complete'"><div class="progress"><span [style.width.%]="n.progress"></span></div><span class="mono small">{{ n.progress }}%</span></div>
+              </td>
+              <td class="num mono">{{ n.estimateMinutes ? formatMinutes(n.estimateMinutes) : '—' }}</td>
+              <td class="mono small nowrap">@if (n.start || n.finish) { {{ short(n.start) }} – {{ short(n.finish) }} } @else { — }</td>
+              <td>
+                @for (m of n.missing; track m) { <span class="chip warning missing">Missing {{ m }}</span> }
+              </td>
+              <td class="actions">
+                @if (!n.synthetic) {
+                  <button class="btn ghost icon sm" type="button" (click)="move(n, 'up')" [disabled]="!canMove(n, 'up')" [attr.aria-label]="'Move ' + n.title + ' up'"><fy-icon name="arrowUp" [size]="16" /></button>
+                  <button class="btn ghost icon sm" type="button" (click)="move(n, 'down')" [disabled]="!canMove(n, 'down')" [attr.aria-label]="'Move ' + n.title + ' down'"><fy-icon name="arrowDown" [size]="16" /></button>
+                }
+                <select class="select sm" (change)="addChild(n, $event)" [attr.aria-label]="'Add child to ' + n.title">
+                  <option value="">Add…</option>
+                  @if (!isTask(n) && !n.synthetic) {
+                    <option value="phase">Phase</option>
+                    <option value="deliverable">Deliverable</option>
+                    <option value="work_package">Work package</option>
+                  }
+                  <option value="task">{{ isTask(n) ? 'Subtask' : 'Task' }}</option>
+                </select>
+                @if (!n.synthetic) {
+                  <button class="btn ghost icon sm" type="button" (click)="remove(n)" [attr.aria-label]="'Delete ' + n.title"><fy-icon name="trash" [size]="16" /></button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>
+
+<dialog class="fy-dialog wide" #genDlg aria-labelledby="wbs-gen-title" (close)="proposal.set(null)">
+  @if (proposal(); as p) {
+    <div class="dialog-body stack">
+      <h2 id="wbs-gen-title">WBS draft from requirements</h2>
+      <p>{{ p.summary }}</p>
+      @if (proposalRows().length) {
+        <div class="table-wrap">
+          <table class="table" aria-label="Proposed additions">
+            <thead><tr><th>Type</th><th>Title</th><th>Under</th><th>Missing</th></tr></thead>
+            <tbody>
+              @for (r of proposalRows(); track r.id) {
+                <tr><td>{{ r.type }}</td><td>{{ r.title }}</td><td class="muted">{{ r.parent }}</td><td>@for (m of r.missing; track m) { <span class="chip warning missing">{{ m }}</span> }</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="muted small">Nothing existing is deleted or changed. Locked and edited nodes are kept as they are. {{ p.traceLinks.length }} trace links will be added.</p>
+      }
+      @if (p.skipped.length) {
+        <details>
+          <summary>{{ p.skipped.length }} skipped</summary>
+          <ul>@for (s of p.skipped; track $index) { <li>@if (s.ref) { <span class="mono">{{ s.ref }}</span> } {{ s.title }} — {{ s.reason }}</li> }</ul>
+        </details>
+      }
+    </div>
+    <div class="dialog-actions">
+      <button class="btn" type="button" (click)="closeProposal()">Cancel</button>
+      <button class="btn primary" type="button" (click)="applyProposal()" [disabled]="proposalRows().length === 0">Add to WBS</button>
+    </div>
+  }
+</dialog>

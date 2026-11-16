@@ -1,0 +1,80 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <a class="muted small" routerLink="/projects">← Projects</a>
+      <h1>New project</h1>
+    </div>
+    <a class="btn ghost" routerLink="/projects/templates">Manage templates</a>
+  </header>
+
+  <form [formGroup]="form" (ngSubmit)="create()" aria-label="New project">
+    <section class="card step" aria-labelledby="wz-1">
+      <h2 id="wz-1">1. Choose a template</h2>
+      <div class="tpls" role="radiogroup" aria-label="Template">
+        @for (t of allTemplates(); track t.id) {
+          <label class="tpl">
+            <input type="radio" name="tpl" [value]="t.id" [checked]="templateId() === t.id" (change)="choose(t)" />
+            <span><strong>{{ t.name }}</strong>
+              <span class="meta" style="display:block">{{ typeLabels[t.type] }} · {{ t.phases.length }} phases{{ t.builtIn ? '' : ' · saved' }}</span>
+              <span class="meta" style="display:block">{{ t.description }}</span></span>
+          </label>
+        }
+      </div>
+    </section>
+
+    <section class="card step" aria-labelledby="wz-2">
+      <h2 id="wz-2">2. Edit phases</h2>
+      <p class="muted small">Change anything before creating: add, remove or reorder phases, and edit their deliverables and tasks. The template itself is not changed.</p>
+      <fy-phase-editor [(phases)]="phases" />
+    </section>
+
+    <section class="card step stack" aria-labelledby="wz-3">
+      <h2 id="wz-3">3. Details</h2>
+      <div class="grid-2">
+        <div class="field"><label for="wz-name">Project name</label>
+          <input id="wz-name" class="input" formControlName="name" [attr.aria-invalid]="form.controls.name.invalid && form.controls.name.touched" />
+          @if (form.controls.name.invalid && form.controls.name.touched) { <span class="error">Give the project a name.</span> }</div>
+        <div class="field"><label for="wz-type">Project type</label>
+          <select id="wz-type" class="select" formControlName="type" (change)="typeChanged()">
+            @for (t of types; track t) { <option [value]="t">{{ typeLabels[t] }}</option> }</select></div>
+      </div>
+
+      @if (projectType() !== 'personal') {
+        <div class="grid-2">
+          <div class="field"><label for="wz-client">Client</label>
+            <select id="wz-client" class="select" formControlName="clientId"><option value="">No client</option>
+              @for (c of clients(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></div>
+          @if (!form.controls.clientId.value) {
+            <div class="field"><label for="wz-newclient">Or add a new client</label>
+              <input id="wz-newclient" class="input" formControlName="newClient" placeholder="Client name" /></div>
+          }
+        </div>
+        <label class="checkbox"><input type="checkbox" formControlName="billingEnabled" /> Enable billing for this project</label>
+        <div class="grid-2">
+          <div class="field"><label for="wz-cur">Currency</label>
+            <select id="wz-cur" class="select" formControlName="currency">@for (c of currencies; track c) { <option [value]="c">{{ c }}</option> }</select></div>
+          <div class="field"><label for="wz-rate">Hourly rate</label>
+            <input id="wz-rate" class="input mono" inputmode="decimal" formControlName="hourlyRate" placeholder="0.00" [attr.aria-invalid]="form.controls.hourlyRate.invalid" />
+            @if (form.controls.hourlyRate.invalid) { <span class="error">Use a number like 85 or 85.50.</span> }</div>
+        </div>
+      } @else {
+        <p class="banner info" role="note">Personal projects have no client and are never billed.</p>
+      }
+
+      <div class="grid-2">
+        <div class="field"><label for="wz-ps">Planned start</label><input id="wz-ps" class="input" type="date" formControlName="plannedStart" />
+          <span class="hint">With a start date, template tasks get tentative dates.</span></div>
+        <div class="field"><label for="wz-pe">Planned end</label><input id="wz-pe" class="input" type="date" formControlName="plannedEnd" /></div>
+      </div>
+      <div class="field"><label for="wz-obj">Objective</label><textarea id="wz-obj" class="textarea" formControlName="objective" placeholder="What does done look like?"></textarea></div>
+      <div class="field"><label for="wz-scope">Scope</label><textarea id="wz-scope" class="textarea" formControlName="scope"></textarea></div>
+    </section>
+
+    <div class="footer row">
+      @if (error()) { <p class="banner danger" role="alert">{{ error() }}</p> }
+      <span class="spacer"></span>
+      <a class="btn" routerLink="/projects">Cancel</a>
+      <button class="btn primary" type="submit">Create project</button>
+    </div>
+  </form>
+</div>

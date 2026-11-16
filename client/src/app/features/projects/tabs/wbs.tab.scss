@@ -1,0 +1,20 @@
+:host { display: block; }
+.toolbar { gap: var(--fyr-space-8); }
+.wbs tr.group td { background: var(--fyr-surface-2); }
+.code-cell { white-space: nowrap; }
+.indent, .twisty-gap { display: inline-block; }
+.twisty-gap { width: 32px; }
+.title-cell { min-width: 280px; }
+.nowrap { white-space: nowrap; }
+.wbs td { padding: 6px 8px; }
+.input.inline { border-color: transparent; background: transparent; min-height: 32px; width: 100%; font-weight: 600; }
+.input.inline:hover { border-color: var(--fyr-border); }
+.group .input.inline { font-weight: 700; }
+.prog { display: flex; align-items: center; gap: 8px; min-width: 90px; }
+.prog .progress { flex: 1; }
+.missing { font-size: 0.6875rem; margin: 2px; white-space: nowrap; }
+.actions { white-space: nowrap; }
+.select.sm { min-height: 32px; padding: 0 8px; width: auto; display: inline-block; }
+.ms { margin-top: 4px; }
+.sm-date { min-height: 28px; padding: 0 4px; font-size: 0.75rem; }
+dialog.wide { width: min(820px, calc(100vw - 32px)); }
