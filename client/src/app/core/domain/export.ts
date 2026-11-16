@@ -335,7 +335,7 @@ export function invoiceHtml(input: InvoiceDocInput): string {
   const cur = input.invoice.currency;
   const number = input.invoice.number || 'DRAFT';
   const accent = /^#[0-9a-f]{6}$/i.test(input.issuer.accentColor ?? '') ? (input.issuer.accentColor as string) : '#9F342E';
-  const logo = input.issuer.logoDataUrl && imageFormat(input.issuer.logoDataUrl) && /^[A-Za-z0-9+/=:;,.\-]+$/.test(input.issuer.logoDataUrl)
+  const logo = input.issuer.logoDataUrl && imageFormat(input.issuer.logoDataUrl) && /^[A-Za-z0-9+/=:;,.-]+$/.test(input.issuer.logoDataUrl)
     ? `<img class="logo" src="${esc(input.issuer.logoDataUrl)}" alt="${esc(input.issuer.businessName)} logo">`
     : `<strong class="brand">${esc(input.issuer.businessName)}</strong>`;
   const party = (title: string, ls: string[]) => `<section><h2>${esc(title)}</h2>${ls.map(esc).join('<br>')}</section>`;

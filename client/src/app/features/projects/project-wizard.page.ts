@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal, OnInit } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { StoreService } from '../../core/data/store.service';
@@ -24,7 +24,7 @@ import { PhaseEditorComponent } from './phase-editor.component';
      .step { margin-bottom: 16px; } .footer { position: sticky; bottom: 0; background: var(--fyr-background); padding: 12px 0; }`,
   ],
 })
-export class ProjectWizardPage {
+export class ProjectWizardPage implements OnInit {
   private readonly store = inject(StoreService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);

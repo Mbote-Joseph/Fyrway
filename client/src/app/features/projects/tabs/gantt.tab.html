@@ -149,7 +149,7 @@
                 @if (w.r.milestone && w.r.finish) {
                   <span class="diamond" [class.critical]="criticalSet().has(w.r.key)" [style.left.px]="x(w.r.finish) + px() / 2 - 7" [attr.title]="barLabel(w.r)"></span>
                 } @else if (w.r.start && w.r.finish) {
-                  <span [class]="barClass(w.r)" [style.left.px]="x(w.r.start)" [style.width.px]="barW(w.r)" [attr.title]="barLabel(w.r)" (click)="open(w.r.task!)">
+                  <span [class]="barClass(w.r)" [style.left.px]="x(w.r.start)" [style.width.px]="barW(w.r)" [attr.title]="barLabel(w.r)" role="button" tabindex="0" [attr.aria-label]="'Edit dates: ' + barLabel(w.r)" (click)="open(w.r.task!)" (keydown.enter)="open(w.r.task!)">
                     <span class="fill" [style.width.%]="w.r.progress"></span>
                   </span>
                 }

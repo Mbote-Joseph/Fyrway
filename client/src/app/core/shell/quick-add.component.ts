@@ -14,6 +14,7 @@ import type { InboxItem, Priority, WorkType } from '../model/types';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
   <dialog #dlg class="fy-dialog" aria-labelledby="qa-title" (close)="onClose()" (cancel)="onClose()">
+    @if (isOpen()) {
     <form method="dialog" (submit)="$event.preventDefault(); save()">
       <div class="dialog-body stack">
         <div class="row between">
@@ -72,6 +73,7 @@ import type { InboxItem, Priority, WorkType } from '../model/types';
         </button>
       </div>
     </form>
+    }
   </dialog>`,
 })
 export class QuickAddComponent {
@@ -80,7 +82,9 @@ export class QuickAddComponent {
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
-  private readonly textEl = viewChild.required<ElementRef<HTMLInputElement>>('text');
+  private readonly textEl = viewChild<ElementRef<HTMLInputElement>>('text');
+  /** Contents render only while open, so hidden labels never collide with page labels. */
+  protected readonly isOpen = signal(false);
 
   protected readonly mode = signal<'task' | 'capture'>('capture');
   protected readonly projects = computed(() =>
@@ -102,9 +106,13 @@ export class QuickAddComponent {
         this.textValue = '';
         this.due = '';
         this.projectId = this.projectId || this.projects()[0]?.id || '';
+        this.isOpen.set(true);
         d.showModal();
-        setTimeout(() => this.textEl().nativeElement.focus());
-      } else if (!m && d.open) d.close();
+        setTimeout(() => this.textEl()?.nativeElement.focus());
+      } else if (!m && d.open) {
+        d.close();
+        this.isOpen.set(false);
+      }
     });
   }
 
@@ -129,6 +137,9 @@ export class QuickAddComponent {
   }
 
   protected onClose() {
+    // The close event is async: ignore it if the dialog was re-opened meanwhile (fast ⌘N after save).
+    if (this.dlg().nativeElement.open) return;
+    this.isOpen.set(false);
     if (this.commands.quickAdd()) this.commands.quickAdd.set(null);
   }
 }

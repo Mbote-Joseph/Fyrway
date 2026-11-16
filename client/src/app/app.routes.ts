@@ -14,6 +14,7 @@ export const routes: Routes = [
   { path: 'reports', loadChildren: () => import('./features/reports/reports.routes').then((m) => m.REPORT_ROUTES) },
   { path: 'learning', loadChildren: () => import('./features/learning/learning.routes').then((m) => m.LEARNING_ROUTES) },
   { path: 'settings', loadChildren: () => import('./features/settings/settings.routes').then((m) => m.SETTINGS_ROUTES) },
+  { path: 'milestones/:id', loadComponent: () => import('./shared/ui/milestone-redirect.page').then((m) => m.MilestoneRedirectPage) },
   { path: 'search', title: 'Search · Fyrway', loadComponent: () => import('./features/search/search.page').then((m) => m.SearchPage) },
   { path: '**', title: 'Not found · Fyrway', loadComponent: () => import('./shared/ui/not-found.page').then((m) => m.NotFoundPage) },
 ];

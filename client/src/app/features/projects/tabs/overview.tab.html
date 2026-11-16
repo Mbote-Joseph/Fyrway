@@ -14,7 +14,7 @@
         <dt>Planned</dt><dd class="mono">{{ formatDate(p.plannedStart) }} – {{ formatDate(p.plannedEnd) }}</dd>
         <dt>Actual</dt><dd class="mono">{{ formatDate(p.actualStart) }} – {{ formatDate(p.actualEnd) }}</dd>
         <dt>Estimated</dt><dd class="mono">{{ estimates().estimated ? formatMinutes(estimates().estimated) : '—' }}</dd>
-        <dt>Logged</dt><dd class="mono">{{ estimates().logged ? formatMinutes(estimates().logged) : '—' }}@if (estimates().variancePct != null) { <span class="muted"> ({{ estimates().variancePct! > 0 ? '+' : '' }}{{ estimates().variancePct }}% vs estimate)</span> }</dd>
+        <dt>Logged</dt><dd class="mono">{{ estimates().logged ? formatMinutes(estimates().logged) : '—' }}@if ((estimates().variancePct ?? null) !== null) { <span class="muted"> ({{ estimates().variancePct! > 0 ? '+' : '' }}{{ estimates().variancePct }}% vs estimate)</span> }</dd>
       </dl>
     </section>
 

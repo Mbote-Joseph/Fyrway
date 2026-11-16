@@ -114,7 +114,7 @@ function isHeadingLine(line: string): string | null {
   if (h) return (h[1] ?? '').replace(/#+\s*$/, '').trim();
   const t = line.trim();
   if (/^[^.!?]{1,60}:$/.test(t) && !AC_HEADER_RE.test(t)) return t.slice(0, -1).trim();
-  if (t.length <= 60 && /^[A-Z0-9][A-Z0-9 &/\-]{2,}$/.test(t) && !/[a-z]/.test(t)) return t;
+  if (t.length <= 60 && /^[A-Z0-9][A-Z0-9 &/-]{2,}$/.test(t) && !/[a-z]/.test(t)) return t;
   return null;
 }
 
@@ -458,7 +458,10 @@ export function traceabilityRows(reqs: Requirement[], links: TraceLink[], nodes:
     let grew = true;
     while (grew) {
       grew = false;
-      for (const n of nodeById.values()) if (n.parentId && out.has(n.parentId) && !out.has(n.id)) (out.add(n.id), (grew = true));
+      for (const n of nodeById.values()) if (n.parentId && out.has(n.parentId) && !out.has(n.id)) {
+        out.add(n.id);
+        grew = true;
+      }
     }
     return out;
   };
