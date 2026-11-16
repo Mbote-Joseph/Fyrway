@@ -1,5 +1,5 @@
 import { Browser, BrowserContext, expect, Page, test } from '@playwright/test';
-import { openApp } from './helpers';
+import { addItem, openApp } from './helpers';
 
 /**
  * Two browser contexts = two devices against a real Django server.
@@ -78,11 +78,7 @@ async function draftInvoice(page: Page, client: string, amount: string) {
   await page.getByRole('link', { name: 'New invoice' }).click();
   await page.getByRole('button', { name: 'Create draft' }).click();
   await expect(page.getByTestId('invoice-status')).toHaveText('Draft');
-  await page.getByRole('button', { name: 'Add line' }).click();
-  await page.getByLabel('Line 1 description').fill('Work');
-  await page.getByLabel('Line 1 quantity').fill('1');
-  await page.getByLabel('Line 1 unit rate').fill(amount);
-  await page.getByLabel('Line 1 unit rate').blur();
+  await addItem(page, 'Work', amount);
   return page.url();
 }
 

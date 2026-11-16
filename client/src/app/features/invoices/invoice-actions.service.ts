@@ -103,15 +103,16 @@ export class InvoiceActionsService {
     this.store.update('invoice', inv.id, patch);
   }
 
-  addManualLine(inv: Invoice): InvoiceLine {
+  /** A manual item: title, price and discount (quantity is always 1). */
+  addManualLine(inv: Invoice, item: { description?: string; unitRate?: string; discountPercent?: string } = {}): InvoiceLine {
     this.assertEditable(inv);
     const lines = this.linesOf(inv.id);
     return this.store.create('invoice_line', {
       invoiceId: inv.id,
-      description: '',
+      description: item.description?.trim() ?? '',
       quantity: '1',
-      unitRate: '0',
-      discountPercent: '0',
+      unitRate: item.unitRate?.trim() || '0',
+      discountPercent: item.discountPercent?.trim() || '0',
       order: lines.reduce((m, l) => Math.max(m, l.order), -1) + 1,
       sourceType: 'manual',
       sourceIds: [],

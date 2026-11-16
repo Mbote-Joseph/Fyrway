@@ -30,6 +30,13 @@ import { renderInvoiceHtml, renderInvoicePdf, type InvoiceDoc } from './invoice-
     .lines td { vertical-align: top; }
     .lines .input { min-width: 70px; }
     .lines .desc { min-width: 200px; }
+    .lines .qty { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+    .lines .qty .input { min-width: 0; width: 90px; }
+    .add-item { display: grid; grid-template-columns: minmax(180px, 2fr) minmax(100px, 1fr) minmax(90px, 1fr) auto auto; gap: 12px; align-items: end; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--fyr-border); }
+    .add-item .amount { padding-bottom: 10px; white-space: nowrap; }
+    .more-sources { margin-top: 12px; }
+    .more-sources summary { cursor: pointer; }
+    @media (max-width: 720px) { .add-item { grid-template-columns: 1fr 1fr; } .add-item .title-field { grid-column: 1 / -1; } }
     .totals { margin-left: auto; min-width: 280px; }
     .totals div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; }
     .totals .grand { font-weight: 700; border-top: 2px solid var(--fyr-border); padding-top: 8px; }
@@ -231,9 +238,38 @@ export class InvoiceEditorPage {
     const inv = this.invoice();
     if (inv) this.run(() => this.actions.updateLine(inv, l, patch));
   }
-  protected addLine() {
+  /** "Add item" form: title, price, discount % → amount preview. */
+  protected readonly itemTitle = signal('');
+  protected readonly itemPrice = signal('');
+  protected readonly itemDiscount = signal('');
+  protected readonly itemValid = computed(() => {
+    const price = this.itemPrice().trim();
+    const disc = this.itemDiscount().trim();
+    return !!this.itemTitle().trim() && !!price && isValidDecimal(price) && (!disc || (isValidDecimal(disc) && Number(disc) <= 100));
+  });
+  protected readonly itemAmount = computed(() => {
+    const price = this.itemPrice().trim();
+    const disc = this.itemDiscount().trim() || '0';
+    if (!price || !isValidDecimal(price) || !isValidDecimal(disc)) return '0.00';
+    try {
+      return lineAmount({ quantity: '1', unitRate: price, discountPercent: disc });
+    } catch {
+      return '0.00';
+    }
+  });
+  protected addItem() {
     const inv = this.invoice();
-    if (inv) this.run(() => this.actions.addManualLine(inv));
+    if (!inv || !this.itemValid()) return;
+    this.run(() => {
+      this.actions.addManualLine(inv, { description: this.itemTitle(), unitRate: this.itemPrice(), discountPercent: this.itemDiscount() });
+      this.itemTitle.set('');
+      this.itemPrice.set('');
+      this.itemDiscount.set('');
+    });
+  }
+  /** Task and time lines carry hours; manual items are always 1 × price. */
+  protected showQty(l: InvoiceLine): boolean {
+    return l.sourceType === 'task' || l.sourceType === 'time' || l.quantity !== '1';
   }
   protected move(l: InvoiceLine, dir: -1 | 1) {
     const inv = this.invoice();

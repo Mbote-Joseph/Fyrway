@@ -98,33 +98,34 @@
         <div class="card-header">
           <h2 id="lines-h">Lines</h2>
           @if (editable()) {
-            <div class="row">
-              <button class="btn sm" (click)="addLine()"><fy-icon name="plus" /> Add line</button>
-              <button class="btn sm primary" (click)="openTaskPicker()"><fy-icon name="check" /> Add completed tasks</button>
-              <button class="btn sm" (click)="addTime()" [disabled]="!inv.projectId"><fy-icon name="clock" /> Add from billable time</button>
-              <button class="btn sm" (click)="addMilestones()" [disabled]="!inv.projectId"><fy-icon name="flag" /> Add approved milestones</button>
-            </div>
-            @if (!inv.projectId) { <p class="muted small" style="margin:4px 0 0;width:100%;text-align:right">Choose a project in Details to add its billable time or milestones.</p> }
+            <button class="btn sm primary" (click)="openTaskPicker()"><fy-icon name="check" /> Add completed tasks</button>
           }
         </div>
         @if (lines().length === 0) {
-          <fy-empty icon="invoices" title="No lines yet" message="Add a line, or bring in completed tasks, billable time and approved milestones from the project." />
+          <fy-empty icon="invoices" title="No lines yet" [message]="editable() ? 'Pick completed tasks for this client, or add an item below with a title and price.' : 'This invoice has no lines.'" />
         } @else {
           <div class="table-wrap">
             <table class="table lines" aria-label="Invoice lines">
               <thead>
-                <tr><th>Description</th><th class="num">Quantity</th><th class="num">Unit rate</th><th class="num">Discount %</th><th class="num">Amount</th>@if (editable()) { <th><span class="sr-only">Actions</span></th> }</tr>
+                <tr><th>Title</th><th class="num">Price</th><th class="num">Discount %</th><th class="num">Amount</th>@if (editable()) { <th><span class="sr-only">Actions</span></th> }</tr>
               </thead>
               <tbody>
                 @for (l of lines(); track l.id; let i = $index; let last = $last) {
                   <tr>
                     @if (editable()) {
                       <td>
-                        <input class="input desc" [attr.aria-label]="'Line ' + (i + 1) + ' description'" [ngModel]="l.description" (ngModelChange)="patchLine(l, { description: $event })" />
+                        <input class="input desc" [attr.aria-label]="'Line ' + (i + 1) + ' title'" [ngModel]="l.description" (ngModelChange)="patchLine(l, { description: $event })" />
                         @if (l.sourceType !== 'manual') { <div class="muted small">From {{ l.sourceType === 'time' ? 'billable time' : l.sourceType === 'task' ? 'completed task' : 'milestone' }}</div> }
                       </td>
-                      <td><input class="input mono" inputmode="decimal" [attr.aria-label]="'Line ' + (i + 1) + ' quantity'" [attr.aria-invalid]="!validDecimal(l.quantity)" [ngModel]="l.quantity" (ngModelChange)="patchLine(l, { quantity: $event })" /></td>
-                      <td><input class="input mono" inputmode="decimal" [attr.aria-label]="'Line ' + (i + 1) + ' unit rate'" [attr.aria-invalid]="!validDecimal(l.unitRate)" [ngModel]="l.unitRate" (ngModelChange)="patchLine(l, { unitRate: $event })" /></td>
+                      <td>
+                        <input class="input mono" inputmode="decimal" [attr.aria-label]="'Line ' + (i + 1) + ' price'" [attr.aria-invalid]="!validDecimal(l.unitRate)" [ngModel]="l.unitRate" (ngModelChange)="patchLine(l, { unitRate: $event })" />
+                        @if (showQty(l)) {
+                          <div class="qty muted small">×
+                            <input class="input mono sm" inputmode="decimal" [attr.aria-label]="'Line ' + (i + 1) + ' hours'" [attr.aria-invalid]="!validDecimal(l.quantity)" [ngModel]="l.quantity" (ngModelChange)="patchLine(l, { quantity: $event })" />
+                            {{ l.sourceType === 'milestone' || l.sourceType === 'manual' ? 'qty' : 'h' }}
+                          </div>
+                        }
+                      </td>
                       <td><input class="input mono" inputmode="decimal" [attr.aria-label]="'Line ' + (i + 1) + ' discount percent'" [attr.aria-invalid]="!validDecimal(l.discountPercent)" [ngModel]="l.discountPercent" (ngModelChange)="patchLine(l, { discountPercent: $event })" /></td>
                       <td class="num mono" [attr.data-testid]="'line-amount-' + i">{{ m(amount(l), inv.currency) }}</td>
                       <td>
@@ -136,8 +137,7 @@
                       </td>
                     } @else {
                       <td>{{ l.description }}</td>
-                      <td class="num mono">{{ l.quantity }}</td>
-                      <td class="num mono">{{ m(l.unitRate, inv.currency) }}</td>
+                      <td class="num mono">{{ m(l.unitRate, inv.currency) }}@if (showQty(l)) { <div class="muted small">× {{ l.quantity }}</div> }</td>
                       <td class="num mono">{{ l.discountPercent && l.discountPercent !== '0' ? l.discountPercent + '%' : '' }}</td>
                       <td class="num mono" [attr.data-testid]="'line-amount-' + i">{{ m(amount(l), inv.currency) }}</td>
                     }
@@ -146,6 +146,33 @@
               </tbody>
             </table>
           </div>
+        }
+        @if (editable()) {
+          <form class="add-item" aria-label="Add item" (submit)="$event.preventDefault(); addItem()">
+            <div class="field title-field">
+              <label for="item-title">Item title</label>
+              <input id="item-title" name="itemTitle" class="input" placeholder="e.g. Logo design" [ngModel]="itemTitle()" (ngModelChange)="itemTitle.set($event)" />
+            </div>
+            <div class="field">
+              <label for="item-price">Price ({{ inv.currency }})</label>
+              <input id="item-price" name="itemPrice" class="input mono" inputmode="decimal" placeholder="0.00" [attr.aria-invalid]="itemPrice().trim() !== '' && !validDecimal(itemPrice())" [ngModel]="itemPrice()" (ngModelChange)="itemPrice.set($event)" />
+            </div>
+            <div class="field">
+              <label for="item-disc">Discount %</label>
+              <input id="item-disc" name="itemDiscount" class="input mono" inputmode="decimal" placeholder="0" [attr.aria-invalid]="itemDiscount().trim() !== '' && !validDecimal(itemDiscount())" [ngModel]="itemDiscount()" (ngModelChange)="itemDiscount.set($event)" />
+            </div>
+            <div class="amount mono" aria-live="polite"><span class="muted small">Amount</span><br /><strong data-testid="item-amount">{{ m(itemAmount(), inv.currency) }}</strong></div>
+            <button type="submit" class="btn" [disabled]="!itemValid()"><fy-icon name="plus" /> Add item</button>
+          </form>
+          @if (inv.projectId) {
+            <details class="more-sources">
+              <summary class="muted small">More sources for {{ project()?.name }}: billable time, approved milestones</summary>
+              <div class="row" style="margin-top: 8px">
+                <button class="btn sm" (click)="addTime()"><fy-icon name="clock" /> Add from billable time</button>
+                <button class="btn sm" (click)="addMilestones()"><fy-icon name="flag" /> Add approved milestones</button>
+              </div>
+            </details>
+          }
         }
       </section>
 

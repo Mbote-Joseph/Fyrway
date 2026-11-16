@@ -95,8 +95,9 @@ test('approved milestones with a billing amount reach the invoice and lock once 
   await select.selectOption(value ?? '');
   await page.getByRole('button', { name: 'Create draft' }).click();
   await expect(page.getByTestId('invoice-status')).toHaveText('Draft');
+  await page.locator('details.more-sources summary').click();
   await page.getByRole('button', { name: 'Add approved milestones' }).click();
-  await expect(page.getByLabel('Line 1 description')).toHaveValue(/Brand handoff/);
+  await expect(page.getByLabel('Line 1 title')).toHaveValue(/Brand handoff/);
   await expect(page.getByTestId('total')).toContainText('KES 45,000.00');
 
   await openApp(page, `/projects/${pid}/wbs`);

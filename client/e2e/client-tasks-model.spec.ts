@@ -116,10 +116,10 @@ test('group and individual clients, client-required tasks, per-client invoicing 
   await studioTable.getByRole('checkbox', { name: 'Select all tasks that can be invoiced' }).check();
   await page.getByRole('button', { name: 'Create invoice from 2 tasks' }).click();
   await expect(page.getByTestId('invoice-status')).toHaveText('Draft');
-  const descriptions = [await page.getByLabel('Line 1 description').inputValue(), await page.getByLabel('Line 2 description').inputValue()];
+  const descriptions = [await page.getByLabel('Line 1 title').inputValue(), await page.getByLabel('Line 2 title').inputValue()];
   expect(descriptions.sort()).toEqual(['Group app screen', 'Group homepage']);
-  await expect(page.getByLabel('Line 3 description')).toHaveCount(0);
-  await expect(page.getByLabel('Line 1 unit rate')).toHaveValue('40.00');
+  await expect(page.getByLabel('Line 3 title')).toHaveCount(0);
+  await expect(page.getByLabel('Line 1 price')).toHaveValue('40.00');
   // Nothing else of this client is waiting; "Me" is never an invoice recipient.
   await page.getByRole('button', { name: 'Add completed tasks' }).click();
   await expect(page.getByText('No completed tasks for this client are waiting to be invoiced.')).toBeVisible();

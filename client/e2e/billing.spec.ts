@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { openApp } from './helpers';
+import { addItem, openApp } from './helpers';
 
 /** ISO date offset from today (local). */
 function isoDays(n: number): string {
@@ -40,11 +40,15 @@ async function newInvoice(page: Page, project?: string) {
   await expect(page.getByTestId('invoice-status')).toHaveText('Draft');
 }
 
-async function addLine(page: Page, n: number, desc: string, qty: string, rate: string) {
-  await page.getByRole('button', { name: 'Add line' }).click();
-  await page.getByLabel(`Line ${n} description`).fill(desc);
-  await page.getByLabel(`Line ${n} quantity`).fill(qty);
-  await page.getByLabel(`Line ${n} unit rate`).fill(rate);
+async function addLine(page: Page, n: number, desc: string, price: string) {
+  await addItem(page, desc, price);
+  await expect(page.getByLabel(`Line ${n} title`)).toHaveValue(desc);
+}
+
+async function addFromTime(page: Page) {
+  const more = page.locator('details.more-sources');
+  if (!(await more.evaluate((d) => (d as HTMLDetailsElement).open))) await more.locator('summary').click();
+  await page.getByRole('button', { name: 'Add from billable time' }).click();
 }
 
 async function issue(page: Page) {
@@ -54,11 +58,11 @@ async function issue(page: Page) {
 }
 
 test('local-only USD, AED and KES invoices: exact rounding, numbering, per-currency subtotals, PDF', async ({ page }) => {
-  // USD: 3 × 33.335 = 100.005 → 100.01; 16% tax on 100.01 = 16.0016 → 16.00; total 116.01.
+  // USD: price 100.005 → 100.01; 16% tax on 100.01 = 16.0016 → 16.00; total 116.01.
   await createClient(page, 'Acme Studio', 'USD');
   await addProject(page, 'Acme website', { currency: 'USD', rate: '85.00' });
   await newInvoice(page, 'Acme website');
-  await addLine(page, 1, 'Design sprint', '3', '33.335');
+  await addLine(page, 1, 'Design sprint', '100.005');
   await page.getByLabel('Tax rate %').fill('16');
   await page.getByLabel('Tax label').fill('VAT');
   await expect(page.getByTestId('line-amount-0')).toHaveText('USD 100.01');
@@ -69,7 +73,7 @@ test('local-only USD, AED and KES invoices: exact rounding, numbering, per-curre
   await expect(page.getByRole('heading', { level: 1 })).toContainText('FYR-0001');
   await expect(page.getByTestId('invoice-status')).toHaveText('Issued');
   // Issued invoices are read-only.
-  await expect(page.getByLabel('Line 1 description')).toHaveCount(0);
+  await expect(page.getByLabel('Line 1 title')).toHaveCount(0);
   await expect(page.getByLabel('Tax rate %')).toBeDisabled();
 
   // PDF download starts with %PDF.
@@ -90,7 +94,7 @@ test('local-only USD, AED and KES invoices: exact rounding, numbering, per-curre
   await createClient(page, 'Dune Labs', 'AED');
   await addProject(page, 'Dune app', { currency: 'AED' });
   await newInvoice(page, 'Dune app');
-  await addLine(page, 1, 'Build', '2', '1250');
+  await addLine(page, 1, 'Build', '2500');
   await expect(page.getByTestId('total')).toHaveText('AED 2,500.00');
   await issue(page);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('FYR-0002');
@@ -99,7 +103,7 @@ test('local-only USD, AED and KES invoices: exact rounding, numbering, per-curre
   await createClient(page, 'Safari Co', 'KES');
   await addProject(page, 'Safari booking', { currency: 'KES' });
   await newInvoice(page, 'Safari booking');
-  await addLine(page, 1, 'Retainer', '1', '162500');
+  await addLine(page, 1, 'Retainer', '162500');
   await expect(page.getByTestId('total')).toHaveText('KES 162,500.00');
   await issue(page);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('FYR-0003');
@@ -125,10 +129,33 @@ test('local-only USD, AED and KES invoices: exact rounding, numbering, per-curre
   await expect(page.getByRole('table', { name: 'Invoices' }).getByText('FYR-0003')).toBeVisible();
 });
 
+test('manual item: title, price and discount show the amount before and after adding @mobile', async ({ page }) => {
+  await createClient(page, 'Northwind', 'USD');
+  await newInvoice(page);
+  await expect(page.getByRole('button', { name: 'Add completed tasks' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Quantity' })).toHaveCount(0);
+  const form = page.getByRole('form', { name: 'Add item' });
+  await expect(form.getByRole('button', { name: 'Add item' })).toBeDisabled();
+  await form.getByLabel('Item title').fill('Logo design');
+  await form.getByLabel(/^Price/).fill('250');
+  await form.getByLabel('Discount %').fill('10');
+  await expect(page.getByTestId('item-amount')).toHaveText('USD 225.00');
+  await form.getByRole('button', { name: 'Add item' }).click();
+  await expect(page.getByLabel('Line 1 title')).toHaveValue('Logo design');
+  await expect(page.getByLabel('Line 1 price')).toHaveValue('250');
+  await expect(page.getByLabel('Line 1 discount percent')).toHaveValue('10');
+  await expect(page.getByLabel('Line 1 hours')).toHaveCount(0);
+  await expect(page.getByTestId('line-amount-0')).toHaveText('USD 225.00');
+  await expect(page.getByTestId('total')).toHaveText('USD 225.00');
+  // Editing the price recalculates the amount.
+  await page.getByLabel('Line 1 price').fill('300');
+  await expect(page.getByTestId('line-amount-0')).toHaveText('USD 270.00');
+});
+
 test('partial then full payment, overpayment rejected, past due shows Overdue', async ({ page }) => {
   await createClient(page, 'Northwind', 'USD');
   await newInvoice(page);
-  await addLine(page, 1, 'Consulting', '1', '200');
+  await addLine(page, 1, 'Consulting', '200');
   await page.getByLabel('Issue date').fill(isoDays(-30));
   await page.getByLabel('Due date').fill(isoDays(-10));
   await issue(page);
@@ -158,7 +185,7 @@ test('partial then full payment, overpayment rejected, past due shows Overdue', 
 test('partial payment on a current invoice shows Partially paid, then Paid', async ({ page }) => {
   await createClient(page, 'Contoso', 'USD');
   await newInvoice(page);
-  await addLine(page, 1, 'Workshop', '2', '100');
+  await addLine(page, 1, 'Workshop', '200');
   await issue(page);
   await expect(page.getByTestId('invoice-status')).toHaveText('Issued');
   await page.getByLabel('Amount (USD)').fill('80');
@@ -181,12 +208,12 @@ test('billable time added once cannot be added again', async ({ page }) => {
   await expect(page.getByRole('list', { name: 'Unbilled time entries' }).getByRole('listitem')).toHaveCount(1);
   await page.getByRole('link', { name: 'Create invoice' }).click();
   await page.getByRole('button', { name: 'Create draft' }).click();
-  await page.getByRole('button', { name: 'Add from billable time' }).click();
-  await expect(page.getByLabel('Line 1 quantity')).toHaveValue('1.500');
+  await addFromTime(page);
+  await expect(page.getByLabel('Line 1 hours')).toHaveValue('1.500');
   await expect(page.getByTestId('total')).toHaveText('USD 150.00');
-  await page.getByRole('button', { name: 'Add from billable time' }).click();
+  await addFromTime(page);
   await expect(page.getByText('No unbilled billable time to add.').first()).toBeVisible();
-  await expect(page.getByLabel('Line 2 quantity')).toHaveCount(0);
+  await expect(page.getByLabel('Line 2 hours')).toHaveCount(0);
 
   // A second draft cannot bill the same time either.
   const firstUrl = page.url();
@@ -195,15 +222,15 @@ test('billable time added once cannot be added again', async ({ page }) => {
   await expect(page.getByRole('list', { name: 'Unbilled time entries' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Create invoice' }).click();
   await page.getByRole('button', { name: 'Create draft' }).click();
-  await page.getByRole('button', { name: 'Add from billable time' }).click();
+  await addFromTime(page);
   await expect(page.getByText('No unbilled billable time to add.').first()).toBeVisible();
 
   // Removing the line on the first draft releases the time again.
   await page.goto(firstUrl);
   await page.getByRole('button', { name: 'Remove line 1' }).click();
   await page.goBack();
-  await page.getByRole('button', { name: 'Add from billable time' }).click();
-  await expect(page.getByLabel('Line 1 quantity')).toHaveValue('1.500');
+  await addFromTime(page);
+  await expect(page.getByLabel('Line 1 hours')).toHaveValue('1.500');
 });
 
 test('a personal project cannot be invoiced @mobile', async ({ page }) => {

@@ -40,3 +40,13 @@ export async function waitForPersisted(page: Page, text: string) {
     )
     .toBe(true);
 }
+
+/** Invoice editor "Add item" form: title, price, optional discount %. */
+export async function addItem(page: Page, title: string, price: string, discount?: string) {
+  const form = page.getByRole('form', { name: 'Add item' });
+  await form.getByLabel('Item title').fill(title);
+  await form.getByLabel(/^Price/).fill(price);
+  if (discount) await form.getByLabel('Discount %').fill(discount);
+  await form.getByRole('button', { name: 'Add item' }).click();
+  await expect(form.getByLabel('Item title')).toHaveValue('');
+}

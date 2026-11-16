@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { openApp } from './helpers';
+import { addItem, openApp } from './helpers';
 
 const pad = (x: number) => String(x).padStart(2, '0');
 /** Local date + HH:mm `minutes` from now. */
@@ -37,10 +37,7 @@ async function issuedInvoice(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: 'Harbor Co' })).toBeVisible();
   await page.getByRole('link', { name: 'New invoice' }).click();
   await page.getByRole('button', { name: 'Create draft' }).click();
-  await page.getByRole('button', { name: 'Add line' }).click();
-  await page.getByLabel('Line 1 description').fill('Consulting');
-  await page.getByLabel('Line 1 quantity').fill('2');
-  await page.getByLabel('Line 1 unit rate').fill('100');
+  await addItem(page, 'Consulting', '200');
   await page.getByRole('button', { name: 'Issue invoice' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Issue invoice' }).click();
   await expect(page.getByTestId('invoice-status')).toHaveText('Issued');

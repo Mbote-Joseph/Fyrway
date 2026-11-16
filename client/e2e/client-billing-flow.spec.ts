@@ -56,8 +56,8 @@ test('client tasks: filter unpaid, invoice completed tasks, logo on invoice, pai
   if (process.env['SCREENSHOTS']) await page.screenshot({ path: '../docs/screenshots/app-client-tasks.png', fullPage: true });
   await page.getByRole('button', { name: 'Create invoice from 1 task' }).click();
   await expect(page.getByTestId('invoice-status')).toHaveText('Draft');
-  await expect(page.getByLabel('Line 1 description')).toHaveValue('Design brochure');
-  await expect(page.getByLabel('Line 1 unit rate')).toHaveValue('50.00');
+  await expect(page.getByLabel('Line 1 title')).toHaveValue('Design brochure');
+  await expect(page.getByLabel('Line 1 price')).toHaveValue('50.00');
 
   // Empty business details are flagged so "From" is never silently blank.
   await expect(page.getByTestId('issuer-missing')).toBeVisible();
