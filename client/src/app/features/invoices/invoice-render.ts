@@ -1,5 +1,6 @@
 /** Adapter from the editor view-model to the domain invoice renderers (core/domain/export.ts). */
 import { INVOICE_STATUS_LABEL, invoiceHtml, invoicePdf, isValidDecimal, type InvoiceDocInput } from '../../core/domain/operations';
+import { FYRWAY_INVOICE_LOGO } from '../../core/domain/brand-logo';
 import type { Client, Invoice, InvoiceLine, InvoiceStatus, InvoiceTotals, IssuerDetails } from '../../core/model/types';
 
 export interface InvoiceDoc {
@@ -20,7 +21,8 @@ function toInput(d: InvoiceDoc): InvoiceDocInput {
     // Half-typed draft values render as 0 instead of failing the preview.
     lines: d.lines.map((l) => ({ ...l, quantity: num(l.quantity), unitRate: num(l.unitRate), discountPercent: num(l.discountPercent) })),
     totals: d.totals,
-    issuer: d.issuer,
+    // Every invoice carries a logo: the business logo from Settings → Invoicing, else the Fyrway logo.
+    issuer: { ...d.issuer, logoDataUrl: d.issuer.logoDataUrl || FYRWAY_INVOICE_LOGO },
     client: d.client,
     project: d.projectName ? { name: d.projectName } : null,
     statusLabel: INVOICE_STATUS_LABEL[d.status],

@@ -29,6 +29,9 @@ function tpl(id: string, name: string, type: ProjectType, description: string, p
   return { id, workspaceId: '*', createdAt: SEEDED_AT, updatedAt: SEEDED_AT, version: 0, deletedAt: null, name, type, description, phases, builtIn: true };
 }
 
+/** Id of the one-phase "Start from scratch" template (works with any project type). */
+export const BLANK_TEMPLATE_ID = 'tpl-blank';
+
 export const BUILT_IN_TEMPLATES: ProjectTemplate[] = [
   tpl('tpl-freelance', 'Freelance client project', 'freelance', 'From first call to handoff, with a review gate before delivery.', [
     phase('discovery', 'Discovery', ['Discovery notes', 'Goals and constraints'], ['Kickoff call with client', 'Collect existing assets and access', 'Summarize goals and success criteria']),
@@ -67,10 +70,14 @@ export const BUILT_IN_TEMPLATES: ProjectTemplate[] = [
     phase('do', 'Do', ['Progress check-ins'], ['Do the first step', 'Weekly check-in'], false),
     phase('wrap', 'Wrap up', ['Reflection'], ['Celebrate the finish', 'Note lessons learned'], true),
   ]),
+  // Start from scratch: one empty phase. Add phases in the wizard or later in the WBS.
+  tpl('tpl-blank', 'Start from scratch', 'side', 'One phase, no example tasks. Add your own tasks and more phases as you go.', [
+    phase('phase-1', 'Phase 1', [], [], false),
+  ]),
 ];
 
 export function builtInTemplate(type: ProjectType): ProjectTemplate {
-  return BUILT_IN_TEMPLATES.find((t) => t.type === type) as ProjectTemplate;
+  return BUILT_IN_TEMPLATES.find((t) => t.type === type && t.id !== BLANK_TEMPLATE_ID) as ProjectTemplate;
 }
 
 export interface InstantiateContext {

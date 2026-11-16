@@ -16,7 +16,7 @@ const titles = (id: string) => BUILT_IN_TEMPLATES.find((t) => t.id === id)?.phas
 
 describe('BUILT_IN_TEMPLATES', () => {
   it('has the five fixed ids, shared workspace and builtIn flag', () => {
-    expect(BUILT_IN_TEMPLATES.map((t) => t.id)).toEqual(['tpl-freelance', 'tpl-thesis', 'tpl-senior', 'tpl-side', 'tpl-personal']);
+    expect(BUILT_IN_TEMPLATES.map((t) => t.id)).toEqual(['tpl-freelance', 'tpl-thesis', 'tpl-senior', 'tpl-side', 'tpl-personal', 'tpl-blank']);
     expect(BUILT_IN_TEMPLATES.every((t) => t.workspaceId === '*' && t.builtIn)).toBe(true);
     expect(builtInTemplate('thesis').id).toBe('tpl-thesis');
   });
@@ -25,14 +25,21 @@ describe('BUILT_IN_TEMPLATES', () => {
     expect(titles('tpl-senior')).toEqual(['scope', 'requirements', 'design', 'implementation', 'validation', 'report', 'presentation']);
     expect(titles('tpl-freelance')).toEqual(['discovery', 'proposal', 'design', 'build', 'review', 'handoff']);
   });
-  it('every phase has example deliverables and tasks with unique keys', () => {
-    for (const t of BUILT_IN_TEMPLATES) {
+  it('every phase of the typed templates has example deliverables and tasks with unique keys', () => {
+    for (const t of BUILT_IN_TEMPLATES.filter((x) => x.id !== 'tpl-blank')) {
       expect(new Set(t.phases.map((p) => p.key)).size).toBe(t.phases.length);
       for (const p of t.phases) {
         expect(p.deliverables.length).toBeGreaterThan(0);
         expect(p.tasks.length).toBeGreaterThan(0);
       }
     }
+  });
+
+  it('"Start from scratch" has exactly one empty phase and is never picked by type', () => {
+    const blank = BUILT_IN_TEMPLATES.find((t) => t.id === 'tpl-blank')!;
+    expect(blank.phases).toHaveLength(1);
+    expect(blank.phases[0].tasks).toEqual([]);
+    expect(builtInTemplate('side').id).toBe('tpl-side');
   });
 });
 

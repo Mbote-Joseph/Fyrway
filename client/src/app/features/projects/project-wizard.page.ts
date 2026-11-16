@@ -18,7 +18,7 @@ export interface SimpleTaskRow {
   /** Set when picked from a template phase: the task is filed under that phase in the WBS. */
   phaseKey?: string;
 }
-import { BUILT_IN_TEMPLATES, instantiateTemplate } from '../../core/domain/templates';
+import { BLANK_TEMPLATE_ID, BUILT_IN_TEMPLATES, instantiateTemplate } from '../../core/domain/templates';
 import { parseDecimal, toDecimalString } from '../../core/domain/money';
 import { ToastService } from '../../shared/ui/toast.service';
 import { PhaseEditorComponent } from './phase-editor.component';
@@ -60,7 +60,13 @@ export class ProjectWizardPage implements OnInit {
       .filter((t) => !t.builtIn)
       .sort((a, b) => a.name.localeCompare(b.name)),
   );
-  protected readonly allTemplates = computed<ProjectTemplate[]>(() => [...BUILT_IN_TEMPLATES, ...this.userTemplates()]);
+  /** "Start from scratch" first, then the typed templates, then the user's saved ones. */
+  protected readonly allTemplates = computed<ProjectTemplate[]>(() => [
+    ...BUILT_IN_TEMPLATES.filter((t) => t.id === BLANK_TEMPLATE_ID),
+    ...BUILT_IN_TEMPLATES.filter((t) => t.id !== BLANK_TEMPLATE_ID),
+    ...this.userTemplates(),
+  ]);
+  protected readonly isBlank = computed(() => this.templateId() === BLANK_TEMPLATE_ID);
   protected readonly clients = computed(() => this.store.list('client')().filter((c) => !c.archivedAt).sort((a, b) => a.name.localeCompare(b.name)));
 
   protected readonly templateId = signal<string>('');
@@ -109,14 +115,16 @@ export class ProjectWizardPage implements OnInit {
   ngOnInit() {
     const byId = this.template() ? this.allTemplates().find((t) => t.id === this.template()) : undefined;
     const t = this.type() as ProjectType | undefined;
-    const tpl = byId ?? BUILT_IN_TEMPLATES.find((x) => x.type === (t && t in PROJECT_TYPE_LABELS ? t : 'freelance')) ?? BUILT_IN_TEMPLATES[0];
+    const byType = t && t in PROJECT_TYPE_LABELS ? BUILT_IN_TEMPLATES.find((x) => x.type === t && x.id !== BLANK_TEMPLATE_ID) : undefined;
+    const tpl = byId ?? byType ?? BUILT_IN_TEMPLATES.find((x) => x.id === BLANK_TEMPLATE_ID) ?? BUILT_IN_TEMPLATES[0];
     if (tpl) this.choose(tpl);
   }
 
   protected choose(tpl: ProjectTemplate) {
     this.templateId.set(tpl.id);
     this.phases.set(structuredClone(tpl.phases));
-    this.form.controls.type.setValue(tpl.type);
+    // "Start from scratch" works with any project type: keep the one already chosen.
+    if (tpl.id !== BLANK_TEMPLATE_ID) this.form.controls.type.setValue(tpl.type);
     this.typeChanged();
   }
 

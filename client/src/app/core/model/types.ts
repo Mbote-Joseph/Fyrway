@@ -245,6 +245,8 @@ export interface Task extends BaseRecord {
   archivedAt?: ISODateTime | null;
   /** Set when a WIP policy was explicitly overridden to start this task. */
   wipOverrideReason?: string | null;
+  /** Set once the completed task is billed on an invoice line (prevents double billing). */
+  invoiceLineId?: UUID | null;
   origin: 'manual' | 'template' | 'generated' | 'ai_suggested' | 'inbox' | 'retro';
   demo?: boolean;
 }
@@ -641,7 +643,7 @@ export interface InvoiceLine extends BaseRecord {
   /** Per-line discount percent */
   discountPercent: DecimalString;
   order: number;
-  sourceType: 'manual' | 'time' | 'milestone';
+  sourceType: 'manual' | 'time' | 'milestone' | 'task';
   sourceIds: UUID[];
 }
 

@@ -522,7 +522,7 @@ export function buildLinesFromMilestones(
  * Lines removed from a draft must release their sources so they can be billed
  * again: returns the source ids to clear `invoiceLineId` on.
  */
-export function releasedSources(line: InvoiceLine): { type: 'time' | 'milestone'; ids: UUID[] } | null {
+export function releasedSources(line: InvoiceLine): { type: 'time' | 'milestone' | 'task'; ids: UUID[] } | null {
   if (line.sourceType === 'manual') return null;
   return { type: line.sourceType, ids: [...line.sourceIds] };
 }

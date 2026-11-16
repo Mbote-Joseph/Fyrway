@@ -97,6 +97,13 @@ export class InvoiceNewPage {
       const cid = this.client();
       if (cid && !this.clientId()) this.clientId.set(cid);
     });
+    // A client with exactly one billable project: pre-select it so completed tasks can be added straight away.
+    effect(() => {
+      const cid = this.clientId();
+      if (!cid || this.projectId()) return;
+      const own = this.projects().filter((p) => p.clientId === cid);
+      if (own.length === 1) this.projectId.set(own[0].id);
+    });
   }
 
   protected create() {

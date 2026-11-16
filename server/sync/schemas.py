@@ -210,6 +210,7 @@ SCHEMAS: dict[str, dict] = {
     },
     "task": {
         "projectId": "uuid", "wbsNodeId": "uuid?", "parentTaskId": "uuid?", "title": "str", "description": "str",
+        "invoiceLineId": "uuid?",
         "status": E(*TASK_STATUSES), "priority": E("urgent", "high", "medium", "low"),
         "workType": E("planned", "unplanned"), "assignee": "str?", "startDate": "date?", "dueDate": "date?",
         "dueTime": F("hhmm", optional=True), "durationDays": F("num", optional=True, lo=0),
@@ -323,7 +324,7 @@ SCHEMAS: dict[str, dict] = {
     },
     "invoice_line": {
         "invoiceId": "uuid", "description": "str", "quantity": "signed_decimal", "unitRate": "decimal",
-        "discountPercent": "percent", "order": "num", "sourceType": E("manual", "time", "milestone"),
+        "discountPercent": "percent", "order": "num", "sourceType": E("manual", "time", "milestone", "task"),
         "sourceIds": "list",
     },
     "payment": {

@@ -1,5 +1,5 @@
 import { ReminderEditorComponent } from '../reminders/reminder-editor.component';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
@@ -244,6 +244,42 @@ export class InvoiceEditorPage {
       else this.toast.show('No unbilled billable time to add.');
     });
   }
+  private readonly taskDlg = viewChild<ElementRef<HTMLDialogElement>>('taskDlg');
+  protected readonly pickerOpen = signal(false);
+  protected readonly picked = signal<Set<string>>(new Set());
+  protected readonly pickable = computed(() => (this.pickerOpen() ? this.actions.invoiceableTasks(this.invoice()?.projectId) : []));
+
+  protected openTaskPicker() {
+    this.pickerOpen.set(true);
+    this.picked.set(new Set(this.actions.invoiceableTasks(this.invoice()?.projectId).map((t) => t.id)));
+    this.taskDlg()?.nativeElement.showModal();
+  }
+  protected closeTaskPicker() {
+    this.taskDlg()?.nativeElement.close();
+    this.pickerOpen.set(false);
+  }
+  protected togglePicked(id: string) {
+    this.picked.update((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }
+  protected toggleAllPicked() {
+    this.picked.set(this.picked().size === this.pickable().length ? new Set() : new Set(this.pickable().map((t) => t.id)));
+  }
+  protected addPickedTasks() {
+    const inv = this.invoice();
+    if (!inv) return;
+    const ids = [...this.picked()];
+    this.closeTaskPicker();
+    this.run(() => {
+      const n = this.actions.addFromTasks(inv, ids);
+      this.toast.success(`Added ${n} completed ${n === 1 ? 'task' : 'tasks'}.`);
+    });
+  }
+
   protected addMilestones() {
     const inv = this.invoice();
     if (!inv) return;

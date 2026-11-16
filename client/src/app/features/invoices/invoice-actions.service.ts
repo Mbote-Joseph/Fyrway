@@ -13,7 +13,8 @@ import {
   releasedSources,
   voidInvoice,
 } from '../../core/domain/invoice';
-import type { Invoice, InvoiceLine, Payment, Project } from '../../core/model/types';
+import type { Invoice, InvoiceLine, Payment, Project, Task } from '../../core/model/types';
+import { buildBillingIndex, buildLinesFromTasks, isProjectBillable, taskInvoiceBlocker } from '../../core/domain/task-billing';
 import { SyncService } from '../../core/services/sync.service';
 import { localToday } from '../../shared/util/format';
 import { safeTotals } from './billing-util';
@@ -143,6 +144,14 @@ export class InvoiceActionsService {
   private releaseSources(line: InvoiceLine) {
     const rel = releasedSources(line);
     if (!rel) return;
+    if (rel.type === 'task') {
+      for (const id of rel.ids) {
+        const t = this.store.get('task', id);
+        if (t && t.invoiceLineId === line.id) this.store.update('task', id, { invoiceLineId: null });
+      }
+      for (const e of this.store.list('time_entry')()) if (e.invoiceLineId === line.id) this.store.update('time_entry', e.id, { invoiceLineId: null });
+      return;
+    }
     for (const id of rel.ids) {
       if (rel.type === 'time') {
         const e = this.store.get('time_entry', id);
@@ -188,6 +197,72 @@ export class InvoiceActionsService {
       for (const p of built.patches) this.store.update('time_entry', p.id, p.patch);
       return built.lines.length;
     });
+  }
+
+  billingIndex() {
+    return buildBillingIndex(this.store.list('invoice_line')(), this.store.list('invoice')());
+  }
+
+  /** Completed tasks of the invoice's project that can still be invoiced. */
+  invoiceableTasks(projectId: string | null | undefined): Task[] {
+    if (!projectId) return [];
+    const idx = this.billingIndex();
+    return this.store
+      .list('task')()
+      .filter((t) => t.projectId === projectId && !taskInvoiceBlocker(t, idx))
+      .sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''));
+  }
+
+  /** Completed tasks → lines (hours from logged time, else estimate, else 1). Task + its time marked billed atomically. */
+  addFromTasks(inv: Invoice, taskIds: string[]): number {
+    this.assertEditable(inv);
+    const project = this.projectFor(inv);
+    const wanted = new Set(taskIds);
+    const tasks = this.store.list('task')().filter((t) => t.projectId === project.id && wanted.has(t.id));
+    return this.store.transaction(() => {
+      const built = buildLinesFromTasks({
+        tasks,
+        entries: this.store.list('time_entry')().filter((e) => e.projectId === project.id),
+        rate: project.hourlyRate,
+        invoiceId: inv.id,
+        workspaceId: inv.workspaceId,
+        existingLines: this.linesOf(inv.id),
+        index: this.billingIndex(),
+        now: nowIso(),
+        newId,
+      });
+      for (const l of built.lines) this.store.create('invoice_line', l);
+      for (const p of built.taskPatches) this.store.update('task', p.id, p.patch);
+      for (const p of built.entryPatches) this.store.update('time_entry', p.id, p.patch);
+      return built.lines.length;
+    });
+  }
+
+  /**
+   * From a client's task list: one draft invoice per project (currency and rate are per project).
+   * Returns the created invoices.
+   */
+  createFromTasks(clientId: string, taskIds: string[]): Invoice[] {
+    const byProject = new Map<string, string[]>();
+    for (const id of taskIds) {
+      const t = this.store.get('task', id);
+      if (!t) continue;
+      const list = byProject.get(t.projectId) ?? [];
+      list.push(id);
+      byProject.set(t.projectId, list);
+    }
+    const created: Invoice[] = [];
+    this.store.transaction(() => {
+      for (const [projectId, ids] of byProject) {
+        const project = this.store.get('project', projectId);
+        if (!isProjectBillable(project)) continue;
+        const inv = this.createDraft({ clientId, projectId });
+        if (this.addFromTasks(inv, ids) > 0) created.push(inv);
+        else this.store.remove('invoice', inv.id);
+      }
+    });
+    if (!created.length) throw new BillingActionError('None of the selected tasks can be invoiced (they must be completed, billable and not already invoiced).');
+    return created;
   }
 
   addFromMilestones(inv: Invoice): number {

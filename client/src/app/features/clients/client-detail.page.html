@@ -30,6 +30,8 @@
         }
       </section>
 
+      <fy-client-tasks [clientId]="id()" />
+
       <section class="card" aria-labelledby="det-h">
         <h2 id="det-h">Details</h2>
         <form class="stack" [formGroup]="form" (ngSubmit)="save()">

@@ -12,13 +12,14 @@ import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { ToastService } from '../../shared/ui/toast.service';
 import { formatDate, localToday } from '../../shared/util/format';
+import { ClientTasksComponent } from './client-tasks.component';
 import { invoiceLabel, invoiceRows, money, statusChipClass, subtotalsByCurrency } from '../invoices/billing-util';
 
 const TYPES: ProjectType[] = ['freelance', 'thesis', 'senior', 'side', 'personal'];
 
 @Component({
   selector: 'fy-client-detail',
-  imports: [ReactiveFormsModule, RouterLink, EmptyStateComponent, IconComponent],
+  imports: [ReactiveFormsModule, RouterLink, EmptyStateComponent, IconComponent, ClientTasksComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './client-detail.page.html',
 })

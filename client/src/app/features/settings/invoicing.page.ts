@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { FYRWAY_INVOICE_LOGO } from '../../core/domain/brand-logo';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { StoreService } from '../../core/data/store.service';
 import { PLATFORM } from '../../core/platform/platform';
@@ -44,7 +45,10 @@ function toDataUrl(mime: string, data: Uint8Array): string {
             <span class="label">Logo</span>
             @if (logo(); as l) {
               <img [src]="l" alt="Current invoice logo" style="max-height:64px;max-width:200px;object-fit:contain" />
-            } @else { <span class="muted">No logo.</span> }
+            } @else {
+              <img [src]="defaultLogo" alt="Default invoice logo (Fyrway)" style="max-height:48px;max-width:200px;object-fit:contain" />
+              <span class="muted small">Using the Fyrway logo. Upload your business logo to replace it on every invoice.</span>
+            }
             <div class="row">
               <button type="button" class="btn" (click)="pickLogo()">Upload logo</button>
               @if (logo()) { <button type="button" class="btn ghost" (click)="logo.set(null)">Remove logo</button> }
@@ -106,6 +110,7 @@ export class InvoicingSettingsPage {
   private readonly fb = inject(FormBuilder).nonNullable;
   protected readonly currencies = CURRENCIES;
   protected readonly logo = signal<string | null>(null);
+  protected readonly defaultLogo = FYRWAY_INVOICE_LOGO;
   private readonly ws = computed(() => this.store.workspace());
   protected readonly mode = computed(() => this.ws()?.mode ?? 'local');
   private readonly prefix = signal('FYR');

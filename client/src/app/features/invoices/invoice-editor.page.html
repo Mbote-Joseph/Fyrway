@@ -94,13 +94,15 @@
           @if (editable()) {
             <div class="row">
               <button class="btn sm" (click)="addLine()"><fy-icon name="plus" /> Add line</button>
+              <button class="btn sm primary" (click)="openTaskPicker()" [disabled]="!inv.projectId"><fy-icon name="check" /> Add completed tasks</button>
               <button class="btn sm" (click)="addTime()" [disabled]="!inv.projectId"><fy-icon name="clock" /> Add from billable time</button>
               <button class="btn sm" (click)="addMilestones()" [disabled]="!inv.projectId"><fy-icon name="flag" /> Add approved milestones</button>
             </div>
+            @if (!inv.projectId) { <p class="muted small" style="margin:4px 0 0;width:100%;text-align:right">Choose a project in Details to add its completed tasks, time or milestones.</p> }
           }
         </div>
         @if (lines().length === 0) {
-          <fy-empty icon="invoices" title="No lines yet" message="Add a line, or bring in billable time and approved milestones from the project." />
+          <fy-empty icon="invoices" title="No lines yet" message="Add a line, or bring in completed tasks, billable time and approved milestones from the project." />
         } @else {
           <div class="table-wrap">
             <table class="table lines" aria-label="Invoice lines">
@@ -113,7 +115,7 @@
                     @if (editable()) {
                       <td>
                         <input class="input desc" [attr.aria-label]="'Line ' + (i + 1) + ' description'" [ngModel]="l.description" (ngModelChange)="patchLine(l, { description: $event })" />
-                        @if (l.sourceType !== 'manual') { <div class="muted small">From {{ l.sourceType === 'time' ? 'billable time' : 'milestone' }}</div> }
+                        @if (l.sourceType !== 'manual') { <div class="muted small">From {{ l.sourceType === 'time' ? 'billable time' : l.sourceType === 'task' ? 'completed task' : 'milestone' }}</div> }
                       </td>
                       <td><input class="input mono" inputmode="decimal" [attr.aria-label]="'Line ' + (i + 1) + ' quantity'" [attr.aria-invalid]="!validDecimal(l.quantity)" [ngModel]="l.quantity" (ngModelChange)="patchLine(l, { quantity: $event })" /></td>
                       <td><input class="input mono" inputmode="decimal" [attr.aria-label]="'Line ' + (i + 1) + ' unit rate'" [attr.aria-invalid]="!validDecimal(l.unitRate)" [ngModel]="l.unitRate" (ngModelChange)="patchLine(l, { unitRate: $event })" /></td>
@@ -240,3 +242,30 @@
     </fy-empty>
   </div>
 }
+
+<dialog #taskDlg class="fy-dialog" aria-labelledby="tp-title" (close)="pickerOpen.set(false)">
+  @if (pickerOpen()) {
+    <div class="dialog-body stack">
+      <h2 id="tp-title" style="margin:0">Add completed tasks</h2>
+      <p class="muted small">Completed, billable tasks in this project that are not on an invoice yet. Hours come from logged time, or the estimate, or 1 unit. Rate: <span class="mono">{{ project()?.hourlyRate ? m(project()!.hourlyRate!, invoice()!.currency) + ' / h' : 'not set (0, edit after adding)' }}</span>.</p>
+      @if (pickable().length === 0) {
+        <p class="banner info" role="status">No completed tasks are waiting to be invoiced. Mark tasks Done to bill them.</p>
+      } @else {
+        <label class="checkbox"><input type="checkbox" [checked]="picked().size === pickable().length" (change)="toggleAllPicked()" /> Select all ({{ pickable().length }})</label>
+        <ul class="list" aria-label="Completed tasks">
+          @for (t of pickable(); track t.id) {
+            <li><label class="list-item">
+              <input type="checkbox" [checked]="picked().has(t.id)" (change)="togglePicked(t.id)" />
+              <span class="grow"><span class="title">{{ t.title }}</span>
+                <span class="meta" style="display:block">Completed {{ date(t.completedAt?.slice(0, 10)) }}{{ t.estimateMinutes ? ' · estimate ' + (t.estimateMinutes / 60) + ' h' : '' }}</span></span>
+            </label></li>
+          }
+        </ul>
+      }
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="btn" (click)="closeTaskPicker()">Cancel</button>
+      <button type="button" class="btn primary" [disabled]="picked().size === 0" (click)="addPickedTasks()">Add {{ picked().size }} {{ picked().size === 1 ? 'task' : 'tasks' }}</button>
+    </div>
+  }
+</dialog>
