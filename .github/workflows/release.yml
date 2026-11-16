@@ -94,7 +94,7 @@ jobs:
           FYRWAY_REQUIRE_NOTARIZATION: '1'
       - name: Verify architecture, signature, notarization ticket, Gatekeeper
         run: |
-          DMG=$(ls desktop/release/Fyrway-macOS-arm64.dmg)
+          DMG=desktop/release/Fyrway-macOS-arm64.dmg
           hdiutil attach "$DMG" -mountpoint /tmp/fyr -nobrowse
           lipo -archs /tmp/fyr/Fyrway.app/Contents/MacOS/Fyrway | grep -qx arm64
           codesign --verify --deep --strict --verbose=2 /tmp/fyr/Fyrway.app
