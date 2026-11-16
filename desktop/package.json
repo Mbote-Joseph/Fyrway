@@ -1,0 +1,31 @@
+{
+  "name": "fyrway-desktop",
+  "productName": "Fyrway",
+  "version": "1.0.0",
+  "description": "Fyrway for macOS (Apple Silicon). Keep work moving.",
+  "author": "Fyrway",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "build:client": "cd ../client && npx ng build",
+    "build:helper": "bash native/build-helper.sh",
+    "build:icon": "bash scripts/make-icns.sh",
+    "start": "npm run build && (test -f build-out/client/index.html || npm run stage:client) && FYRWAY_CLIENT_DIR=${FYRWAY_CLIENT_DIR:-build-out/client} env -u ELECTRON_RUN_AS_NODE electron .",
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:unit": "rm -rf dist-test && tsc -p tsconfig.test.json && node --test 'dist-test/tests/unit/*.test.js'",
+    "test:e2e": "npm run build && (test -f build-out/client/index.html || npm run stage:client) && FYRWAY_CLIENT_DIR=build-out/client playwright test",
+    "test:e2e:packaged": "FYRWAY_APP_EXECUTABLE=\"$PWD/release/mac-arm64/Fyrway.app/Contents/MacOS/Fyrway\" playwright test",
+    "dist:mac": "npm run build && npm run stage:client && npm run build:icon && npm run build:helper && electron-builder --config electron-builder.config.js --mac --arm64 --publish never",
+    "stage:client": "bash scripts/stage-client.sh",
+    "start:live": "npm run build && FYRWAY_CLIENT_DIR=../client/dist/client/browser env -u ELECTRON_RUN_AS_NODE electron ."
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "22.20.5",
+    "electron": "45.3.3",
+    "electron-builder": "26.18.1",
+    "typescript": "5.9.3"
+  }
+}

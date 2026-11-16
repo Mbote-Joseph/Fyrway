@@ -29,6 +29,23 @@ const ROUTES: Partial<Record<AppCommand, string>> = {
   'new-project': '/projects/new',
 };
 
+/** macOS menu command names sent by the Electron main process (`menu:command`). */
+const MENU_ALIASES: Record<string, AppCommand> = {
+  'task.new': 'new-task',
+  'project.new': 'new-project',
+  'inbox.capture': 'quick-capture',
+  search: 'search',
+  'nav.today': 'go-today',
+  'nav.inbox': 'go-inbox',
+  'nav.projects': 'go-projects',
+  'nav.calendar': 'go-calendar',
+  'nav.notes': 'go-notes',
+  'nav.clients': 'go-clients',
+  'nav.invoices': 'go-invoices',
+  'nav.reports': 'go-reports',
+  'nav.settings': 'go-settings',
+};
+
 /**
  * App-wide commands from keyboard shortcuts (web), the macOS menu (Electron
  * `window.fyrway.onMenuCommand`) and the quick-add button.
@@ -40,7 +57,8 @@ export class CommandsService {
   readonly quickAdd = signal<null | 'task' | 'capture'>(null);
   readonly focusSearch = signal(0);
 
-  run(cmd: AppCommand | string) {
+  run(input: AppCommand | string) {
+    const cmd = MENU_ALIASES[input] ?? input;
     const route = ROUTES[cmd as AppCommand];
     if (route) {
       void this.router.navigateByUrl(route);

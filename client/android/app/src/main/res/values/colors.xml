@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fyrway brand palette -->
+    <color name="fyrway_ink">#211725</color>
+    <color name="fyrway_cream">#FFF7EF</color>
+    <color name="fyrway_ember">#FF755F</color>
+    <color name="fyrway_glow">#FFC475</color>
+    <color name="fyrway_brick">#9F342E</color>
+    <color name="colorPrimary">#9F342E</color>
+    <color name="colorPrimaryDark">#211725</color>
+    <color name="colorAccent">#FF755F</color>
+</resources>
