@@ -6,6 +6,22 @@ info:
     with `Authorization: Token <token>`. Errors use `{"error": {"code", "message",
     "fields"?}}`.'
 paths:
+  /api/ai/status:
+    get:
+      operationId: ai_status_retrieve
+      summary: Whether AI suggestions are configured (no project data is sent)
+      tags:
+      - ai
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusResponse'
+          description: ''
   /api/ai/suggest:
     post:
       operationId: ai_suggest_create
@@ -1812,6 +1828,13 @@ components:
       - data
       - deleted
       - version
+    StatusResponse:
+      type: object
+      properties:
+        available:
+          type: boolean
+      required:
+      - available
     StoredFile:
       type: object
       properties:

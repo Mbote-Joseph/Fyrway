@@ -74,3 +74,12 @@ def test_ai_suggest_proposes_only_when_configured(owner, workspace, settings, ad
     viewer = add_member(workspace, "viewer")
     assert viewer.post("/api/ai/suggest", {"workspaceId": str(workspace.pk), "kind": "tasks",
                                            "context": "x"}).status_code == 403
+
+
+def test_ai_status_reports_availability_without_leaking_key(owner, settings):
+    settings.AI_PROVIDER_API_KEY = None
+    assert owner.get("/api/ai/status").json() == {"available": False}
+    settings.AI_PROVIDER_API_KEY = "server-side-only"
+    resp = owner.get("/api/ai/status")
+    assert resp.json() == {"available": True}
+    assert "server-side-only" not in resp.content.decode()

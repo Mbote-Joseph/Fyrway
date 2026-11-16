@@ -44,3 +44,14 @@ class SuggestView(APIView):
         require_role(request.user, v["workspaceId"], Role.EDITOR)
         suggestions = provider.suggest(v["kind"], v["context"], limit=v["limit"])
         return Response({"proposalOnly": True, "suggestions": suggestions[: v["limit"]]})
+
+
+class StatusResponseSerializer(serializers.Serializer):
+    available = serializers.BooleanField()
+
+
+class StatusView(APIView):
+    @extend_schema(tags=["ai"], responses={200: StatusResponseSerializer},
+                   summary="Whether AI suggestions are configured (no project data is sent)")
+    def get(self, request):
+        return Response({"available": get_provider() is not None})
