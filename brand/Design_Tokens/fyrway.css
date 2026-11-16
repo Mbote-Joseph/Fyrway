@@ -1,0 +1,56 @@
+:root {
+  --fyr-background: #FFF7EF;
+  --fyr-surface: #FFFFFF;
+  --fyr-text: #211725;
+  --fyr-text-muted: #675668;
+  --fyr-border: #E8D9E2;
+  --fyr-action: #9F342E;
+  --fyr-on-action: #FFFFFF;
+  --fyr-brand-accent: #FF755F;
+  --fyr-brand-highlight: #FFC475;
+  --fyr-active: #3D507E;
+  --fyr-active-bg: #E9ECFC;
+  --fyr-due-soon: #79501C;
+  --fyr-due-soon-bg: #FFF0D6;
+  --fyr-blocked: #9D3037;
+  --fyr-blocked-bg: #FBE8E7;
+  --fyr-complete: #236450;
+  --fyr-complete-bg: #E3F3EA;
+  --fyr-planned: #5D5261;
+  --fyr-planned-bg: #F1EAF2;
+  --fyr-font: "Open Sans", system-ui, sans-serif;
+  --fyr-font-numeric: "DejaVu Sans Mono", ui-monospace, monospace;
+  --fyr-space-4: 4px;
+  --fyr-space-8: 8px;
+  --fyr-space-12: 12px;
+  --fyr-space-16: 16px;
+  --fyr-space-24: 24px;
+  --fyr-space-32: 32px;
+  --fyr-space-48: 48px;
+  --fyr-space-64: 64px;
+  --fyr-radius-8: 8px;
+  --fyr-radius-12: 12px;
+  --fyr-radius-20: 20px;
+  --fyr-radius-999: 999px;
+}
+[data-theme="dark"] {
+  --fyr-background: #211725;
+  --fyr-surface: #322337;
+  --fyr-text: #FFF7EF;
+  --fyr-text-muted: #E4D5E4;
+  --fyr-border: #654E66;
+  --fyr-action: #FF755F;
+  --fyr-on-action: #211725;
+  --fyr-brand-accent: #FF755F;
+  --fyr-brand-highlight: #FFC475;
+  --fyr-active: #BFCBFF;
+  --fyr-active-bg: #333A58;
+  --fyr-due-soon: #FFD396;
+  --fyr-due-soon-bg: #4D362A;
+  --fyr-blocked: #FFB7B4;
+  --fyr-blocked-bg: #522B38;
+  --fyr-complete: #A8E5C9;
+  --fyr-complete-bg: #243D38;
+  --fyr-planned: #DDCDE0;
+  --fyr-planned-bg: #413148;
+}

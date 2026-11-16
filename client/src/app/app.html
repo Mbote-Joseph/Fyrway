@@ -1,0 +1,84 @@
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="shell">
+  <nav class="sidebar" aria-label="Main">
+    <a routerLink="/today" class="brand" aria-label="Fyrway home">
+      <img [src]="theme.effective() === 'dark' ? 'brand/Fyrway_Horizontal_Dark.svg' : 'brand/Fyrway_Horizontal_Light.svg'" alt="Fyrway" height="30" />
+    </a>
+    <button class="btn primary add-btn" (click)="commands.run('new-task')">
+      <fy-icon name="plus" /> New task <kbd class="kbd">{{ isMac ? '⌘N' : 'Ctrl N' }}</kbd>
+    </button>
+    <ul class="nav-list">
+      @for (item of nav; track item.path) {
+        <li>
+          <a [routerLink]="item.path" routerLinkActive="active" [attr.aria-keyshortcuts]="isMac ? 'Meta+' + item.shortcut.slice(1) : null">
+            <fy-icon [name]="item.icon" />
+            <span>{{ item.label }}</span>
+            @if (item.path === '/inbox' && openInbox() > 0) { <span class="badge" [attr.aria-label]="openInbox() + ' open'">{{ openInbox() }}</span> }
+          </a>
+        </li>
+      }
+    </ul>
+    <div class="sidebar-foot">
+      <a routerLink="/settings/sync" class="sync" [class]="'sync ' + syncLabel().cls"><fy-icon [name]="syncLabel().icon" [size]="16" /> {{ syncLabel().text }}</a>
+      <div class="muted small">{{ store.workspace()?.name }}</div>
+    </div>
+  </nav>
+
+  <div class="main-col">
+    <header class="topbar">
+      <a routerLink="/today" class="mobile-brand" aria-label="Fyrway home">
+        <img [src]="theme.effective() === 'dark' ? 'brand/Fyrway_Mark_Dark.svg' : 'brand/Fyrway_Mark_Light.svg'" alt="" height="26" />
+      </a>
+      <form class="search" role="search" (submit)="$event.preventDefault(); search()">
+        <fy-icon name="search" />
+        <label class="sr-only" for="global-search">Search</label>
+        <input id="global-search" #searchInput type="search" name="q" [(ngModel)]="query"
+               placeholder="Search projects, tasks, notes, invoices" autocomplete="off" />
+        <kbd class="kbd hide-mobile">{{ isMac ? '⌘K' : 'Ctrl K' }}</kbd>
+      </form>
+      <button class="btn ghost icon" (click)="commands.run('quick-capture')" aria-label="Quick capture to Inbox" title="Quick capture (⌘I)">
+        <fy-icon name="inbox" />
+      </button>
+      <button class="btn ghost icon" (click)="toggleTheme()" [attr.aria-label]="theme.effective() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'">
+        <fy-icon [name]="theme.effective() === 'dark' ? 'sun' : 'moon'" />
+      </button>
+    </header>
+
+    @if (store.persistError()) {
+      <div class="banner danger" role="alert" style="margin: 8px 16px">
+        <fy-icon name="warning" /> Could not save to device storage: {{ store.persistError() }}. Your changes are kept in memory; export your data from Settings → Data.
+      </div>
+    }
+
+    <main id="main" tabindex="-1">
+      @if (store.ready()) { <router-outlet /> } @else { <p class="page muted" aria-busy="true">Opening your workspace…</p> }
+    </main>
+  </div>
+
+  <button class="fab" (click)="commands.run('new-task')" aria-label="New task"><fy-icon name="plus" [size]="24" /></button>
+
+  <nav class="tabbar" aria-label="Main (mobile)">
+    @for (item of tabs; track item.path) {
+      <a [routerLink]="item.path" routerLinkActive="active">
+        <fy-icon [name]="item.icon" [size]="22" />
+        <span>{{ item.label }}</span>
+        @if (item.path === '/inbox' && openInbox() > 0) { <span class="badge">{{ openInbox() }}</span> }
+      </a>
+    }
+    <button type="button" (click)="moreOpen.set(!moreOpen())" [attr.aria-expanded]="moreOpen()" aria-controls="more-sheet">
+      <fy-icon name="more" [size]="22" /><span>More</span>
+    </button>
+  </nav>
+  @if (moreOpen()) {
+    <div class="sheet-backdrop" (click)="moreOpen.set(false)" aria-hidden="true"></div>
+    <div id="more-sheet" class="sheet" role="dialog" aria-label="More destinations">
+      @for (item of moreItems; track item.path) {
+        <a [routerLink]="item.path" class="list-item"><fy-icon [name]="item.icon" /> {{ item.label }}</a>
+      }
+      <a routerLink="/search" class="list-item"><fy-icon name="search" /> Search</a>
+      <a routerLink="/learning" class="list-item"><fy-icon name="lightbulb" /> Learning</a>
+    </div>
+  }
+</div>
+<fy-quick-add />
+<fy-dialog-host />

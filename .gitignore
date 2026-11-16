@@ -1,0 +1,38 @@
+# OS / editors
+.DS_Store
+.idea/
+*.swp
+# Originals supplied alongside the repo (copied into brand/ and docs/)
+/Fyrway_Brand_Kit/
+/Fyrway_Brand_Guidelines.pdf
+/Fyrway_AI_Build_Prompt.md
+# Node
+node_modules/
+client/dist/
+client/.angular/
+client/coverage/
+client/test-results/
+client/playwright-report/
+desktop/dist/
+desktop/build-out/
+desktop/release/
+# Python
+__pycache__/
+*.pyc
+.venv/
+server/.venv/
+server/staticfiles/
+server/media/
+server/.pytest_cache/
+# Secrets & signing (never commit)
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+keystore.properties
+signing/
+# Release outputs
+release-artifacts/
