@@ -8,10 +8,10 @@ client:             ## Angular dev server (browser preview, sql.js SQLite)
 	cd client && npx ng serve
 
 server:             ## Django API (dev settings)
-	cd server && .venv/bin/python manage.py runserver 0.0.0.0:8000
+	$(MAKE) -C server dev
 
 worker:             ## Durable background job worker
-	cd server && .venv/bin/python manage.py run_worker
+	$(MAKE) -C server worker
 
 desktop:            ## Build client and launch Electron
 	cd client && npx ng build
@@ -19,7 +19,7 @@ desktop:            ## Build client and launch Electron
 
 lint:
 	cd client && npm run lint
-	cd server && .venv/bin/ruff check .
+	$(MAKE) -C server lint
 
 test: test-client test-server test-desktop  ## Unit + integration tests
 
