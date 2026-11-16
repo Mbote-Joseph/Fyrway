@@ -4,6 +4,7 @@ import { newId, nowIso } from '../../core/data/ids';
 import { PLATFORM } from '../../core/platform/platform';
 import type { Attachment, Note, NoteKind, StickyColor } from '../../core/model/types';
 import { ToastService } from '../../shared/ui/toast.service';
+import { AttachmentService } from '../../core/services/attachment.service';
 import { emptySketch, safeFilename } from './stroke-utils';
 
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
@@ -25,6 +26,7 @@ export class NotesService {
   private readonly store = inject(StoreService);
   private readonly toast = inject(ToastService);
   private readonly platform = inject(PLATFORM);
+  private readonly files = inject(AttachmentService);
 
   create(kind: NoteKind, scope: { projectId?: string | null; taskId?: string | null }, existing: Note[] = []): Note {
     let projectId = scope.projectId ?? null;
@@ -99,21 +101,8 @@ export class NotesService {
   }
 
   async download(att: Attachment): Promise<void> {
-    if (!att.localKey) {
-      this.toast.error('This file is not on this device yet.');
-      return;
-    }
-    const rows = await this.store.sql<{ data: Uint8Array | ArrayBuffer | number[]; mime: string }>(
-      'SELECT data, mime FROM blobs WHERE key = ?',
-      [att.localKey],
-    );
-    const row = rows[0];
-    if (!row) {
-      this.toast.error('File data is missing on this device.');
-      return;
-    }
-    const bytes = row.data instanceof Uint8Array ? row.data : new Uint8Array(row.data as ArrayBuffer);
-    await this.platform.files.save(safeFilename(att.filename, 'attachment'), row.mime || att.mime, bytes);
+    const err = await this.files.openForUser(att, (m) => this.toast.show(m));
+    if (err) this.toast.error(err);
   }
 
   removeAttachment(note: Note, att: Attachment) {

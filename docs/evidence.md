@@ -62,6 +62,7 @@
 | --- | --- |
 | Flow metrics from event history, linked to filtered work | Auto: `flow.spec.ts`, `reports.spec.ts` (link to `/tasks?ids=`); definitions in `docs/metrics.md` |
 | Retrospective actions become tasks; lessons become templates; experiments | Auto: `daily-learning.spec.ts` (both tests) |
+| Learning objectives (success criteria, resources, practice tasks, reflection, achieve and raise a skill) and skills (levels 0–5, practice log, streak, weekly minutes); searchable | Auto: `client/e2e/learning-growth.spec.ts`; `learning.spec.ts`; server `test_learning.py` (nested shapes, http(s)-only resources) |
 
 ## 6. Notebooks
 
@@ -71,6 +72,8 @@
 | Finger drawing (touch pointers) at iPhone size | Auto: `notes.spec.ts` › finger drawing works with touch pointers… (@mobile) |
 | Offline editing; delete with undo | Auto: `notes.spec.ts` › notes can be edited offline…; deleting a note offers Undo |
 | Concurrent handwriting edits keep both versions | Auto: `sync.spec.ts` (domain), `sync.service.spec.ts` › note keep-both |
+| Typed notes are rich text: paragraph style, font, size, bold/italic/underline/strike/code, theme-aware colours and highlights, bulleted/numbered/check lists, alignment, quote, code block, divider, links, undo/redo; keyboard shortcuts; toolbar is one Tab stop with arrow keys | Auto: `client/e2e/rich-notes.spec.ts` (formatting persists across reload; Markdown and PDF export keep it; toolbar keyboard and phone width) |
+| Pasted or synced note HTML is sanitised (no scripts, event handlers, images, unsafe links or foreign styles) | Auto: `rich-notes.spec.ts` › pasted content is cleaned; `rich-text.spec.ts` (allow-lists, Markdown link safety); server `test_sync.py` › note with formatted body |
 
 ## 7. Reminders
 
@@ -96,6 +99,8 @@
 | Requirement | Evidence |
 | --- | --- |
 | Object-level access, roles, token hashing and expiry, throttling, file validation, expiring links | Auto: `test_access.py`, `test_auth.py`, `test_attachments.py` |
+| Attachments open on another device: downloaded through a signed link, SHA-256 verified, cached, saved under a safe name; clear messages when unavailable | Auto: `core/services/attachment.service.spec.ts` (5 tests) |
+| Accessibility: no WCAG 2.2 AA violations (axe) on every main screen with demo data, light and dark; 200% text at phone width | Auto: `client/e2e/a11y.spec.ts`. Physical-device VoiceOver/TalkBack not tested here |
 | Outbox, idempotency, cursors, tombstones, conflicts, two devices, offline edits, duplicate retries | Auto: `client/e2e/sync.spec.ts` (real Django server), `sync.spec.ts` (1,000-seed fault replay run during development), `test_sync.py` |
 | Schema upgrade and rollback; backup restore | Auto: `store.spec.ts` (migrations); Device: `verify-backup.sh` |
 | Demo data is opt-in and deletable | Auto: `settings.spec.ts` › demo data can be loaded and removed; `test_seed.py` |

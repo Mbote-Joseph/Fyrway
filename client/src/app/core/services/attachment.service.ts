@@ -7,6 +7,14 @@ import { AuthService } from './auth.service';
 
 export class AttachmentUnavailableError extends Error {}
 
+/** File name from another device: no folders, control or reserved characters. */
+export function saveName(name: string): string {
+  const base = name.split(/[\\/]/).pop() ?? 'file';
+  // eslint-disable-next-line no-control-regex
+  const cleaned = base.replace(/[\u0000-\u001f<>:"|?*]/g, '_').replace(/^\.+/, '').trim();
+  return (cleaned || 'file').slice(0, 120);
+}
+
 async function sha256Hex(data: Uint8Array): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest('SHA-256', data.slice().buffer as ArrayBuffer);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -67,6 +75,21 @@ export class AttachmentService {
   /** Save/open the file through the platform (download, save dialog or share sheet). */
   async open(a: Attachment): Promise<void> {
     const { data, mime } = await this.bytes(a);
-    await this.platform.files.save(a.filename, mime || a.mime, data);
+    await this.platform.files.save(saveName(a.filename), mime || a.mime, data);
+  }
+
+  /**
+   * Open for the UI: downloads it first when it is only on the server.
+   * Returns null on success, else a message to show (never throws).
+   */
+  async openForUser(a: Attachment, notify?: (message: string) => void): Promise<string | null> {
+    try {
+      if (notify && !(await this.hasLocal(a))) notify(`Downloading “${a.filename}”…`);
+      await this.open(a);
+      return null;
+    } catch (e) {
+      if (e instanceof AttachmentUnavailableError) return e.message;
+      return `Could not open “${a.filename}”. Check your connection and try again.`;
+    }
   }
 }

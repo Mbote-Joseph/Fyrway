@@ -45,8 +45,8 @@ The canonical record shapes are in `client/src/app/core/model/types.ts`. Every r
 
 Entity types (`EntityType`): workspace, client, project, wbs_node, task, dependency, inbox_item,
 requirement, trace_link, import_source, baseline, note, attachment, reminder, time_entry, event,
-change_request, risk, issue, retrospective, decision, lesson, experiment, project_template,
-invoice, invoice_line, payment.
+change_request, risk, issue, retrospective, decision, lesson, experiment, skill, learning_objective,
+project_template, invoice, invoice_line, payment.
 
 ### Clients, tasks and billing
 
@@ -75,6 +75,32 @@ invoice, invoice_line, payment.
   invoice drafts addressed to the self client, tombstones/archiving/rates/kind changes of the self client,
   and `kind: 'self'` on any other id are rejected; the issue command refuses a self client
   (`self_client_billing`).
+
+### Typed notes (rich text)
+
+- `Note.bodyHtml` holds the formatted body of a typed note; `Note.body` keeps a plain-text copy for search,
+  excerpts, sticky notes and older clients. Older plain notes are converted once on open (`plainToRichHtml`).
+- The editor is TipTap (`shared/ui/rich-text-editor.component.ts`): paragraph style, font (Default, Serif,
+  Monospace, Handwriting — system fonts, offline), size (12–36 px), bold/italic/underline/strike/code, text
+  colour and highlight, bulleted/numbered/check lists, alignment, quote, code block, divider, links, undo/redo.
+- Safety: stored and pasted HTML pass a whitelist sanitiser (`sanitizeRichHtml`) and then the editor schema.
+  Only palette fonts/sizes/colours, alignment and `http(s)`/`mailto` links survive; scripts, event handlers,
+  images and foreign styles are dropped. Colours are stored as theme tokens (`var(--fyr-note-red)`) so text
+  stays readable in light and dark themes.
+- Export: Markdown (GFM task lists, `~~strike~~`, `==highlight==`) and a styled PDF (fonts, sizes, colours,
+  highlights, lists, quotes, code, links) from `core/domain/rich-text.ts` + `export.ts`.
+
+### Skills and learning objectives
+
+- `skill`: name, category, `level`/`targetLevel` 0–5 (Dreyfus: novice → expert), optional target date,
+  status (active, paused, achieved), and an embedded practice `log` (date, minutes, note, optional objective,
+  level changes). Reaching the target marks it achieved.
+- `learning_objective`: "I will be able to…", why it matters, status, linked skills, optional project and
+  target date, success criteria (checklist), resources (`http(s)` links only, also enforced by the server),
+  reflection, and practice tasks. Practice tasks go to the objective's project, else a personal
+  "Learning & growth" project for "Me (personal)", due on the target date.
+- Rules (`core/domain/learning.ts`): progress from criteria, due states, practice streak, weekly minutes.
+  Both are searchable (⌘K) and sync like other records.
 
 ### Client storage (SQLite, schema-versioned migrations in `core/data/migrations.ts`)
 

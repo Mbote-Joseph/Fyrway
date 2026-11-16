@@ -22,6 +22,7 @@ import { MAX_ATTACHMENT_BYTES, ageDays, customFieldKey, detectMissedHandoff, isA
 import { CommentBoxComponent } from './comment-box.component';
 import { TimeLogComponent } from './time-log.component';
 import { ClientSelectComponent } from '../../shared/ui/client-select.component';
+import { AttachmentService } from '../../core/services/attachment.service';
 
 /** /tasks/:id — full task details next to the work (Flow + Feedback). */
 @Component({
@@ -42,6 +43,7 @@ export class TaskDetailPage {
   private readonly confirm = inject(ConfirmService);
   private readonly router = inject(Router);
   private readonly platform = inject(PLATFORM);
+  private readonly files = inject(AttachmentService);
 
   readonly id = input.required<string>();
 
@@ -420,16 +422,8 @@ export class TaskDetailPage {
     this.toast.success(`Attached ${filename}.`);
   }
   protected async download(a: Attachment) {
-    const rows = a.localKey
-      ? await this.store.sql<{ data: Uint8Array | ArrayBuffer; mime: string }>('SELECT data, mime FROM blobs WHERE key = ?', [a.localKey])
-      : [];
-    const row = rows[0];
-    if (!row) {
-      this.toast.error('This file is not on this device yet.');
-      return;
-    }
-    const bytes = row.data instanceof Uint8Array ? row.data : new Uint8Array(row.data);
-    await this.platform.files.save(safeFilename(a.filename), row.mime || a.mime, bytes);
+    const err = await this.files.openForUser(a, (m) => this.toast.show(m));
+    if (err) this.toast.error(err);
   }
   protected removeAttachment(a: Attachment) {
     this.store.remove('attachment', a.id);

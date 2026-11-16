@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { MemoryImageStore, SqlJsAdapter } from '../data/sqljs-adapter';
 import { StoreService } from '../data/store.service';
 import { PLATFORM, PlatformBridge } from '../platform/platform';
-import { AttachmentService, AttachmentUnavailableError } from './attachment.service';
+import { AttachmentService, AttachmentUnavailableError, saveName } from './attachment.service';
 import { AuthService } from './auth.service';
 
 const BYTES = new TextEncoder().encode('hello attachment');
@@ -73,5 +73,25 @@ describe('AttachmentService', () => {
     await expect(s2.svc.bytes(attachment(s2.store))).rejects.toThrow(/Sign in/);
     const s3 = await setup({ synced: false });
     await expect(s3.svc.bytes(attachment(s3.store))).rejects.toThrow(/not on this device/);
+  });
+
+  it('openForUser says it is downloading, saves under a safe name and reports problems as messages', async () => {
+    const { store, svc, saved } = await setup();
+    const notes: string[] = [];
+    const a = attachment(store, { filename: '../../etc/re:port?.txt', remoteKey: 'r2' });
+    expect(await svc.openForUser(a, (m) => notes.push(m))).toBeNull();
+    expect(notes).toEqual(['Downloading “../../etc/re:port?.txt”…']);
+    expect(saved[0].name).toBe('re_port_.txt');
+    // Cached now: no "downloading" message the second time.
+    expect(await svc.openForUser(store.get('attachment', a.id)!, (m) => notes.push(m))).toBeNull();
+    expect(notes).toHaveLength(1);
+    const msg = await svc.openForUser(attachment(store, { uploadState: 'local', localKey: 'blob:other' }));
+    expect(msg).toMatch(/has not been uploaded/);
+  });
+
+  it('cleans file names from other devices', () => {
+    expect(saveName('a/b\\c.pdf')).toBe('c.pdf');
+    expect(saveName('...hidden')).toBe('hidden');
+    expect(saveName('')).toBe('file');
   });
 });

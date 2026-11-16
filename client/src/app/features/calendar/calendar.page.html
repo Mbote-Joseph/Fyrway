@@ -59,7 +59,9 @@
               <div role="gridcell" class="cell" [attr.data-date]="cell.date" [class.out]="!cell.inMonth"
                    [class.today]="cell.date === today" [class.has]="cell.items.length > 0" [class.selected]="cell.date === cursor()"
                    [attr.tabindex]="cell.date === cursor() ? 0 : -1" [attr.aria-selected]="cell.date === cursor()"
-                   [attr.aria-label]="cellLabel(cell)" (click)="selectDay(cell.date)" (keydown.enter)="selectDay(cell.date)">
+                   (click)="selectDay(cell.date)" (keydown.enter)="selectDay(cell.date)">
+                <!-- The cell's accessible name comes from this text; the visual day number and items are hidden from AT. -->
+                <span class="sr-only">{{ cellLabel(cell) }}</span>
                 <span class="num mono" aria-hidden="true">{{ cell.day }}</span>
                 <div class="cell-items" aria-hidden="true">
                   @for (i of cell.items.slice(0, 3); track i.key) {

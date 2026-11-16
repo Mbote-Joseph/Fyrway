@@ -153,7 +153,9 @@ export class CalendarPage {
 
   protected cellLabel(cell: { date: string; items: CalItem[] }) {
     const n = cell.items.length;
-    return `${this.dayLabel(cell.date)}${cell.date === this.today ? ', today' : ''}: ${n ? n + ' item' + (n === 1 ? '' : 's') : 'nothing scheduled'}`;
+    const titles = cell.items.slice(0, 3).map((i) => i.title).join(', ');
+    const more = n > 3 ? `, and ${n - 3} more` : '';
+    return `${this.dayLabel(cell.date)}${cell.date === this.today ? ', today' : ''}: ${n ? `${n} item${n === 1 ? '' : 's'}: ${titles}${more}` : 'nothing scheduled'}`;
   }
 
   protected kindLabel(i: CalItem) {

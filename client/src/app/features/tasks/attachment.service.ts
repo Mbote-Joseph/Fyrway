@@ -4,6 +4,7 @@ import { newId, nowIso } from '../../core/data/ids';
 import { PLATFORM } from '../../core/platform/platform';
 import type { Attachment } from '../../core/model/types';
 import { ToastService } from '../../shared/ui/toast.service';
+import { AttachmentService as FileAccess } from '../../core/services/attachment.service';
 import { MAX_ATTACHMENT_BYTES, safeFilename } from './task-util';
 
 export interface PickedFile {
@@ -19,6 +20,7 @@ export interface PickedFile {
 @Injectable({ providedIn: 'root' })
 export class AttachmentService {
   private readonly store = inject(StoreService);
+  private readonly files = inject(FileAccess);
   private readonly platform = inject(PLATFORM);
   private readonly toast = inject(ToastService);
 
@@ -57,16 +59,8 @@ export class AttachmentService {
 
   /** Save (download/open) the file through the platform. */
   async download(a: Attachment): Promise<void> {
-    const rows = a.localKey
-      ? await this.store.sql<{ data: Uint8Array | ArrayBuffer; mime: string }>('SELECT data, mime FROM blobs WHERE key = ?', [a.localKey])
-      : [];
-    const row = rows[0];
-    if (!row) {
-      this.toast.error('This file is not on this device yet.');
-      return;
-    }
-    const bytes = row.data instanceof Uint8Array ? row.data : new Uint8Array(row.data);
-    await this.platform.files.save(safeFilename(a.filename), row.mime || a.mime, bytes);
+    const err = await this.files.openForUser(a, (m) => this.toast.show(m));
+    if (err) this.toast.error(err);
   }
 
   /** Move to Trash with Undo. */
