@@ -22,14 +22,8 @@
       </div>
     </section>
 
-    <section class="card step" aria-labelledby="wz-2">
-      <h2 id="wz-2">2. Edit phases</h2>
-      <p class="muted small">Change anything before creating: add, remove or reorder phases, and edit their deliverables and tasks. The template itself is not changed.</p>
-      <fy-phase-editor [(phases)]="phases" />
-    </section>
-
     <section class="card step stack" aria-labelledby="wz-3">
-      <h2 id="wz-3">3. Details</h2>
+      <h2 id="wz-3">2. Details</h2>
       <div class="grid-2">
         <div class="field"><label for="wz-name">Project name</label>
           <input id="wz-name" class="input" formControlName="name" [attr.aria-invalid]="form.controls.name.invalid && form.controls.name.touched" />
@@ -63,11 +57,49 @@
 
       <div class="grid-2">
         <div class="field"><label for="wz-ps">Planned start</label><input id="wz-ps" class="input" type="date" formControlName="plannedStart" />
-          <span class="hint">With a start date, template tasks get tentative dates.</span></div>
+          </div>
         <div class="field"><label for="wz-pe">Planned end</label><input id="wz-pe" class="input" type="date" formControlName="plannedEnd" /></div>
       </div>
       <div class="field"><label for="wz-obj">Objective</label><textarea id="wz-obj" class="textarea" formControlName="objective" placeholder="What does done look like?"></textarea></div>
       <div class="field"><label for="wz-scope">Scope</label><textarea id="wz-scope" class="textarea" formControlName="scope"></textarea></div>
+    </section>
+
+    <section class="card step stack" aria-labelledby="wz-3t">
+      <h2 id="wz-3t">3. Tasks</h2>
+      <p class="muted small">Add only what you need: a name, a due date and how urgent it is. Every task goes into this project, and you can add details later.</p>
+      @for (r of taskRows(); track r.key; let i = $index) {
+        <div class="task-row" role="group" [attr.aria-label]="'Task ' + (i + 1)">
+          <div class="field name"><label [for]="'wz-task-' + r.key.slice(1)">Task name</label>
+            <input [id]="'wz-task-' + r.key.slice(1)" class="input" [ngModel]="r.title" (ngModelChange)="updateRow(r.key, { title: $event })"
+                   [ngModelOptions]="{ standalone: true }" placeholder="e.g. Send proposal draft" autocomplete="off" /></div>
+          <div class="field"><label [for]="'wz-due-' + r.key">Due date</label>
+            <input [id]="'wz-due-' + r.key" class="input" type="date" [ngModel]="r.dueDate" (ngModelChange)="updateRow(r.key, { dueDate: $event })" [ngModelOptions]="{ standalone: true }" /></div>
+          <div class="field"><label [for]="'wz-pri-' + r.key">Urgency</label>
+            <select [id]="'wz-pri-' + r.key" class="select" [ngModel]="r.priority" (ngModelChange)="updateRow(r.key, { priority: $event })" [ngModelOptions]="{ standalone: true }">
+              @for (p of priorities; track p.value) { <option [value]="p.value">{{ p.label }}</option> }
+            </select></div>
+          <button type="button" class="btn ghost icon" (click)="removeRow(r.key)" [attr.aria-label]="'Remove task ' + (r.title || (i + 1))"><fy-icon name="close" /></button>
+        </div>
+      }
+      <div><button type="button" class="btn" (click)="addRow()"><fy-icon name="plus" /> Add task</button></div>
+      @if (suggestions().length) {
+        <div class="stack" style="gap:6px">
+          <span class="small muted">Suggestions from the template (tap to add):</span>
+          <div class="suggest">
+            @for (sug of suggestions(); track sug.title) {
+              <button type="button" class="btn sm" (click)="addRow(sug.title, sug.phaseKey)" [attr.aria-label]="'Add suggested task: ' + sug.title">+ {{ sug.title }}</button>
+            }
+          </div>
+        </div>
+      }
+    </section>
+
+    <section class="card step" aria-labelledby="wz-4">
+      <details>
+        <summary id="wz-4">4. Phases (optional)</summary>
+        <p class="muted small">The template's phases organise the plan (WBS and Gantt). Add, remove or reorder them if you like. Their example tasks only show up as suggestions in step 3. The template itself is not changed.</p>
+        <fy-phase-editor [(phases)]="phases" />
+      </details>
     </section>
 
     <div class="footer row">

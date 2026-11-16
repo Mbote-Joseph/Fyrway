@@ -27,10 +27,18 @@ Launch target: before 15 December.`;
 
 const TEMPLATE_NAMES = ['Freelance client project', 'Thesis', 'Senior project', 'Side project', 'Personal project'] as const;
 
-async function createProject(page: Page, template: string, name: string, extra?: (page: Page) => Promise<void>) {
+async function createProject(
+  page: Page, template: string, name: string, extra?: (page: Page) => Promise<void>, opts: { allSuggestedTasks?: boolean } = {},
+) {
   await openApp(page, '/projects/new');
   await page.getByRole('radio', { name: new RegExp(`^${template}`) }).check();
   await page.getByLabel('Project name').fill(name);
+  if (opts.allSuggestedTasks) {
+    // Template tasks are opt-in suggestions: add every one of them.
+    const names = await page.getByRole('button', { name: /^Add suggested task:/ }).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
+    for (const n of names) await page.getByRole('button', { name: n, exact: true }).click();
+    await expect(page.getByRole('button', { name: /^Add suggested task:/ })).toHaveCount(0);
+  }
   if (extra) await extra(page);
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
@@ -77,6 +85,7 @@ test('creates one project of each template type and keeps them after reload', as
 test('thesis template phases can be edited in the wizard before creating', async ({ page }) => {
   await openApp(page, '/projects/new');
   await page.getByRole('radio', { name: /^Thesis/ }).check();
+  await page.getByText('4. Phases (optional)').click();
   const phaseTitles = page.locator('fy-phase-editor input[id^="ph-title-"]');
   const titles = await phaseTitles.evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
   expect(titles).toEqual(['Proposal', 'Literature review', 'Methodology', 'Analysis', 'Draft', 'Feedback', 'Submission']);
@@ -182,7 +191,7 @@ test('brief → requirements → review → WBS → Gantt with exports', async (
 });
 
 test('dependencies reject loops; baselines show slips; overdue tasks are flagged', async ({ page }) => {
-  await createProject(page, 'Thesis', 'Data thesis');
+  await createProject(page, 'Thesis', 'Data thesis', undefined, { allSuggestedTasks: true });
   await openTab(page, 'Gantt');
   await page.getByRole('checkbox', { name: 'Table view' }).check();
 
@@ -252,7 +261,7 @@ test('project WIP limit is set on the overview and enforced when starting a 2nd 
 });
 
 test('create a project and view its WBS on a phone @mobile', async ({ page }) => {
-  await createProject(page, 'Personal project', 'Learn Swahili');
+  await createProject(page, 'Personal project', 'Learn Swahili', undefined, { allSuggestedTasks: true });
   await openTab(page, 'WBS');
   const tree = page.getByRole('treegrid', { name: 'Work breakdown structure' });
   await expect(tree.locator('tr[data-code="1"]')).toBeVisible();

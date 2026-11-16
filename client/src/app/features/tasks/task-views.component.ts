@@ -65,6 +65,8 @@ export class TaskViewsComponent {
   protected readonly sortKey = signal<TaskSortKey>('due');
   protected readonly sortDir = signal<1 | -1>(1);
   protected newTitle = '';
+  protected newDue = '';
+  protected newPriority: Task['priority'] = 'medium';
 
   private readonly settings = computed(() => this.store.workspace()?.settings ?? defaultSettings());
   protected readonly projects = computed(() => this.store.list('project')().sort((a, b) => a.name.localeCompare(b.name)));
@@ -166,8 +168,13 @@ export class TaskViewsComponent {
     const pid = this.projectId();
     const title = this.newTitle.trim();
     if (!pid || !title) return;
-    this.store.create('task', { ...taskDefaults(pid), title, status: this.view() === 'board' ? 'backlog' : 'ready' });
+    this.store.create('task', {
+      ...taskDefaults(pid), title, dueDate: this.newDue || null, priority: this.newPriority,
+      status: this.view() === 'board' ? 'backlog' : 'ready',
+    });
     this.newTitle = '';
+    this.newDue = '';
+    this.newPriority = 'medium';
     this.toast.success('Task added.');
   }
 

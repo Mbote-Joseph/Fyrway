@@ -75,6 +75,12 @@
   <form class="row add-row" (submit)="$event.preventDefault(); addTask()">
     <label class="sr-only" for="tv-new">New task title</label>
     <input id="tv-new" class="input grow" name="newTitle" [(ngModel)]="newTitle" placeholder="Add a task to this project" autocomplete="off" />
+    <label class="sr-only" for="tv-new-due">Due date</label>
+    <input id="tv-new-due" class="input due" type="date" name="newDue" [(ngModel)]="newDue" title="Due date" />
+    <label class="sr-only" for="tv-new-pri">Urgency</label>
+    <select id="tv-new-pri" class="select pri" name="newPriority" [(ngModel)]="newPriority" title="Urgency">
+      <option value="urgent">Urgent</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
+    </select>
     <button type="submit" class="btn primary" [disabled]="!newTitle.trim()"><fy-icon name="plus" /> Add task</button>
   </form>
 }

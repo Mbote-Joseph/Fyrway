@@ -4,7 +4,20 @@ import { Router, RouterLink } from '@angular/router';
 import { StoreService } from '../../core/data/store.service';
 import { newId, nowIso } from '../../core/data/ids';
 import { PROJECT_COLORS, PROJECT_TYPE_LABELS, projectDefaults } from '../../core/data/defaults';
-import { CURRENCIES, CurrencyCode, ProjectTemplate, ProjectType, TemplatePhase } from '../../core/model/types';
+import { CURRENCIES, CurrencyCode, Priority, ProjectTemplate, ProjectType, TemplatePhase } from '../../core/model/types';
+import { taskDefaults } from '../../core/data/defaults';
+import { FormsModule } from '@angular/forms';
+import { IconComponent } from '../../shared/ui/icon.component';
+
+/** A simple task typed in the wizard: just a name, a due date and an urgency. */
+export interface SimpleTaskRow {
+  key: string;
+  title: string;
+  dueDate: string;
+  priority: Priority;
+  /** Set when picked from a template phase: the task is filed under that phase in the WBS. */
+  phaseKey?: string;
+}
 import { BUILT_IN_TEMPLATES, instantiateTemplate } from '../../core/domain/templates';
 import { parseDecimal, toDecimalString } from '../../core/domain/money';
 import { ToastService } from '../../shared/ui/toast.service';
@@ -13,7 +26,7 @@ import { PhaseEditorComponent } from './phase-editor.component';
 /** New project wizard: template → edit phases → details → create (one transaction). */
 @Component({
   selector: 'fy-project-wizard',
-  imports: [ReactiveFormsModule, RouterLink, PhaseEditorComponent],
+  imports: [ReactiveFormsModule, FormsModule, RouterLink, PhaseEditorComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './project-wizard.page.html',
   styles: [
@@ -21,7 +34,11 @@ import { PhaseEditorComponent } from './phase-editor.component';
      .tpl { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--fyr-border); border-radius: var(--fyr-radius-12); cursor: pointer; background: var(--fyr-surface); }
      .tpl:has(input:checked) { border-color: var(--fyr-brand-accent); box-shadow: 0 0 0 1px var(--fyr-brand-accent); }
      .tpl input { margin-top: 4px; accent-color: var(--fyr-action); } .tpl .meta { color: var(--fyr-text-muted); font-size: 0.8125rem; }
-     .step { margin-bottom: 16px; } .footer { position: sticky; bottom: 0; background: var(--fyr-background); padding: 12px 0; }`,
+     .step { margin-bottom: 16px; }
+     .task-row { display: grid; grid-template-columns: minmax(0, 1fr) 160px 130px auto; gap: 8px; align-items: end; }
+     @media (max-width: 700px) { .task-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .task-row .name { grid-column: 1 / -1; } }
+     .suggest { display: flex; flex-wrap: wrap; gap: 6px; }
+     details > summary { cursor: pointer; font-weight: 700; } .footer { position: sticky; bottom: 0; background: var(--fyr-background); padding: 12px 0; }`,
   ],
 })
 export class ProjectWizardPage implements OnInit {
@@ -49,6 +66,30 @@ export class ProjectWizardPage implements OnInit {
   protected readonly templateId = signal<string>('');
   protected readonly phases = signal<TemplatePhase[]>([]);
   protected readonly projectType = signal<ProjectType>('freelance');
+  /** The tasks that will be created — only what the user types or picks. */
+  protected readonly taskRows = signal<SimpleTaskRow[]>([]);
+  protected readonly priorities: { value: Priority; label: string }[] = [
+    { value: 'urgent', label: 'Urgent' },
+    { value: 'high', label: 'High' },
+    { value: 'medium', label: 'Medium' },
+    { value: 'low', label: 'Low' },
+  ];
+  /** Example tasks from the chosen template's phases, offered as one-tap suggestions. */
+  protected readonly suggestions = computed(() => {
+    const taken = new Set(this.taskRows().map((r) => r.title.trim().toLowerCase()));
+    const seen = new Set<string>();
+    const out: { title: string; phaseKey: string }[] = [];
+    for (const p of this.phases()) {
+      for (const t of p.tasks ?? []) {
+        const k = t.trim().toLowerCase();
+        if (!k || taken.has(k) || seen.has(k)) continue;
+        seen.add(k);
+        out.push({ title: t, phaseKey: p.key });
+      }
+    }
+    return out;
+  });
+  private rowSeq = 0;
 
   protected readonly form = this.fb.group({
     name: this.fb.control('', [Validators.required, Validators.maxLength(200)]),
@@ -79,6 +120,19 @@ export class ProjectWizardPage implements OnInit {
     this.typeChanged();
   }
 
+  protected addRow(title = '', phaseKey?: string) {
+    this.taskRows.update((rows) => [...rows, { key: `r${++this.rowSeq}`, title, dueDate: '', priority: 'medium', phaseKey }]);
+    if (!title) setTimeout(() => (document.getElementById(`wz-task-${this.rowSeq}`) as HTMLInputElement | null)?.focus());
+  }
+
+  protected updateRow(key: string, patch: Partial<SimpleTaskRow>) {
+    this.taskRows.update((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  }
+
+  protected removeRow(key: string) {
+    this.taskRows.update((rows) => rows.filter((r) => r.key !== key));
+  }
+
   protected typeChanged() {
     const t = this.form.controls.type.value;
     this.projectType.set(t);
@@ -104,6 +158,7 @@ export class ProjectWizardPage implements OnInit {
       this.error.set('Planned end is before planned start.');
       return;
     }
+    const rows = this.taskRows().filter((r) => r.title.trim());
     const base = this.allTemplates().find((t) => t.id === this.templateId());
     if (!base) return;
     const type = v.type;
@@ -113,7 +168,8 @@ export class ProjectWizardPage implements OnInit {
     const workspaceId = this.store.activeWorkspaceId();
     const now = nowIso();
     const { nodes, tasks } = instantiateTemplate(
-      { ...base, phases: this.phases() },
+      // Phases and deliverables only: tasks are what the user typed or picked below.
+      { ...base, phases: this.phases().map((p) => ({ ...p, tasks: [] })) },
       {
         projectId,
         workspaceId,
@@ -147,8 +203,23 @@ export class ProjectWizardPage implements OnInit {
       });
       for (const n of nodes) this.store.create('wbs_node', n);
       for (const t of tasks) this.store.create('task', { ...t, billable: billing });
+      const phaseNodes = nodes.filter((n) => !n.parentId).sort((a, b) => a.order - b.order);
+      const phaseKeys = this.phases().map((p) => p.key);
+      rows.forEach((r, i) =>
+        this.store.create('task', {
+          ...taskDefaults(projectId),
+          wbsNodeId: r.phaseKey ? phaseNodes[phaseKeys.indexOf(r.phaseKey)]?.id ?? null : null,
+          title: r.title.trim(),
+          dueDate: r.dueDate || null,
+          priority: r.priority,
+          status: 'ready',
+          billable: billing,
+          order: i,
+        }),
+      );
     });
-    this.toast.success(`${v.name.trim()} created with ${nodes.filter((n) => !n.parentId).length} phases and ${tasks.length} tasks.`);
+    const n = rows.length;
+    this.toast.success(`${v.name.trim()} created with ${n} ${n === 1 ? 'task' : 'tasks'}.`);
     void this.router.navigate(['/projects', projectId, 'overview']);
   }
 }
