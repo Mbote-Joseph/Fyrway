@@ -434,9 +434,14 @@ export class SyncService {
       this.online.set(false);
       if (this.state() !== 'disabled') this.state.set('offline');
     };
+    // Back in the foreground (phone unlocked, window focused): pick up changes from other devices now.
+    const onVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') this.schedule(300);
+    };
     if (typeof window !== 'undefined') {
       window.addEventListener('online', onOnline);
       window.addEventListener('offline', onOffline);
+      document.addEventListener('visibilitychange', onVisible);
     }
     const interval = setInterval(() => this.schedule(0), 60_000);
     this.destroyRef.onDestroy(() => {
@@ -444,6 +449,7 @@ export class SyncService {
       if (typeof window !== 'undefined') {
         window.removeEventListener('online', onOnline);
         window.removeEventListener('offline', onOffline);
+        document.removeEventListener('visibilitychange', onVisible);
       }
     });
     void this.auth.init().then(async () => {
@@ -537,6 +543,46 @@ export class SyncService {
     const n = await this.engine.enqueueWorkspace(ws.id);
     void this.syncNow();
     return n;
+  }
+
+  /**
+   * Right after sign-in: make this device show the account's data.
+   * - Account has no workspaces yet → upload the active workspace (this device becomes the source).
+   * - Otherwise download every account workspace; if the active one isn't among them, switch to the
+   *   account's first workspace. A local-only workspace with real data is uploaded first, so nothing
+   *   is merged silently or hidden: every workspace stays listed under Settings → Sync & account.
+   */
+  async connectAccount(): Promise<{ action: 'uploaded' | 'opened' | 'synced'; workspace?: string }> {
+    const remote = await this.remoteWorkspaces();
+    const active = this.store.workspace();
+    if (remote.length === 0) {
+      await this.enableSync();
+      return { action: 'uploaded', workspace: active?.name };
+    }
+    for (const w of remote) await this.engine.pullAll(w.id);
+    await this.store.flush();
+    if (active && remote.some((w) => w.id === active.id)) {
+      if (active.mode !== 'synced') this.store.update('workspace', active.id, { mode: 'synced' });
+      await this.syncNow();
+      return { action: 'synced', workspace: active.name };
+    }
+    const target = remote.map((w) => this.store.get('workspace', w.id)).find((w) => !!w && !w.deletedAt);
+    if (!target) {
+      // The account's workspaces have no data on the server yet: keep this device's workspace and upload it.
+      await this.enableSync();
+      return { action: 'uploaded', workspace: active?.name };
+    }
+    if (active && active.mode !== 'synced' && this.hasContent(active.id)) await this.enableSync();
+    await this.store.setActiveWorkspace(target.id);
+    if (target.mode !== 'synced') this.store.update('workspace', target.id, { mode: 'synced' });
+    await this.syncNow();
+    return { action: 'opened', workspace: target.name };
+  }
+
+  /** Whether a workspace holds anything the person made (not just the built-in defaults). */
+  private hasContent(workspaceId: string): boolean {
+    const kinds = ['project', 'task', 'note', 'inbox_item', 'invoice', 'reminder'] as const;
+    return kinds.some((k) => this.store.snapshot(k, false).some((r) => r.workspaceId === workspaceId));
   }
 
   /** Server workspaces this account can open. */

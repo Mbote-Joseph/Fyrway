@@ -125,6 +125,14 @@ TOMBSTONE_RETENTION_DAYS = env_int("TOMBSTONE_RETENTION_DAYS", 90)
 # ---------------------------------------------------------------- auth tokens
 AUTH_TOKEN_TTL_DAYS = env_int("AUTH_TOKEN_TTL_DAYS", 90)
 
+# ---------------------------------------------------------------- Google sign-in (optional)
+# Create an OAuth client of type "Web application" in Google Cloud Console and add
+# <API base>/api/auth/google/callback as an authorized redirect URI. Unset = Google sign-in off.
+GOOGLE_OAUTH_CLIENT_ID = env_str("GOOGLE_OAUTH_CLIENT_ID", "")
+GOOGLE_OAUTH_CLIENT_SECRET = env_str("GOOGLE_OAUTH_CLIENT_SECRET", "")
+# Explicit callback URL (recommended behind a proxy); default is derived from the request.
+GOOGLE_OAUTH_REDIRECT_URI = env_str("GOOGLE_OAUTH_REDIRECT_URI", "")
+
 # ---------------------------------------------------------------- AI (optional)
 AI_PROVIDER_API_KEY = env_str("AI_PROVIDER_API_KEY", None)
 AI_PROVIDER_CLASS = env_str("AI_PROVIDER_CLASS", "ai.providers.OutlineStubProvider")
@@ -196,6 +204,8 @@ CORS_ALLOWED_ORIGINS = env_list(
     "CORS_ALLOWED_ORIGINS", ["capacitor://localhost", "https://localhost", "app://fyrway"]
 )
 CORS_ALLOW_CREDENTIALS = False
+# Web origins allowed to receive the Google sign-in result (<origin>/…#/auth/callback).
+APP_WEB_ORIGINS = env_list("APP_WEB_ORIGINS", [o for o in CORS_ALLOWED_ORIGINS if o.startswith(("http://", "https://"))])
 CORS_URLS_REGEX = r"^/(api|healthz|readyz)(/.*)?$"
 CORS_ALLOW_HEADERS = ["accept", "authorization", "content-type", "idempotency-key", "x-device-id"]
 CORS_EXPOSE_HEADERS = ["retry-after"]

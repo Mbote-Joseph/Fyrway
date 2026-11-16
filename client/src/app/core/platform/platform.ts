@@ -104,6 +104,11 @@ export interface PlatformBridge {
   onDeepLink(cb: (path: string) => void): void;
   /** Configured API base URL for sync (environment specific). */
   apiBaseUrl(): string;
+  /**
+   * Open an https URL outside the app (system browser on Mac/iOS/Android; same tab on web,
+   * so OAuth providers never run inside an embedded web view).
+   */
+  openExternal(url: string): Promise<void>;
   appVersion(): string;
 }
 

@@ -180,6 +180,9 @@ export function createWebPlatform(): PlatformBridge {
       const override = (globalThis as { __FYRWAY_API__?: string }).__FYRWAY_API__;
       return override ?? environment.apiBaseUrl;
     },
+    openExternal: async (url) => {
+      window.location.assign(url);
+    },
     appVersion: () => environment.appVersion,
   };
 }

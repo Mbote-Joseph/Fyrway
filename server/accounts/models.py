@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
 import uuid
 from datetime import timedelta
@@ -12,6 +13,9 @@ from django.utils import timezone
 
 TOKEN_PREFIX_LEN = 10
 
+#: 3–30 chars: lowercase letters, digits, dot, underscore; starts with a letter or digit.
+USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._]{2,29}$")
+
 
 class UserManager(BaseUserManager):
     use_in_migrations = True
@@ -20,6 +24,10 @@ class UserManager(BaseUserManager):
         if not email:
             raise ValueError("Email is required")
         email = self.normalize_email(email).lower()
+        if extra.get("username"):
+            extra["username"] = extra["username"].strip().lower()
+        else:
+            extra["username"] = unique_username(email.split("@")[0])
         user = self.model(email=email, **extra)
         user.set_password(password)
         user.save(using=self._db)
@@ -39,7 +47,17 @@ class UserManager(BaseUserManager):
 class User(AbstractBaseUser, PermissionsMixin):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email = models.EmailField(unique=True)
+    #: Lowercase handle; can be used instead of the email to sign in.
+    username = models.CharField(max_length=30, unique=True, null=True, blank=True)
+    first_name = models.CharField(max_length=75, blank=True)
+    last_name = models.CharField(max_length=75, blank=True)
+    #: Display name ("First Last"), kept in step with first/last name.
     name = models.CharField(max_length=150, blank=True)
+    #: E.164 style, e.g. +254712345678.
+    phone = models.CharField(max_length=20, blank=True)
+    #: Google account subject id when the account is linked to Google sign-in.
+    google_sub = models.CharField(max_length=255, unique=True, null=True, blank=True)
+    avatar_url = models.URLField(max_length=500, blank=True)
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
     is_demo = models.BooleanField(default=False, help_text="Created by seed_demo; removable.")
@@ -53,6 +71,22 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def __str__(self) -> str:
         return f"User {self.pk}"
+
+    def set_names(self, first: str, last: str) -> None:
+        self.first_name = first.strip()[:75]
+        self.last_name = last.strip()[:75]
+        self.name = f"{self.first_name} {self.last_name}".strip()[:150]
+
+
+def unique_username(seed: str) -> str:
+    """A free username derived from ``seed`` (e.g. an email local part)."""
+    base = re.sub(r"[^a-z0-9._]", "", seed.lower()).lstrip("._")[:24] or "user"
+    if len(base) < 3:
+        base = (base + "user")[:24]
+    candidate = base
+    while User.objects.filter(username=candidate).exists():
+        candidate = f"{base}{secrets.randbelow(9000) + 1000}"
+    return candidate
 
 
 def _hash(raw: str) -> str:
@@ -107,3 +141,32 @@ class AuthToken(models.Model):
         if self.revoked_at is None:
             self.revoked_at = timezone.now()
             self.save(update_fields=["revoked_at"])
+
+
+class LoginCode(models.Model):
+    """One-time code handed to the app after Google sign-in, exchanged for a token.
+
+    Bound to a PKCE challenge from the app that started the flow, so a code that is
+    intercepted (e.g. by another app claiming the ``fyrway://`` scheme) is useless.
+    Only the SHA-256 hash is stored; codes expire after a few minutes and work once.
+    """
+
+    TTL = timedelta(minutes=5)
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="login_codes")
+    code_hash = models.CharField(max_length=64, unique=True)
+    challenge = models.CharField(max_length=128)
+    device_label = models.CharField(max_length=100, blank=True)
+    created = models.BooleanField(default=False, help_text="The account was created by this sign-in.")
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    @classmethod
+    def issue(cls, user, challenge: str, device_label: str = "", created: bool = False) -> str:
+        raw = secrets.token_urlsafe(32)
+        cls.objects.filter(expires_at__lt=timezone.now() - timedelta(days=1)).delete()
+        cls.objects.create(user=user, code_hash=_hash(raw), challenge=challenge, device_label=device_label[:100],
+                           created=created, expires_at=timezone.now() + cls.TTL)
+        return raw

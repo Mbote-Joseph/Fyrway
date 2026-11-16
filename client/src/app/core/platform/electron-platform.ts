@@ -180,6 +180,7 @@ export function createElectronPlatform(): PlatformBridge {
       api.onDeepLink(cb);
     },
     apiBaseUrl: () => api.config.apiBaseUrl || environment.apiBaseUrl,
+    openExternal: (url) => api.openExternal(url),
     appVersion: () => environment.appVersion,
   };
 }

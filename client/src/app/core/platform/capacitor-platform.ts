@@ -495,6 +495,20 @@ class CapacitorSecureStorage implements SecureStorage {
 
 // ----------------------------------------------------------------- deep links
 
+/**
+ * fyrway://auth/callback?code=…&state=… (Google sign-in result) → "/auth/callback?code=…&state=…".
+ * Only the known parameters are kept, each limited to URL-safe characters.
+ */
+export function authCallbackRoute(u: URL): string | null {
+  if (u.host !== 'auth' || u.pathname.replace(/\/+$/, '') !== '/callback') return null;
+  const q = new URLSearchParams();
+  for (const k of ['code', 'state', 'error']) {
+    const v = u.searchParams.get(k);
+    if (v && /^[A-Za-z0-9_-]{1,128}$/.test(v)) q.set(k, v);
+  }
+  return `/auth/callback?${q.toString()}`;
+}
+
 /** fyrway://open?path=/tasks/123  or  fyrway://tasks/123 → "/tasks/123" (null if unsafe). */
 export function deepLinkPath(raw: string): string | null {
   let u: URL;
@@ -504,6 +518,8 @@ export function deepLinkPath(raw: string): string | null {
     return null;
   }
   if (u.protocol !== 'fyrway:') return null;
+  const auth = authCallbackRoute(u);
+  if (auth) return auth;
   const path = u.host === 'open' ? (u.searchParams.get('path') ?? '/today') : `/${u.host}${u.pathname}`.replace(/\/+$/, '');
   if (!/^\/[A-Za-z0-9\-._~/%?=&]*$/.test(path) || path.includes('..') || path.startsWith('//') || path.length > 300) return null;
   return path;
@@ -547,6 +563,11 @@ export async function createCapacitorPlatform(): Promise<PlatformBridge> {
       bufferedLinks.splice(0).forEach((p) => cb(p));
     },
     apiBaseUrl: () => environment.apiBaseUrl,
+    // Capacitor hands window.open targets to the system browser (Safari / Chrome), which
+    // Google requires for sign-in; the result returns on the fyrway://auth/callback deep link.
+    openExternal: async (url) => {
+      window.open(url, '_blank');
+    },
     appVersion: () => environment.appVersion,
   };
 }

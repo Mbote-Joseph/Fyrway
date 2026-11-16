@@ -186,6 +186,83 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/auth/config:
+    get:
+      operationId: auth_config_retrieve
+      description: Sign-in options this server offers.
+      tags:
+      - auth
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthConfig'
+          description: ''
+  /api/auth/google/callback:
+    get:
+      operationId: auth_google_callback_retrieve
+      description: Google redirects here; we finish the OAuth exchange and hand the
+        app a one-time code.
+      tags:
+      - auth
+      responses:
+        '302':
+          description: No response body
+  /api/auth/google/exchange:
+    post:
+      operationId: auth_google_exchange_create
+      description: Swap the one-time code from the Google callback (plus the PKCE
+        verifier) for an API token. Each code works once, within 5 minutes.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleExchangeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GoogleExchangeRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+          description: ''
+  /api/auth/google/start:
+    get:
+      operationId: auth_google_start_retrieve
+      description: 'Browser navigation: redirect to Google''s consent screen.'
+      parameters:
+      - in: query
+        name: challenge
+        schema:
+          type: string
+        description: 'PKCE S256 challenge: base64url(sha256(verifier))'
+        required: true
+      - in: query
+        name: deviceLabel
+        schema:
+          type: string
+      - in: query
+        name: returnTo
+        schema:
+          type: string
+        description: '`fyrway://auth/callback` or `<allowed web origin>/…#/auth/callback`'
+        required: true
+      - in: query
+        name: state
+        schema:
+          type: string
+        description: Echoed back to returnTo
+      tags:
+      - auth
+      responses:
+        '302':
+          description: No response body
   /api/auth/login:
     post:
       operationId: auth_login_create
@@ -355,6 +432,24 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/auth/username-available:
+    get:
+      operationId: auth_username_available_retrieve
+      parameters:
+      - in: query
+        name: username
+        schema:
+          type: string
+        required: true
+      tags:
+      - auth
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsernameCheck'
+          description: ''
   /api/billing/summary:
     get:
       operationId: billing_summary_retrieve
@@ -1064,6 +1159,14 @@ components:
       description: |-
         * `editor` - editor
         * `viewer` - viewer
+    AuthConfig:
+      type: object
+      properties:
+        google:
+          type: boolean
+          description: Google sign-in is configured on this server.
+      required:
+      - google
     AuthToken:
       type: object
       properties:
@@ -1128,7 +1231,6 @@ components:
         currentPassword:
           type: string
           writeOnly: true
-          minLength: 1
           maxLength: 256
         newPassword:
           type: string
@@ -1136,7 +1238,6 @@ components:
           minLength: 1
           maxLength: 256
       required:
-      - currentPassword
       - newPassword
     CurrencyTotal:
       type: object
@@ -1322,6 +1423,23 @@ components:
       - window
       - wip
       - workspaceId
+    GoogleExchangeRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 128
+        verifier:
+          type: string
+          minLength: 43
+          maxLength: 128
+        deviceLabel:
+          type: string
+          maxLength: 100
+      required:
+      - code
+      - verifier
     InviteRequest:
       type: object
       properties:
@@ -1532,9 +1650,12 @@ components:
     LoginRequest:
       type: object
       properties:
+        identifier:
+          type: string
+          minLength: 1
+          maxLength: 254
         email:
           type: string
-          format: email
           minLength: 1
           maxLength: 254
         password:
@@ -1546,7 +1667,6 @@ components:
           type: string
           maxLength: 100
       required:
-      - email
       - password
     Membership:
       type: object
@@ -1675,7 +1795,21 @@ components:
           $ref: '#/components/schemas/AssignableRoleEnum'
     PatchedUpdateMeRequest:
       type: object
+      description: Partial profile update. Omitted fields are left unchanged.
       properties:
+        firstName:
+          type: string
+          maxLength: 75
+        lastName:
+          type: string
+          maxLength: 75
+        username:
+          type: string
+          minLength: 1
+          maxLength: 30
+        phone:
+          type: string
+          maxLength: 32
         name:
           type: string
           maxLength: 150
@@ -1840,6 +1974,18 @@ components:
           writeOnly: true
           minLength: 1
           maxLength: 256
+        username:
+          type: string
+          maxLength: 30
+        firstName:
+          type: string
+          maxLength: 75
+        lastName:
+          type: string
+          maxLength: 75
+        phone:
+          type: string
+          maxLength: 32
         name:
           type: string
           maxLength: 150
@@ -2060,6 +2206,9 @@ components:
           format: date-time
         user:
           $ref: '#/components/schemas/User'
+        created:
+          type: boolean
+          description: True when this sign-in created the account.
       required:
       - expiresAt
       - token
@@ -2120,18 +2269,54 @@ components:
           type: string
           format: email
           readOnly: true
+        username:
+          type: string
+          readOnly: true
+          nullable: true
         name:
           type: string
+          readOnly: true
+        firstName:
+          type: string
+        lastName:
+          type: string
+        phone:
+          type: string
+          readOnly: true
+        avatarUrl:
+          type: string
+        hasPassword:
+          type: boolean
+          readOnly: true
+        googleLinked:
+          type: boolean
           readOnly: true
         date_joined:
           type: string
           format: date-time
           readOnly: true
       required:
+      - avatarUrl
       - date_joined
       - email
+      - firstName
+      - googleLinked
+      - hasPassword
       - id
+      - lastName
       - name
+      - phone
+      - username
+    UsernameCheck:
+      type: object
+      properties:
+        available:
+          type: boolean
+        message:
+          type: string
+      required:
+      - available
+      - message
     VoidRequestRequest:
       type: object
       properties:

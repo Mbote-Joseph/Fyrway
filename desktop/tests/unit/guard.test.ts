@@ -117,6 +117,10 @@ test('external links and deep links', () => {
     key: 'r1@x',
   });
   assert.deepEqual(parseDeepLink('fyrway://projects/p1'), { path: '/projects/p1' });
+  assert.deepEqual(parseDeepLink('fyrway://auth/callback?code=Ab-_9&state=s1&evil=x'), {
+    path: '/auth/callback?code=Ab-_9&state=s1',
+  });
+  assert.deepEqual(parseDeepLink('fyrway://auth/callback?code=a%2F..%2Fb'), { path: '/auth/callback?' });
   assert.equal(parseDeepLink('fyrway://open?path=//evil.com'), null);
   assert.equal(parseDeepLink('fyrway://open?path=/a/../../x'), null);
   assert.equal(parseDeepLink('fyrway://open?path=javascript:alert(1)'), null);

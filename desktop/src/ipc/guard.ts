@@ -224,6 +224,15 @@ export function parseDeepLink(raw: unknown): { path: string; reminderId?: string
     return null;
   }
   if (u.protocol !== 'fyrway:') return null;
+  // fyrway://auth/callback?code=…&state=… (Google sign-in result): keep only known, URL-safe params.
+  if (u.host === 'auth' && u.pathname.replace(/\/+$/, '') === '/callback') {
+    const q = new URLSearchParams();
+    for (const k of ['code', 'state', 'error']) {
+      const v = u.searchParams.get(k);
+      if (v && /^[A-Za-z0-9_-]{1,128}$/.test(v)) q.set(k, v);
+    }
+    return { path: `/auth/callback?${q.toString()}` };
+  }
   // fyrway://open?path=/tasks/123  or  fyrway://tasks/123
   let path: string;
   if (u.host === 'open') path = u.searchParams.get('path') ?? '/today';
