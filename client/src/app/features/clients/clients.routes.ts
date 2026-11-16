@@ -1,8 +1,11 @@
 import { Routes } from '@angular/router';
-import { ChangeDetectionStrategy, Component } from '@angular/core';
 
-/** PLACEHOLDER — replaced by the owning feature team. */
-@Component({ selector: 'fy-clients-placeholder', changeDetection: ChangeDetectionStrategy.OnPush, template: `<div class="page"><h1>clients</h1><p class="muted">Not built yet.</p></div>` })
-class Placeholder {}
-
-export const CLIENT_ROUTES: Routes = [{ path: '**', component: Placeholder }];
+export const CLIENT_ROUTES: Routes = [
+  { path: '', title: 'Clients · Fyrway', loadComponent: () => import('./client-list.page').then((m) => m.ClientListPage) },
+  { path: ':id', title: 'Client · Fyrway', loadComponent: () => import('./client-detail.page').then((m) => m.ClientDetailPage) },
+  {
+    path: ':id/projects/:projectId',
+    title: 'Project billing · Fyrway',
+    loadComponent: () => import('./client-project.page').then((m) => m.ClientProjectPage),
+  },
+];

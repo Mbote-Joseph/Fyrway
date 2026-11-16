@@ -1,13 +1,31 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { AuthService } from './auth.service';
+import { RecurringService } from './recurring.service';
+import { ReminderSchedulerService } from './reminder-scheduler.service';
+import { SyncService } from './sync.service';
 
 /**
  * Starts long-lived services after the store is ready (reminder reconciliation,
  * sync loop, recurring task generation, deep-link handling).
- * Owned by the billing/settings/sync feature team; extend `start()`.
  */
 @Injectable({ providedIn: 'root' })
 export class BackgroundService {
+  private readonly auth = inject(AuthService);
+  private readonly sync = inject(SyncService);
+  private readonly reminders = inject(ReminderSchedulerService);
+  private readonly recurring = inject(RecurringService);
+
   async start(): Promise<void> {
-    /* filled in by sync/reminder services */
+    const run = (name: string, fn: () => void) => {
+      try {
+        fn();
+      } catch (e) {
+        console.error(`[background] ${name} failed to start`, e);
+      }
+    };
+    run('recurring', () => this.recurring.start());
+    run('reminders', () => this.reminders.start());
+    await this.auth.init().catch(() => undefined);
+    run('sync', () => this.sync.start());
   }
 }

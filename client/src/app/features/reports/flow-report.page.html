@@ -1,0 +1,168 @@
+@let m = metrics();
+<section class="stack-lg" aria-labelledby="flow-h">
+  <div class="row between">
+    <h2 id="flow-h" style="margin:0">Flow</h2>
+    <button type="button" class="btn sm" (click)="exportSummary()">Export summary CSV</button>
+  </div>
+
+  <form class="filters" (submit)="$event.preventDefault()" aria-label="Flow report filters">
+    <div class="field">
+      <label for="flow-window">Time window</label>
+      <select id="flow-window" class="select" name="window" [ngModel]="days()" (ngModelChange)="days.set(+$event)">
+        @for (w of windows; track w) { <option [value]="w">Last {{ w }} days</option> }
+      </select>
+    </div>
+    <div class="field">
+      <label for="flow-project">Project</label>
+      <select id="flow-project" class="select" name="project" [ngModel]="projectId()" (ngModelChange)="projectId.set($event)">
+        <option value="">All projects</option>
+        @for (p of projects(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+      </select>
+    </div>
+    <div class="field">
+      <label for="flow-type">Project type</label>
+      <select id="flow-type" class="select" name="type" [ngModel]="type()" (ngModelChange)="type.set($event)">
+        <option value="">All types</option>
+        @for (t of types; track t) { <option [value]="t">{{ typeLabels[t] }}</option> }
+      </select>
+    </div>
+  </form>
+  <p class="muted small" style="margin:0">
+    Window: <span class="mono">{{ m.window.from.slice(0, 10) }}</span> to <span class="mono">{{ m.window.to.slice(0, 10) }}</span> (end exclusive, workspace timezone).
+    Every number links to the work items behind it.
+  </p>
+
+  <div class="kpis" role="list" aria-label="Flow metrics">
+    <article class="card kpi-card" role="listitem" aria-labelledby="k-wip">
+      <div class="kpi"><span class="label" id="k-wip">Current WIP</span><span class="value" data-testid="metric-wip">{{ m.wip.count }}</span></div>
+      <p class="muted small">In progress {{ m.wip.byStatus.in_progress }} · In review {{ m.wip.byStatus.in_review }}</p>
+      @if (m.wip.taskIds.length) { <a class="small" routerLink="/tasks" [queryParams]="link(m.wip.taskIds)">View {{ m.wip.taskIds.length }} WIP items</a> }
+    </article>
+    <article class="card kpi-card" role="listitem" aria-labelledby="k-tp">
+      <div class="kpi"><span class="label" id="k-tp">Throughput</span><span class="value" data-testid="metric-throughput">{{ m.throughput.count }}</span></div>
+      <p class="muted small">{{ m.throughput.perWeek }} per week</p>
+      @if (m.throughput.taskIds.length) { <a class="small" routerLink="/tasks" [queryParams]="link(m.throughput.taskIds)">View {{ m.throughput.taskIds.length }} completed items</a> }
+    </article>
+    <article class="card kpi-card" role="listitem" aria-labelledby="k-lead">
+      <div class="kpi"><span class="label" id="k-lead">Lead time (median)</span><span class="value">{{ fmtDays(m.leadTime.medianDays) }}</span></div>
+      <p class="muted small">85th percentile {{ fmtDays(m.leadTime.p85Days) }} · {{ m.leadTime.count }} items</p>
+      @if (m.leadTime.taskIds.length) { <a class="small" routerLink="/tasks" [queryParams]="link(m.leadTime.taskIds)">View items</a> }
+    </article>
+    <article class="card kpi-card" role="listitem" aria-labelledby="k-cycle">
+      <div class="kpi"><span class="label" id="k-cycle">Cycle time (median)</span><span class="value">{{ fmtDays(m.cycleTime.medianDays) }}</span></div>
+      <p class="muted small">85th percentile {{ fmtDays(m.cycleTime.p85Days) }} · {{ m.cycleTime.count }} items
+        @if (m.cycleTime.excludedTaskIds.length) { · {{ m.cycleTime.excludedTaskIds.length }} never started }</p>
+      @if (m.cycleTime.taskIds.length) { <a class="small" routerLink="/tasks" [queryParams]="link(m.cycleTime.taskIds)">View items</a> }
+    </article>
+    <article class="card kpi-card" role="listitem" aria-labelledby="k-blocked">
+      <div class="kpi"><span class="label" id="k-blocked">Blocked time</span><span class="value">{{ m.blockedTime.totalHours }} h</span></div>
+      <p class="muted small">{{ m.blockedTime.currentlyBlockedTaskIds.length }} blocked now</p>
+      @if (m.blockedTime.taskIds.length) { <a class="small" routerLink="/tasks" [queryParams]="link(m.blockedTime.taskIds)">View blocked items</a> }
+    </article>
+    <article class="card kpi-card" role="listitem" aria-labelledby="k-aging">
+      <div class="kpi"><span class="label" id="k-aging">Aging work</span><span class="value">{{ m.agingWip.agingTaskIds.length }}</span></div>
+      <p class="muted small">In progress longer than {{ m.agingWip.thresholdDays }} days</p>
+      @if (m.agingWip.agingTaskIds.length) { <a class="small" routerLink="/tasks" [queryParams]="link(m.agingWip.agingTaskIds)">View aging items</a> }
+    </article>
+    <article class="card kpi-card" role="listitem" aria-labelledby="k-pvu">
+      <div class="kpi"><span class="label" id="k-pvu">Unplanned work</span><span class="value">{{ m.plannedVsUnplanned.unplannedShare === null ? '—' : m.plannedVsUnplanned.unplannedShare + '%' }}</span></div>
+      <p class="muted small">Planned {{ m.plannedVsUnplanned.planned.count }} · Unplanned {{ m.plannedVsUnplanned.unplanned.count }}</p>
+      <div class="row small">
+        @if (m.plannedVsUnplanned.planned.taskIds.length) { <a routerLink="/tasks" [queryParams]="link(m.plannedVsUnplanned.planned.taskIds)">Planned items</a> }
+        @if (m.plannedVsUnplanned.unplanned.taskIds.length) { <a routerLink="/tasks" [queryParams]="link(m.plannedVsUnplanned.unplanned.taskIds)">Unplanned items</a> }
+      </div>
+    </article>
+    <article class="card kpi-card" role="listitem" aria-labelledby="k-reopen">
+      <div class="kpi"><span class="label" id="k-reopen">Reopened</span><span class="value">{{ m.reopened.count }}</span></div>
+      <p class="muted small">Finished work that came back</p>
+      @if (m.reopened.taskIds.length) { <a class="small" routerLink="/tasks" [queryParams]="link(m.reopened.taskIds)">View reopened items</a> }
+    </article>
+  </div>
+
+  <section class="card" aria-labelledby="constraints-h">
+    <h3 id="constraints-h">Constraints</h3>
+    @for (c of constraints(); track $index) {
+      <div class="banner" [class.danger]="c.confidence === 'confirmed'" style="margin-bottom: 8px">
+        <div class="grow">
+          <strong>{{ c.confidence === 'confirmed' ? 'Confirmed' : 'Likely' }}:</strong> {{ c.message }}
+          <a routerLink="/tasks" [queryParams]="link(c.taskIds)" class="small"> View {{ c.taskIds.length }} items</a>
+        </div>
+      </div>
+    } @empty {
+      <p class="muted">No constraints detected. WIP is within limits and nothing is held up.</p>
+    }
+  </section>
+
+  <div class="grid-2">
+    <section class="card">
+      <fy-bar-chart title="Throughput trend" unit="items" categoryLabel="Period" [categories]="trend().categories" [series]="trend().series" />
+      <button type="button" class="btn ghost sm" (click)="exportTrend()">Export CSV</button>
+    </section>
+    <section class="card">
+      <fy-bar-chart title="Planned vs unplanned" categoryLabel="Work type" [categories]="pvuChart().categories" [series]="pvuChart().series" />
+      <p class="muted small">Estimated {{ hrs(m.plannedVsUnplanned.planned.estimateMinutes) }} / logged {{ hrs(m.plannedVsUnplanned.planned.actualMinutes) }} planned ·
+        estimated {{ hrs(m.plannedVsUnplanned.unplanned.estimateMinutes) }} / logged {{ hrs(m.plannedVsUnplanned.unplanned.actualMinutes) }} unplanned.</p>
+    </section>
+  </div>
+
+  <section class="card">
+    <fy-bar-chart title="Cycle time per completed item" unit="days" categoryLabel="Item" [categories]="cycleChart().categories" [series]="cycleChart().series" />
+    <button type="button" class="btn ghost sm" (click)="exportCycle()">Export CSV</button>
+  </section>
+
+  <div class="grid-2">
+    <section class="card" aria-labelledby="aging-h">
+      <div class="card-header"><h3 id="aging-h">Aging work in progress</h3><button type="button" class="btn ghost sm" (click)="exportAging()">Export CSV</button></div>
+      @if (m.agingWip.items.length) {
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th scope="col">Item</th><th scope="col">Status</th><th scope="col" class="num">Age</th></tr></thead>
+            <tbody>
+              @for (i of m.agingWip.items; track i.taskId) {
+                <tr>
+                  <td><a routerLink="/tasks" [queryParams]="link([i.taskId])">{{ title(i.taskId) }}</a></td>
+                  <td>{{ statusOf(i.taskId) }}</td>
+                  <td class="num mono">{{ i.ageDays }} d @if (i.aging) { <span class="chip due-soon">Aging</span> }</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else { <p class="muted">Nothing is in progress right now.</p> }
+    </section>
+    <section class="card" aria-labelledby="blocked-h">
+      <div class="card-header"><h3 id="blocked-h">Blocked time</h3><button type="button" class="btn ghost sm" (click)="exportBlocked()">Export CSV</button></div>
+      @if (m.blockedTime.items.length) {
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th scope="col">Item</th><th scope="col" class="num">Blocked</th></tr></thead>
+            <tbody>
+              @for (i of m.blockedTime.items; track i.taskId) {
+                <tr>
+                  <td><a routerLink="/tasks" [queryParams]="link([i.taskId])">{{ title(i.taskId) }}</a></td>
+                  <td class="num mono">{{ i.hours }} h @if (i.open) { <span class="chip blocked">Blocked now</span> }</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else { <p class="muted">No blocked time in this window.</p> }
+    </section>
+  </div>
+
+  <details class="card how">
+    <summary><strong>How these are measured</strong></summary>
+    <p class="muted small">Computed from the real activity history of your tasks (status, blocked and unblocked events). Full definitions: <span class="mono">docs/metrics.md</span>.</p>
+    <dl>
+      <dt>Current WIP</dt><dd>Tasks in progress or in review right now. Not affected by the window.</dd>
+      <dt>Throughput</dt><dd>Tasks that are done and whose last move to done falls in the window. Per week = count ÷ (window days ÷ 7).</dd>
+      <dt>Lead time</dt><dd>From creation to the last move to done, in days. Median and 85th percentile (nearest rank).</dd>
+      <dt>Cycle time</dt><dd>From the first move to in progress to the last move to done. Items that never entered in progress are left out. Pauses count as elapsed time.</dd>
+      <dt>Blocked time</dt><dd>Sum of blocked intervals (blocked → unblocked), clipped to the window; still-blocked items count up to now.</dd>
+      <dt>Aging work</dt><dd>WIP older than the workspace aging threshold ({{ m.agingWip.thresholdDays }} days), measured from its first start.</dd>
+      <dt>Planned vs unplanned</dt><dd>Tasks worked in the window (status change, completion, time logged, or in WIP now), grouped by work type, with estimated and logged effort.</dd>
+      <dt>Reopened</dt><dd>Done work moved back in the window; counted once. A reopened item's last finish sets its throughput and cycle time.</dd>
+      <dt>Constraints</dt><dd>Confirmed when a WIP limit is exceeded or a blocked item holds up dependent work; likely when review queues build up, several items wait on the same person, or work is aging.</dd>
+    </dl>
+  </details>
+</section>

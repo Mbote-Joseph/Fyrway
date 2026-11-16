@@ -1,0 +1,17 @@
+:host { display: block; }
+.filters { display: flex; flex-wrap: wrap; gap: var(--fyr-space-12); }
+.filters .field { min-width: 180px; flex: 1 1 180px; max-width: 280px; }
+.kpis { display: grid; gap: var(--fyr-space-12); grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.kpi-card { display: flex; flex-direction: column; gap: var(--fyr-space-4); }
+.kpi-card p { margin: 0; }
+.small { font-size: 0.8125rem; }
+.grow { flex: 1; min-width: 0; }
+.how dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--fyr-space-8) var(--fyr-space-16); margin: var(--fyr-space-12) 0 0; }
+.how dt { font-weight: 700; }
+.how dd { margin: 0; }
+.how summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+@media (max-width: 640px) {
+  .how dl { grid-template-columns: 1fr; }
+  .how dd { margin-bottom: var(--fyr-space-8); }
+  .filters .field { max-width: none; }
+}

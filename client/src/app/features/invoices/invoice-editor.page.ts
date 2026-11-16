@@ -1,0 +1,351 @@
+import { ReminderEditorComponent } from '../reminders/reminder-editor.component';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { DomSanitizer } from '@angular/platform-browser';
+import { Router, RouterLink } from '@angular/router';
+import { StoreService } from '../../core/data/store.service';
+import { newId } from '../../core/data/ids';
+import { PLATFORM } from '../../core/platform/platform';
+import { INVOICE_STATUS_LABEL, canBillProject, canPerform, effectiveStatus } from '../../core/domain/invoice';
+import { isValidDecimal, lineAmount } from '../../core/domain/money';
+import { CURRENCIES, type CurrencyCode, type Invoice, type InvoiceLine, type InvoiceStatus } from '../../core/model/types';
+import { PROJECT_TYPE_LABELS } from '../../core/data/defaults';
+import { ActivityFeedComponent } from '../../shared/ui/activity-feed.component';
+import { ConfirmService } from '../../shared/ui/confirm.service';
+import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
+import { IconComponent } from '../../shared/ui/icon.component';
+import { ToastService } from '../../shared/ui/toast.service';
+import { formatDate, localToday } from '../../shared/util/format';
+import { invoiceLabel, money, safeTotals, statusChipClass } from './billing-util';
+import { BillingActionError, InvoiceActionsService } from './invoice-actions.service';
+import { renderInvoiceHtml, renderInvoicePdf, type InvoiceDoc } from './invoice-render';
+
+@Component({
+  selector: 'fy-invoice-editor',
+  imports: [FormsModule, RouterLink, ActivityFeedComponent, EmptyStateComponent, IconComponent, ReminderEditorComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './invoice-editor.page.html',
+  styles: `
+    .lines td { vertical-align: top; }
+    .lines .input { min-width: 70px; }
+    .lines .desc { min-width: 200px; }
+    .totals { margin-left: auto; min-width: 280px; }
+    .totals div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; }
+    .totals .grand { font-weight: 700; border-top: 2px solid var(--fyr-border); padding-top: 8px; }
+    iframe.preview { width: 100%; height: 900px; border: 1px solid var(--fyr-border); border-radius: 12px; background: #fff; }
+    @media (max-width: 720px) { iframe.preview { height: 640px; } }
+  `,
+})
+export class InvoiceEditorPage {
+  private readonly store = inject(StoreService);
+  protected readonly actions = inject(InvoiceActionsService);
+  private readonly platform = inject(PLATFORM);
+  private readonly toast = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
+  private readonly router = inject(Router);
+  private readonly sanitizer = inject(DomSanitizer);
+
+  readonly id = input.required<string>();
+
+  protected readonly currencies = CURRENCIES;
+  protected readonly statusLabel = INVOICE_STATUS_LABEL;
+  protected readonly typeLabels = PROJECT_TYPE_LABELS;
+  protected readonly showPreview = signal(false);
+  protected readonly busy = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly canShare = !!this.platform.files.share;
+
+  // Payment form state; the key is generated once per payment attempt and reused on retry.
+  protected payAmount = '';
+  protected payDate = localToday();
+  protected payRef = '';
+  private paymentKey = newId();
+
+  protected readonly invoice = computed(() => {
+    const inv = this.store.get('invoice', this.id());
+    return inv && !inv.deletedAt ? inv : undefined;
+  });
+  protected readonly draft = computed(() => this.invoice()?.status === 'draft');
+  protected readonly editable = computed(() => this.draft() && !this.invoice()?.issuePending);
+  protected readonly liveLines = computed(() => {
+    const id = this.id();
+    return this.store
+      .list('invoice_line')()
+      .filter((l) => l.invoiceId === id)
+      .sort((a, b) => a.order - b.order);
+  });
+  /** Issued invoices show the locked snapshot. */
+  protected readonly lines = computed<InvoiceLine[]>(() => {
+    const inv = this.invoice();
+    if (inv && inv.status !== 'draft' && inv.linesSnapshot) return inv.linesSnapshot;
+    return this.liveLines();
+  });
+  protected readonly payments = computed(() => {
+    const id = this.id();
+    return this.store
+      .list('payment')()
+      .filter((p) => p.invoiceId === id)
+      .sort((a, b) => a.date.localeCompare(b.date));
+  });
+  protected readonly totals = computed(() => {
+    const inv = this.invoice();
+    return inv ? safeTotals(inv, this.liveLines(), this.payments()) : null;
+  });
+  protected readonly status = computed<InvoiceStatus>(() => {
+    const inv = this.invoice();
+    const t = this.totals();
+    if (!inv || !t) return 'draft';
+    return effectiveStatus(inv, t, localToday());
+  });
+
+  protected readonly clients = computed(() => [...this.store.list('client')()].sort((a, b) => a.name.localeCompare(b.name)));
+  protected readonly client = computed(() => {
+    const inv = this.invoice();
+    return inv ? this.store.get('client', inv.clientId) : undefined;
+  });
+  /** Invoice follow-up reminders: non-personal, issued and unpaid only. */
+  protected readonly followUpAllowed = computed(() => {
+    const st = this.status();
+    return (st === 'issued' || st === 'partially_paid' || st === 'overdue') && this.project()?.type !== 'personal';
+  });
+  protected readonly project = computed(() => {
+    const inv = this.invoice();
+    return inv?.projectId ? this.store.get('project', inv.projectId) : undefined;
+  });
+  protected readonly projects = computed(() => {
+    const cur = this.project();
+    const list = this.actions.billableProjects().filter((p) => !p.archivedAt);
+    return cur && !list.some((p) => p.id === cur.id) ? [cur, ...list] : list;
+  });
+  protected readonly projectWarning = computed(() => {
+    const p = this.project();
+    const inv = this.invoice();
+    if (!p || !inv) return null;
+    if (inv.status === 'draft') {
+      const v = canBillProject(p);
+      return v.ok ? null : v.reason;
+    }
+    const notes: string[] = [];
+    if (p.archivedAt || p.deletedAt) notes.push('The project is archived or deleted; this invoice stays visible for audit.');
+    if (inv.projectTypeAtIssue && inv.projectTypeAtIssue !== p.type)
+      notes.push(`Project type was ${PROJECT_TYPE_LABELS[inv.projectTypeAtIssue]} when issued; it is now ${PROJECT_TYPE_LABELS[p.type]}.`);
+    return notes.join(' ') || null;
+  });
+
+  protected readonly issueVerdict = computed(() => {
+    const inv = this.invoice();
+    const t = this.totals();
+    if (!inv || !t) return { ok: false };
+    return canPerform(inv, t, 'issue', { project: this.project() ?? null, lineCount: this.liveLines().length });
+  });
+  protected readonly payVerdict = computed(() => {
+    const inv = this.invoice();
+    const t = this.totals();
+    return inv && t ? canPerform(inv, t, 'record_payment') : { ok: false };
+  });
+  protected readonly voidVerdict = computed(() => {
+    const inv = this.invoice();
+    const t = this.totals();
+    return inv && t ? canPerform(inv, t, 'void') : { ok: false };
+  });
+
+  private readonly doc = computed<InvoiceDoc | null>(() => {
+    const inv = this.invoice();
+    const t = this.totals();
+    const ws = this.store.workspace();
+    if (!inv || !t || !ws) return null;
+    const c = this.client();
+    return {
+      invoice: inv,
+      lines: this.lines(),
+      issuer: inv.issuerSnapshot ?? ws.issuer,
+      client: inv.clientSnapshot ?? { name: c?.name ?? 'Unknown client', email: c?.email, address: c?.address, taxId: c?.taxId },
+      totals: t,
+      status: this.status(),
+      projectName: this.project()?.name ?? null,
+    };
+  });
+  protected readonly previewHtml = computed(() => {
+    const d = this.doc();
+    return d ? renderInvoiceHtml(d) : '';
+  });
+
+  /** Our own escaped markup, shown in a fully sandboxed iframe (no scripts, no same-origin). */
+  protected readonly previewSrc = computed(() => this.sanitizer.bypassSecurityTrustHtml(this.previewHtml()));
+
+  protected m = money;
+  protected chip = statusChipClass;
+  protected label = invoiceLabel;
+  protected date = formatDate;
+
+  protected amount(l: InvoiceLine): string {
+    try {
+      return lineAmount(l);
+    } catch {
+      return '0.00';
+    }
+  }
+  protected validDecimal(s: string): boolean {
+    return isValidDecimal(s.trim());
+  }
+
+  private run(fn: () => void) {
+    this.error.set(null);
+    try {
+      fn();
+    } catch (e) {
+      if (e instanceof BillingActionError || e instanceof Error) {
+        this.error.set(e.message);
+        this.toast.error(e.message);
+      } else throw e;
+    }
+  }
+
+  protected patch(patch: Partial<Invoice>) {
+    const inv = this.invoice();
+    if (inv) this.run(() => this.actions.updateInvoice(inv, patch));
+  }
+  protected setCurrency(c: CurrencyCode) {
+    this.patch({ currency: c });
+  }
+  protected setClient(id: string) {
+    if (id) this.patch({ clientId: id });
+  }
+  protected setProject(id: string) {
+    const p = id ? this.store.get('project', id) : null;
+    if (p && !canBillProject(p).ok) {
+      this.error.set(canBillProject(p).reason ?? 'This project cannot be billed.');
+      return;
+    }
+    this.patch({ projectId: id || null, ...(p ? { currency: p.currency } : {}) });
+  }
+  protected patchLine(l: InvoiceLine, patch: Partial<InvoiceLine>) {
+    const inv = this.invoice();
+    if (inv) this.run(() => this.actions.updateLine(inv, l, patch));
+  }
+  protected addLine() {
+    const inv = this.invoice();
+    if (inv) this.run(() => this.actions.addManualLine(inv));
+  }
+  protected move(l: InvoiceLine, dir: -1 | 1) {
+    const inv = this.invoice();
+    if (inv) this.run(() => this.actions.moveLine(inv, l, dir));
+  }
+  protected removeLine(l: InvoiceLine) {
+    const inv = this.invoice();
+    if (inv) this.run(() => this.actions.removeLine(inv, l));
+  }
+  protected addTime() {
+    const inv = this.invoice();
+    if (!inv) return;
+    this.run(() => {
+      const n = this.actions.addFromTime(inv);
+      if (n) this.toast.success(`Added ${n} ${n === 1 ? 'line' : 'lines'} from billable time.`);
+      else this.toast.show('No unbilled billable time to add.');
+    });
+  }
+  protected addMilestones() {
+    const inv = this.invoice();
+    if (!inv) return;
+    this.run(() => {
+      const n = this.actions.addFromMilestones(inv);
+      if (n) this.toast.success(`Added ${n} approved ${n === 1 ? 'milestone' : 'milestones'}.`);
+      else this.toast.show('No approved, unbilled milestones with a billing amount.');
+    });
+  }
+
+  protected async issue() {
+    const inv = this.invoice();
+    if (!inv || this.busy()) return;
+    const ok = await this.confirm.confirm(
+      'Issue this invoice?',
+      this.actions.isSynced()
+        ? 'The server assigns the next invoice number and locks the amounts.'
+        : `This device assigns the next number in the ${this.store.workspace()?.issuer.invoicePrefix ?? 'FYR'} series and locks the amounts.`,
+      { confirmLabel: 'Issue invoice' },
+    );
+    if (!ok) return;
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      const r = await this.actions.issue(inv.id);
+      if (r.status === 'issued') this.toast.success(`Invoice ${r.number ?? ''} issued.`.replace('  ', ' '));
+      else this.toast.show('You are offline. Fyrway will issue this invoice when the connection returns.');
+    } catch (e) {
+      this.error.set((e as Error).message);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async recordPayment() {
+    const inv = this.invoice();
+    if (!inv || this.busy()) return;
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      await this.actions.recordPayment(inv.id, { amount: this.payAmount, date: this.payDate, reference: this.payRef.trim(), paymentKey: this.paymentKey });
+      this.toast.success(`Payment of ${money(this.payAmount, inv.currency)} recorded.`);
+      this.payAmount = '';
+      this.payRef = '';
+      this.paymentKey = newId();
+    } catch (e) {
+      this.error.set((e as Error).message);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async voidInvoice() {
+    const inv = this.invoice();
+    if (!inv) return;
+    const reason = await this.confirm.prompt('Void this invoice?', 'Reason', {
+      message: 'Voided invoices keep their number and stay in the audit history.',
+      confirmLabel: 'Void invoice',
+      required: false,
+    });
+    if (reason === null) return;
+    try {
+      await this.actions.void(inv.id, reason.trim());
+      this.toast.success(`Invoice ${inv.number ?? ''} voided.`);
+    } catch (e) {
+      this.error.set((e as Error).message);
+    }
+  }
+
+  protected async deleteDraft() {
+    const inv = this.invoice();
+    if (!inv) return;
+    const ok = await this.confirm.confirm('Delete this draft?', 'Billed time and milestones on it become available to bill again.', {
+      danger: true,
+      confirmLabel: 'Delete draft',
+    });
+    if (!ok) return;
+    this.run(() => {
+      this.actions.deleteDraft(inv.id);
+      this.toast.success('Draft moved to Trash.');
+      void this.router.navigateByUrl('/invoices');
+    });
+  }
+
+  private fileBase(): string {
+    const inv = this.invoice();
+    return (inv?.number ?? `draft-invoice-${inv?.id.slice(0, 8) ?? ''}`).replace(/[^A-Za-z0-9._-]/g, '_');
+  }
+
+  protected async downloadPdf() {
+    const d = this.doc();
+    if (!d) return;
+    await this.platform.files.save(`${this.fileBase()}.pdf`, 'application/pdf', renderInvoicePdf(d));
+  }
+  protected async print() {
+    await this.platform.files.print(this.previewHtml(), this.fileBase());
+  }
+  protected async share() {
+    const d = this.doc();
+    if (!d) return;
+    const bytes = renderInvoicePdf(d);
+    if (this.platform.files.share) await this.platform.files.share(`${this.fileBase()}.pdf`, 'application/pdf', bytes);
+    else await this.platform.files.save(`${this.fileBase()}.pdf`, 'application/pdf', bytes);
+  }
+}

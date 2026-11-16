@@ -5,10 +5,10 @@ import { newId, nowIso } from '../../../../core/data/ids';
 import { AiSuggestion, DiffEntry, applyApprovedSuggestions, buildSuggestionDiff } from '../../../../core/domain/ai';
 import { ToastService } from '../../../../shared/ui/toast.service';
 import { ProjectContext } from '../../project-context';
+import { AuthService } from '../../../../core/services/auth.service';
 
 export const AI_NOT_CONFIGURED = 'AI suggestions are not configured on this server.';
 /** Secure-storage key for the sync access token (set by the sync/settings flow). */
-const TOKEN_KEY = 'sync.accessToken';
 
 /**
  * Optional AI suggestions. Disabled unless sync is configured; nothing is sent before the user
@@ -79,6 +79,7 @@ export class RequirementAiComponent {
   private readonly platform = inject(PLATFORM);
   private readonly toast = inject(ToastService);
   protected readonly ctx = inject(ProjectContext);
+  private readonly auth = inject(AuthService);
   private readonly consentDlg = viewChild<ElementRef<HTMLDialogElement>>('consentDlg');
   private readonly diffDlg = viewChild<ElementRef<HTMLDialogElement>>('diffDlg');
 
@@ -119,10 +120,10 @@ export class RequirementAiComponent {
     this.approved.set(new Set());
     this.diffDlg()?.nativeElement.showModal();
     try {
-      const token = await this.platform.secure.get(TOKEN_KEY).catch(() => null);
+      const auth = await this.auth.authHeaders().catch(() => ({}) as Record<string, string>);
       const res = await fetch(this.endpoint(), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: { 'Content-Type': 'application/json', ...auth },
         body: JSON.stringify({ workspaceId: this.store.activeWorkspaceId(), kind: 'requirements', context: this.payload(), limit: 10 }),
       });
       if (res.status === 501 || res.status === 404) {

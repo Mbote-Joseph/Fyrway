@@ -1,8 +1,7 @@
 import { Routes } from '@angular/router';
-import { ChangeDetectionStrategy, Component } from '@angular/core';
 
-/** PLACEHOLDER — replaced by the owning feature team. */
-@Component({ selector: 'fy-invoices-placeholder', changeDetection: ChangeDetectionStrategy.OnPush, template: `<div class="page"><h1>invoices</h1><p class="muted">Not built yet.</p></div>` })
-class Placeholder {}
-
-export const INVOICE_ROUTES: Routes = [{ path: '**', component: Placeholder }];
+export const INVOICE_ROUTES: Routes = [
+  { path: '', title: 'Invoices · Fyrway', loadComponent: () => import('./invoice-list.page').then((m) => m.InvoiceListPage) },
+  { path: 'new', title: 'New invoice · Fyrway', loadComponent: () => import('./invoice-new.page').then((m) => m.InvoiceNewPage) },
+  { path: ':id', title: 'Invoice · Fyrway', loadComponent: () => import('./invoice-editor.page').then((m) => m.InvoiceEditorPage) },
+];

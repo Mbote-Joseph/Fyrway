@@ -1,0 +1,341 @@
+import { Injectable, inject } from '@angular/core';
+import { StoreService } from '../../core/data/store.service';
+import { newId, nowIso } from '../../core/data/ids';
+import {
+  BillingError,
+  addDays,
+  buildLinesFromMilestones,
+  buildLinesFromTime,
+  canBillProject,
+  canPerform,
+  issueLocally,
+  recordPayment,
+  releasedSources,
+  voidInvoice,
+} from '../../core/domain/invoice';
+import type { Invoice, InvoiceLine, Payment, Project } from '../../core/model/types';
+import { SyncService } from '../../core/services/sync.service';
+import { localToday } from '../../shared/util/format';
+import { safeTotals } from './billing-util';
+
+/** User-facing billing failure (message is shown as-is). */
+export class BillingActionError extends Error {}
+
+/**
+ * All invoice mutations go through here so the anti-duplication and
+ * numbering rules are applied atomically (one store.transaction each).
+ * Local-only workspaces: this device is the numbering authority.
+ * Synced workspaces: issue/payment/void are server commands (SyncService).
+ */
+@Injectable({ providedIn: 'root' })
+export class InvoiceActionsService {
+  private readonly store = inject(StoreService);
+  private readonly sync = inject(SyncService);
+
+  isSynced(): boolean {
+    return this.store.workspace()?.mode === 'synced';
+  }
+
+  linesOf(invoiceId: string): InvoiceLine[] {
+    return this.store
+      .list('invoice_line')()
+      .filter((l) => l.invoiceId === invoiceId)
+      .sort((a, b) => a.order - b.order);
+  }
+
+  paymentsOf(invoiceId: string): Payment[] {
+    return this.store.list('payment')().filter((p) => p.invoiceId === invoiceId);
+  }
+
+  /** Projects that may be invoiced: billing-enabled, never personal. */
+  billableProjects(): Project[] {
+    return this.store
+      .list('project')()
+      .filter((p) => canBillProject(p).ok)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  createDraft(opts: { clientId: string; projectId?: string | null }): Invoice {
+    const ws = this.store.workspace();
+    if (!ws) throw new BillingActionError('Workspace is not ready.');
+    const client = this.store.get('client', opts.clientId);
+    if (!client || client.deletedAt) throw new BillingActionError('Choose a client for this invoice.');
+    const project = opts.projectId ? this.store.get('project', opts.projectId) : null;
+    if (opts.projectId && (!project || project.deletedAt)) throw new BillingActionError('That project no longer exists.');
+    const verdict = canBillProject(project);
+    if (!verdict.ok) throw new BillingActionError(verdict.reason ?? 'This project cannot be billed.');
+    const today = localToday();
+    return this.store.create('invoice', {
+      clientId: client.id,
+      projectId: project?.id ?? null,
+      number: null,
+      currency: project?.currency ?? client.defaultCurrency ?? ws.issuer.defaultCurrency,
+      status: 'draft',
+      issueDate: today,
+      dueDate: addDays(today, ws.issuer.defaultPaymentTermsDays ?? 14),
+      discountPercent: '0',
+      taxRate: ws.issuer.defaultTaxRate || '0',
+      taxLabel: ws.issuer.defaultTaxLabel || 'Tax',
+      notes: '',
+      paymentInstructions: ws.issuer.paymentInstructions ?? '',
+      issueKey: null,
+      issuePending: false,
+    });
+  }
+
+  private assertEditable(inv: Invoice) {
+    const v = canPerform(inv, safeTotals(inv, [], []), 'edit');
+    if (!v.ok) throw new BillingActionError(v.reason ?? 'Invoice is locked.');
+    if (inv.issuePending) throw new BillingActionError('Issue is pending sync; this draft is locked until the server responds.');
+  }
+
+  updateInvoice(inv: Invoice, patch: Partial<Invoice>) {
+    this.assertEditable(inv);
+    this.store.update('invoice', inv.id, patch);
+  }
+
+  addManualLine(inv: Invoice): InvoiceLine {
+    this.assertEditable(inv);
+    const lines = this.linesOf(inv.id);
+    return this.store.create('invoice_line', {
+      invoiceId: inv.id,
+      description: '',
+      quantity: '1',
+      unitRate: '0',
+      discountPercent: '0',
+      order: lines.reduce((m, l) => Math.max(m, l.order), -1) + 1,
+      sourceType: 'manual',
+      sourceIds: [],
+    });
+  }
+
+  updateLine(inv: Invoice, line: InvoiceLine, patch: Partial<InvoiceLine>) {
+    this.assertEditable(inv);
+    this.store.update('invoice_line', line.id, patch);
+  }
+
+  moveLine(inv: Invoice, line: InvoiceLine, dir: -1 | 1) {
+    this.assertEditable(inv);
+    const lines = this.linesOf(inv.id);
+    const i = lines.findIndex((l) => l.id === line.id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= lines.length) return;
+    const other = lines[j];
+    this.store.transaction(() => {
+      // Normalize to positions first so equal orders still swap.
+      this.store.update('invoice_line', line.id, { order: j });
+      this.store.update('invoice_line', other.id, { order: i });
+      lines.forEach((l, k) => {
+        if (k !== i && k !== j && l.order !== k) this.store.update('invoice_line', l.id, { order: k });
+      });
+    });
+  }
+
+  /** Remove a draft line and release its billed sources in the same transaction. */
+  removeLine(inv: Invoice, line: InvoiceLine) {
+    this.assertEditable(inv);
+    this.store.transaction(() => {
+      this.releaseSources(line);
+      this.store.remove('invoice_line', line.id);
+    });
+  }
+
+  private releaseSources(line: InvoiceLine) {
+    const rel = releasedSources(line);
+    if (!rel) return;
+    for (const id of rel.ids) {
+      if (rel.type === 'time') {
+        const e = this.store.get('time_entry', id);
+        if (e && e.invoiceLineId === line.id) this.store.update('time_entry', id, { invoiceLineId: null });
+      } else {
+        const n = this.store.get('wbs_node', id);
+        if (n && n.invoiceLineId === line.id) this.store.update('wbs_node', id, { invoiceLineId: null });
+      }
+    }
+  }
+
+  private projectFor(inv: Invoice): Project {
+    const project = inv.projectId ? this.store.get('project', inv.projectId) : null;
+    if (!project) throw new BillingActionError('Link this invoice to a project to add its time or milestones.');
+    const v = canBillProject(project);
+    if (!v.ok) throw new BillingActionError(v.reason ?? 'This project cannot be billed.');
+    if (project.currency !== inv.currency)
+      throw new BillingActionError(`Project currency is ${project.currency}; change the invoice currency to ${project.currency} first.`);
+    return project;
+  }
+
+  /** Unbilled, billable, finished time → lines; entries marked billed atomically. Returns lines added. */
+  addFromTime(inv: Invoice): number {
+    this.assertEditable(inv);
+    const project = this.projectFor(inv);
+    if (!project.hourlyRate) throw new BillingActionError('Set an hourly rate on the project before adding time.');
+    const entries = this.store.list('time_entry')().filter((e) => e.projectId === project.id);
+    const taskTitles: Record<string, string> = {};
+    for (const t of this.store.list('task')()) if (t.projectId === project.id) taskTitles[t.id] = t.title;
+    return this.store.transaction(() => {
+      const now = nowIso();
+      const built = buildLinesFromTime({
+        entries,
+        taskTitles,
+        rate: project.hourlyRate!,
+        invoiceId: inv.id,
+        workspaceId: inv.workspaceId,
+        existingLines: this.store.list('invoice_line')(),
+        now,
+        newId,
+      });
+      for (const l of built.lines) this.store.create('invoice_line', l);
+      for (const p of built.patches) this.store.update('time_entry', p.id, p.patch);
+      return built.lines.length;
+    });
+  }
+
+  addFromMilestones(inv: Invoice): number {
+    this.assertEditable(inv);
+    const project = this.projectFor(inv);
+    const nodes = this.store.list('wbs_node')().filter((n) => n.projectId === project.id);
+    return this.store.transaction(() => {
+      const built = buildLinesFromMilestones({
+        nodes,
+        invoiceId: inv.id,
+        workspaceId: inv.workspaceId,
+        existingLines: this.store.list('invoice_line')(),
+        now: nowIso(),
+        newId,
+      });
+      for (const l of built.lines) this.store.create('invoice_line', l);
+      for (const p of built.patches) this.store.update('wbs_node', p.id, p.patch);
+      return built.lines.length;
+    });
+  }
+
+  /** Issue: local → this device's series; synced → server command (idempotent key persisted first). */
+  async issue(invId: string): Promise<{ status: 'issued' | 'pending'; number?: string }> {
+    const inv = this.store.get('invoice', invId);
+    if (!inv) throw new BillingActionError('Invoice not found.');
+    const project = inv.projectId ? this.store.get('project', inv.projectId) : null;
+    const lines = this.linesOf(inv.id);
+    const pre = canPerform(inv, safeTotals(inv, lines, []), 'issue', { project, lineCount: lines.length });
+    if (!pre.ok) throw new BillingActionError(pre.reason ?? 'Cannot issue this invoice.');
+    const issueKey = inv.issueKey ?? newId();
+    if (this.isSynced()) {
+      if (!inv.issueKey) this.store.update('invoice', inv.id, { issueKey });
+      await this.store.flush();
+      return this.sync.issueInvoice(inv.id);
+    }
+    const client = this.store.get('client', inv.clientId);
+    if (!client) throw new BillingActionError('The invoice client no longer exists.');
+    try {
+      return this.store.transaction(() => {
+        // Read the counter inside the transaction (serialized: JS is single-threaded here).
+        const ws = this.store.workspace()!;
+        const res = issueLocally({
+          invoice: this.store.get('invoice', inv.id)!,
+          lines,
+          client,
+          workspace: ws,
+          project,
+          today: localToday(),
+          now: nowIso(),
+          idempotencyKey: issueKey,
+        });
+        if (!res.noop) {
+          this.store.update('invoice', inv.id, res.invoicePatch);
+          this.store.update('workspace', ws.id, res.workspacePatch);
+          this.store.logEvent('invoice', inv.id, 'invoice_issued', {
+            message: res.number,
+            projectId: inv.projectId ?? null,
+            to: 'issued',
+            meta: { total: res.invoicePatch.totalsSnapshot?.total, currency: inv.currency },
+          });
+        }
+        return { status: 'issued' as const, number: res.number };
+      });
+    } catch (e) {
+      if (e instanceof BillingError) throw new BillingActionError(e.message);
+      throw e;
+    }
+  }
+
+  async recordPayment(invId: string, p: { amount: string; date: string; reference: string; paymentKey: string }): Promise<void> {
+    const inv = this.store.get('invoice', invId);
+    if (!inv) throw new BillingActionError('Invoice not found.');
+    const payments = this.paymentsOf(inv.id);
+    const totals = safeTotals(inv, this.linesOf(inv.id), payments);
+    const amount = p.amount.trim();
+    const v = canPerform(inv, totals, 'record_payment', { amount });
+    if (!v.ok) {
+      // A retry of an already-recorded payment is not an error.
+      if (payments.some((x) => x.paymentKey === p.paymentKey)) return;
+      throw new BillingActionError(v.reason ?? 'Payment not allowed.');
+    }
+    if (this.isSynced()) {
+      await this.sync.recordPayment(inv.id, { id: newId(), amount, date: p.date, reference: p.reference, paymentKey: p.paymentKey });
+      return;
+    }
+    try {
+      this.store.transaction(() => {
+        const res = recordPayment({
+          invoice: inv,
+          totals,
+          existingPayments: payments,
+          amount,
+          date: p.date,
+          reference: p.reference,
+          paymentKey: p.paymentKey,
+          now: nowIso(),
+          newId,
+        });
+        if (res.noop) return;
+        this.store.create('payment', res.payment);
+        this.store.update('invoice', inv.id, res.statusPatch);
+        this.store.logEvent('invoice', inv.id, 'payment_recorded', {
+          message: `${inv.currency} ${res.payment.amount}${p.reference ? ' · ' + p.reference : ''}`,
+          projectId: inv.projectId ?? null,
+          from: inv.status,
+          to: res.statusPatch.status ?? inv.status,
+          meta: { amount: res.payment.amount, balance: res.totals.balance },
+        });
+      });
+    } catch (e) {
+      if (e instanceof BillingError) throw new BillingActionError(e.message);
+      throw e;
+    }
+  }
+
+  async void(invId: string, reason: string): Promise<void> {
+    const inv = this.store.get('invoice', invId);
+    if (!inv) throw new BillingActionError('Invoice not found.');
+    const totals = safeTotals(inv, this.linesOf(inv.id), this.paymentsOf(inv.id));
+    const v = canPerform(inv, totals, 'void');
+    if (!v.ok) throw new BillingActionError(v.reason ?? 'Cannot void.');
+    if (this.isSynced()) {
+      await this.sync.voidInvoice(inv.id, reason);
+      return;
+    }
+    this.store.transaction(() => {
+      this.store.update('invoice', inv.id, voidInvoice(inv, totals, reason, nowIso()));
+      this.store.logEvent('invoice', inv.id, 'status_changed', {
+        from: inv.status,
+        to: 'void',
+        message: `${inv.number ?? 'Invoice'} voided${reason ? ': ' + reason : ''}`,
+        projectId: inv.projectId ?? null,
+      });
+    });
+  }
+
+  /** Delete a draft: release all billed sources, trash lines and the invoice atomically. */
+  deleteDraft(invId: string) {
+    const inv = this.store.get('invoice', invId);
+    if (!inv) return;
+    const v = canPerform(inv, safeTotals(inv, [], []), 'delete');
+    if (!v.ok) throw new BillingActionError(v.reason ?? 'Cannot delete.');
+    this.store.transaction(() => {
+      for (const l of this.linesOf(inv.id)) {
+        this.releaseSources(l);
+        this.store.remove('invoice_line', l.id);
+      }
+      this.store.remove('invoice', inv.id);
+    });
+  }
+}

@@ -1,0 +1,146 @@
+@if (client(); as c) {
+  <div class="page">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow"><a routerLink="/clients">Clients</a></p>
+        <h1>{{ c.name }} @if (c.archivedAt) { <span class="chip planned">Archived</span> }</h1>
+      </div>
+      <div class="row">
+        <a class="btn primary" routerLink="/invoices/new" [queryParams]="{ client: c.id }"><fy-icon name="plus" /> New invoice</a>
+        <button class="btn" (click)="toggleArchive()"><fy-icon name="archive" /> {{ c.archivedAt ? 'Unarchive' : 'Archive' }}</button>
+        <button class="btn danger" (click)="remove()"><fy-icon name="trash" /> Delete</button>
+      </div>
+    </header>
+
+    <div class="stack-lg">
+      <section class="card" aria-labelledby="bal-h">
+        <h2 id="bal-h">Balances</h2>
+        @if (balances().length === 0) {
+          <p class="muted">No invoices yet.</p>
+        } @else {
+          <div class="grid-auto">
+            @for (s of balances(); track s.currency) {
+              <div class="kpi">
+                <span class="label mono">{{ s.currency }}</span>
+                <span class="value mono">{{ m(s.balance, s.currency) }}</span>
+                <span class="label">Outstanding · invoiced <span class="mono">{{ m(s.total, s.currency) }}</span> · paid <span class="mono">{{ m(s.paid, s.currency) }}</span></span>
+              </div>
+            }
+          </div>
+        }
+      </section>
+
+      <section class="card" aria-labelledby="det-h">
+        <h2 id="det-h">Details</h2>
+        <form class="stack" [formGroup]="form" (ngSubmit)="save()">
+          <div class="grid-2">
+            <div class="field">
+              <label for="cd-name">Name</label>
+              <input id="cd-name" class="input" formControlName="name" [attr.aria-invalid]="form.controls.name.invalid" />
+            </div>
+            <div class="field">
+              <label for="cd-email">Email</label>
+              <input id="cd-email" class="input" type="email" formControlName="email" [attr.aria-invalid]="form.controls.email.invalid" />
+            </div>
+            <div class="field">
+              <label for="cd-phone">Phone</label>
+              <input id="cd-phone" class="input" type="tel" formControlName="phone" />
+            </div>
+            <div class="field">
+              <label for="cd-tax">Tax ID</label>
+              <input id="cd-tax" class="input mono" formControlName="taxId" />
+            </div>
+            <div class="field">
+              <label for="cd-addr">Address</label>
+              <textarea id="cd-addr" class="textarea" formControlName="address"></textarea>
+            </div>
+            <div class="field">
+              <label for="cd-notes">Notes</label>
+              <textarea id="cd-notes" class="textarea" formControlName="notes"></textarea>
+            </div>
+            <div class="field">
+              <label for="cd-cur">Default currency</label>
+              <select id="cd-cur" class="select" formControlName="defaultCurrency">
+                @for (cur of currencies; track cur) { <option [value]="cur">{{ cur }}</option> }
+              </select>
+            </div>
+          </div>
+          <div class="row"><button class="btn primary" type="submit" [disabled]="form.invalid || form.pristine">Save client</button></div>
+        </form>
+      </section>
+
+      <section class="card" aria-labelledby="proj-h">
+        <h2 id="proj-h">Projects</h2>
+        @if (projects().length === 0) {
+          <p class="muted">No projects for this client yet.</p>
+        } @else {
+          <ul class="list" aria-label="Client projects">
+            @for (p of projects(); track p.id) {
+              <li class="list-item">
+                <span class="dot" [style.background]="p.color" aria-hidden="true"></span>
+                <div class="grow">
+                  <div class="title">{{ p.name }}</div>
+                  <div class="meta">{{ typeLabels[p.type] }} · <span class="mono">{{ p.currency }}</span>@if (p.hourlyRate) { · <span class="mono">{{ m(p.hourlyRate, p.currency) }}</span>/h } · {{ p.billingEnabled ? 'Billing enabled' : 'Not billed' }}@if (p.archivedAt) { · Archived }</div>
+                </div>
+                <a class="btn sm" [routerLink]="['/clients', c.id, 'projects', p.id]" [attr.aria-label]="'Billing for ' + p.name">Billing</a>
+              </li>
+            }
+          </ul>
+        }
+        <form class="row" style="align-items: flex-end; margin-top: 12px" [formGroup]="projectForm" (ngSubmit)="addProject()" aria-label="Add project">
+          <div class="field grow">
+            <label for="np-name">Project name</label>
+            <input id="np-name" class="input" formControlName="name" />
+          </div>
+          <div class="field">
+            <label for="np-type">Type</label>
+            <select id="np-type" class="select" formControlName="type">
+              @for (t of types; track t) { <option [value]="t">{{ typeLabels[t] }}</option> }
+            </select>
+          </div>
+          <div class="field">
+            <label for="np-cur">Project currency</label>
+            <select id="np-cur" class="select" formControlName="currency">
+              @for (cur of currencies; track cur) { <option [value]="cur">{{ cur }}</option> }
+            </select>
+          </div>
+          <div class="field">
+            <label for="np-rate">Hourly rate</label>
+            <input id="np-rate" class="input mono" inputmode="decimal" formControlName="hourlyRate" />
+          </div>
+          <label class="checkbox"><input type="checkbox" formControlName="billingEnabled" /> Billing enabled</label>
+          <button class="btn" type="submit" [disabled]="projectForm.invalid"><fy-icon name="plus" /> Add project</button>
+        </form>
+        @if (projectForm.controls.type.value === 'personal') {
+          <p class="muted small">Personal projects are private and are never billed.</p>
+        }
+      </section>
+
+      <section class="card" aria-labelledby="inv-h">
+        <h2 id="inv-h">Invoices</h2>
+        @if (invoices().length === 0) {
+          <fy-empty icon="invoices" title="No invoices for this client" />
+        } @else {
+          <div class="table-wrap">
+            <table class="table" aria-label="Client invoices">
+              <thead><tr><th>Number</th><th>Status</th><th>Due</th><th class="num">Total</th><th class="num">Balance</th></tr></thead>
+              <tbody>
+                @for (r of invoices(); track r.invoice.id) {
+                  <tr>
+                    <td><a class="mono" [routerLink]="['/invoices', r.invoice.id]">{{ label(r.invoice) }}</a></td>
+                    <td><span class="chip" [class]="'chip ' + chip(r.status)">{{ statusLabel[r.status] }}</span></td>
+                    <td class="mono">{{ date(r.invoice.dueDate) }}</td>
+                    <td class="num mono">{{ m(r.totals.total, r.invoice.currency) }}</td>
+                    <td class="num mono">{{ m(r.totals.balance, r.invoice.currency) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+    </div>
+  </div>
+} @else {
+  <div class="page"><fy-empty icon="clients" title="Client not found" message="It may have been moved to Trash."><a class="btn" routerLink="/clients">Back to clients</a></fy-empty></div>
+}

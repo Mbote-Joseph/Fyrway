@@ -1,8 +1,21 @@
 import { Routes } from '@angular/router';
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { SettingsShellComponent } from './settings-shell.component';
 
-/** PLACEHOLDER — replaced by the owning feature team. */
-@Component({ selector: 'fy-settings-placeholder', changeDetection: ChangeDetectionStrategy.OnPush, template: `<div class="page"><h1>settings</h1><p class="muted">Not built yet.</p></div>` })
-class Placeholder {}
-
-export const SETTINGS_ROUTES: Routes = [{ path: '**', component: Placeholder }];
+export const SETTINGS_ROUTES: Routes = [
+  {
+    path: '',
+    component: SettingsShellComponent,
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'general' },
+      { path: 'general', title: 'General · Settings · Fyrway', loadComponent: () => import('./general.page').then((m) => m.GeneralSettingsPage) },
+      { path: 'workspace', title: 'Workspace · Settings · Fyrway', loadComponent: () => import('./workspace.page').then((m) => m.WorkspaceSettingsPage) },
+      { path: 'invoicing', title: 'Invoicing · Settings · Fyrway', loadComponent: () => import('./invoicing.page').then((m) => m.InvoicingSettingsPage) },
+      { path: 'reminders', title: 'Reminders · Settings · Fyrway', loadComponent: () => import('./reminders-settings.page').then((m) => m.RemindersSettingsPage) },
+      { path: 'sync', title: 'Sync & account · Settings · Fyrway', loadComponent: () => import('./sync-settings.page').then((m) => m.SyncSettingsPage) },
+      { path: 'data', title: 'Data · Settings · Fyrway', loadComponent: () => import('./data.page').then((m) => m.DataSettingsPage) },
+      { path: 'trash', title: 'Trash · Settings · Fyrway', loadComponent: () => import('./trash.page').then((m) => m.TrashPage) },
+      { path: 'about', title: 'About · Settings · Fyrway', loadComponent: () => import('./about.page').then((m) => m.AboutSettingsPage) },
+      { path: '**', redirectTo: 'general' },
+    ],
+  },
+];

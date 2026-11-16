@@ -158,7 +158,7 @@ export class StoreService {
       id: data.id ?? newId(),
       workspaceId: data.workspaceId ?? this.activeWorkspaceId(),
       createdAt: data.createdAt ?? now,
-      updatedAt: now,
+      updatedAt: data.updatedAt ?? now,
       version: data.version ?? 0,
       deletedAt: data.deletedAt ?? null,
     } as EntityMap[E];

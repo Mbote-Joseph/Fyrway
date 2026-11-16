@@ -1,0 +1,242 @@
+@if (invoice(); as inv) {
+  <div class="page">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow"><a routerLink="/invoices">Invoices</a></p>
+        <h1><span class="mono">{{ label(inv) }}</span> <span class="chip" [class]="'chip ' + chip(status())" data-testid="invoice-status">{{ statusLabel[status()] }}</span></h1>
+        <p class="muted" style="margin: 4px 0 0">
+          {{ client()?.name ?? inv.clientSnapshot?.name ?? 'Unknown client' }}@if (project(); as p) { · <a [routerLink]="['/projects', p.id]">{{ p.name }}</a> }
+          · <span class="mono">{{ inv.currency }}</span>
+        </p>
+      </div>
+      <div class="row">
+        @if (draft()) {
+          <button class="btn primary" (click)="issue()" [disabled]="busy() || !issueVerdict().ok || inv.issuePending" [attr.title]="issueVerdict().reason ?? null">
+            <fy-icon name="check" /> Issue invoice
+          </button>
+          <button class="btn danger" (click)="deleteDraft()" [disabled]="inv.issuePending"><fy-icon name="trash" /> Delete draft</button>
+        }
+        @if (voidVerdict().ok) {
+          <button class="btn danger" (click)="voidInvoice()">Void</button>
+        }
+        <button class="btn" (click)="showPreview.set(!showPreview())" [attr.aria-pressed]="showPreview()">{{ showPreview() ? 'Hide preview' : 'Preview' }}</button>
+        <button class="btn" (click)="downloadPdf()"><fy-icon name="download" /> PDF</button>
+        <button class="btn" (click)="print()"><fy-icon name="print" /> Print</button>
+        <button class="btn" (click)="share()"><fy-icon name="share" /> {{ canShare ? 'Share' : 'Save to share' }}</button>
+      </div>
+    </header>
+
+    @if (error(); as e) {
+      <div class="banner danger" role="alert" style="margin-bottom: 12px"><fy-icon name="warning" /> {{ e }}</div>
+    }
+    @if (inv.issuePending) {
+      <div class="banner info" role="status" style="margin-bottom: 12px"><fy-icon name="sync" /> Waiting for the server to assign the invoice number. Fyrway retries automatically when you are online.</div>
+    }
+    @if (draft() && !issueVerdict().ok && issueVerdict().reason) {
+      <div class="banner" role="status" style="margin-bottom: 12px"><fy-icon name="info" /> {{ issueVerdict().reason }}</div>
+    }
+    @if (!draft()) {
+      <div class="banner info" role="status" style="margin-bottom: 12px">
+        <fy-icon name="info" />
+        @if (inv.status === 'void') { Voided {{ inv.voidedAt ? date(inv.voidedAt.slice(0, 10)) : '' }}{{ inv.voidReason ? ': ' + inv.voidReason : '' }}. }
+        @else { Issued invoices are locked. The amounts, lines, client and issuer details are a snapshot from issue time. }
+      </div>
+    }
+    @if (projectWarning(); as w) {
+      <div class="banner" role="status" style="margin-bottom: 12px"><fy-icon name="warning" /> {{ w }}</div>
+    }
+
+    @if (showPreview()) {
+      <section class="card" aria-label="Invoice preview" style="margin-bottom: 16px">
+        <iframe class="preview" title="Invoice preview" sandbox="" [srcdoc]="previewSrc()"></iframe>
+      </section>
+    }
+
+    <div class="stack-lg">
+      <section class="card" aria-labelledby="details-h">
+        <h2 id="details-h">Details</h2>
+        <fieldset [disabled]="!editable()" style="border: 0; padding: 0; margin: 0">
+          <div class="grid-3">
+            <div class="field">
+              <label for="i-client">Client</label>
+              <select id="i-client" class="select" [ngModel]="inv.clientId" (ngModelChange)="setClient($event)">
+                @for (c of clients(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+              </select>
+            </div>
+            <div class="field">
+              <label for="i-project">Project</label>
+              <select id="i-project" class="select" [ngModel]="inv.projectId ?? ''" (ngModelChange)="setProject($event)">
+                <option value="">No project</option>
+                @for (p of projects(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+              </select>
+            </div>
+            <div class="field">
+              <label for="i-currency">Currency</label>
+              <select id="i-currency" class="select" [ngModel]="inv.currency" (ngModelChange)="setCurrency($event)">
+                @for (c of currencies; track c) { <option [value]="c">{{ c }}</option> }
+              </select>
+            </div>
+            <div class="field">
+              <label for="i-issue">Issue date</label>
+              <input id="i-issue" class="input mono" type="date" [ngModel]="inv.issueDate" (ngModelChange)="patch({ issueDate: $event || null })" />
+            </div>
+            <div class="field">
+              <label for="i-due">Due date</label>
+              <input id="i-due" class="input mono" type="date" [ngModel]="inv.dueDate" (ngModelChange)="patch({ dueDate: $event || null })" />
+            </div>
+          </div>
+        </fieldset>
+      </section>
+
+      <section class="card" aria-labelledby="lines-h">
+        <div class="card-header">
+          <h2 id="lines-h">Lines</h2>
+          @if (editable()) {
+            <div class="row">
+              <button class="btn sm" (click)="addLine()"><fy-icon name="plus" /> Add line</button>
+              <button class="btn sm" (click)="addTime()" [disabled]="!inv.projectId"><fy-icon name="clock" /> Add from billable time</button>
+              <button class="btn sm" (click)="addMilestones()" [disabled]="!inv.projectId"><fy-icon name="flag" /> Add approved milestones</button>
+            </div>
+          }
+        </div>
+        @if (lines().length === 0) {
+          <fy-empty icon="invoices" title="No lines yet" message="Add a line, or bring in billable time and approved milestones from the project." />
+        } @else {
+          <div class="table-wrap">
+            <table class="table lines" aria-label="Invoice lines">
+              <thead>
+                <tr><th>Description</th><th class="num">Quantity</th><th class="num">Unit rate</th><th class="num">Discount %</th><th class="num">Amount</th>@if (editable()) { <th><span class="sr-only">Actions</span></th> }</tr>
+              </thead>
+              <tbody>
+                @for (l of lines(); track l.id; let i = $index; let last = $last) {
+                  <tr>
+                    @if (editable()) {
+                      <td>
+                        <input class="input desc" [attr.aria-label]="'Line ' + (i + 1) + ' description'" [ngModel]="l.description" (ngModelChange)="patchLine(l, { description: $event })" />
+                        @if (l.sourceType !== 'manual') { <div class="muted small">From {{ l.sourceType === 'time' ? 'billable time' : 'milestone' }}</div> }
+                      </td>
+                      <td><input class="input mono" inputmode="decimal" [attr.aria-label]="'Line ' + (i + 1) + ' quantity'" [attr.aria-invalid]="!validDecimal(l.quantity)" [ngModel]="l.quantity" (ngModelChange)="patchLine(l, { quantity: $event })" /></td>
+                      <td><input class="input mono" inputmode="decimal" [attr.aria-label]="'Line ' + (i + 1) + ' unit rate'" [attr.aria-invalid]="!validDecimal(l.unitRate)" [ngModel]="l.unitRate" (ngModelChange)="patchLine(l, { unitRate: $event })" /></td>
+                      <td><input class="input mono" inputmode="decimal" [attr.aria-label]="'Line ' + (i + 1) + ' discount percent'" [attr.aria-invalid]="!validDecimal(l.discountPercent)" [ngModel]="l.discountPercent" (ngModelChange)="patchLine(l, { discountPercent: $event })" /></td>
+                      <td class="num mono" [attr.data-testid]="'line-amount-' + i">{{ m(amount(l), inv.currency) }}</td>
+                      <td>
+                        <div class="row" style="flex-wrap: nowrap">
+                          <button class="btn icon sm ghost" (click)="move(l, -1)" [disabled]="i === 0" [attr.aria-label]="'Move line ' + (i + 1) + ' up'"><fy-icon name="arrowUp" /></button>
+                          <button class="btn icon sm ghost" (click)="move(l, 1)" [disabled]="last" [attr.aria-label]="'Move line ' + (i + 1) + ' down'"><fy-icon name="arrowDown" /></button>
+                          <button class="btn icon sm ghost" (click)="removeLine(l)" [attr.aria-label]="'Remove line ' + (i + 1)"><fy-icon name="trash" /></button>
+                        </div>
+                      </td>
+                    } @else {
+                      <td>{{ l.description }}</td>
+                      <td class="num mono">{{ l.quantity }}</td>
+                      <td class="num mono">{{ m(l.unitRate, inv.currency) }}</td>
+                      <td class="num mono">{{ l.discountPercent && l.discountPercent !== '0' ? l.discountPercent + '%' : '' }}</td>
+                      <td class="num mono" [attr.data-testid]="'line-amount-' + i">{{ m(amount(l), inv.currency) }}</td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      <div class="grid-2">
+        <section class="card" aria-labelledby="adj-h">
+          <h2 id="adj-h">Discount, tax and terms</h2>
+          <fieldset [disabled]="!editable()" style="border: 0; padding: 0; margin: 0" class="stack">
+            <div class="grid-3">
+              <div class="field">
+                <label for="i-disc">Invoice discount %</label>
+                <input id="i-disc" class="input mono" inputmode="decimal" [ngModel]="inv.discountPercent" (ngModelChange)="patch({ discountPercent: $event })" />
+              </div>
+              <div class="field">
+                <label for="i-tax">Tax rate %</label>
+                <input id="i-tax" class="input mono" inputmode="decimal" [ngModel]="inv.taxRate" (ngModelChange)="patch({ taxRate: $event })" />
+              </div>
+              <div class="field">
+                <label for="i-taxlabel">Tax label</label>
+                <input id="i-taxlabel" class="input" [ngModel]="inv.taxLabel" (ngModelChange)="patch({ taxLabel: $event })" />
+              </div>
+            </div>
+            <p class="hint muted small" style="margin: 0">Fyrway does not assume tax rules. Enter the rate and label that apply to you.</p>
+            <div class="field">
+              <label for="i-pay">Payment instructions</label>
+              <textarea id="i-pay" class="textarea" [ngModel]="inv.paymentInstructions" (ngModelChange)="patch({ paymentInstructions: $event })"></textarea>
+            </div>
+            <div class="field">
+              <label for="i-notes">Notes</label>
+              <textarea id="i-notes" class="textarea" [ngModel]="inv.notes" (ngModelChange)="patch({ notes: $event })"></textarea>
+            </div>
+          </fieldset>
+        </section>
+
+        <section class="card" aria-labelledby="totals-h">
+          <h2 id="totals-h">Totals</h2>
+          @if (totals(); as t) {
+            <div class="totals mono" aria-live="polite" data-testid="totals">
+              <div><span>Subtotal</span><span data-testid="subtotal">{{ m(t.subtotal, inv.currency) }}</span></div>
+              <div><span>Discount</span><span data-testid="discount">-{{ m(t.discount, inv.currency) }}</span></div>
+              <div><span>{{ inv.taxLabel || 'Tax' }}</span><span data-testid="tax">{{ m(t.tax, inv.currency) }}</span></div>
+              <div class="grand"><span>Total</span><span data-testid="total">{{ m(t.total, inv.currency) }}</span></div>
+              <div><span>Paid</span><span data-testid="paid">{{ m(t.paid, inv.currency) }}</span></div>
+              <div class="grand"><span>Balance due</span><span data-testid="balance">{{ m(t.balance, inv.currency) }}</span></div>
+            </div>
+            <p class="muted small">Each line and total is rounded half-up to 2 decimal places.</p>
+          }
+        </section>
+      </div>
+
+      @if (!draft()) {
+        <section class="card" aria-labelledby="payments-h">
+          <h2 id="payments-h">Payments</h2>
+          @if (payments().length === 0) {
+            <p class="muted">No payments recorded.</p>
+          } @else {
+            <ul class="list" aria-label="Payments">
+              @for (p of payments(); track p.id) {
+                <li class="list-item"><span class="mono">{{ date(p.date) }}</span><span class="grow">{{ p.reference || 'No reference' }}</span><span class="mono">{{ m(p.amount, inv.currency) }}</span></li>
+              }
+            </ul>
+          }
+          @if (payVerdict().ok) {
+            <form class="row" style="align-items: flex-end; margin-top: 12px" (submit)="$event.preventDefault(); recordPayment()" aria-label="Record payment">
+              <div class="field">
+                <label for="p-date">Payment date</label>
+                <input id="p-date" name="date" class="input mono" type="date" [(ngModel)]="payDate" required />
+              </div>
+              <div class="field">
+                <label for="p-amount">Amount ({{ inv.currency }})</label>
+                <input id="p-amount" name="amount" class="input mono" inputmode="decimal" [(ngModel)]="payAmount" required />
+              </div>
+              <div class="field">
+                <label for="p-ref">Reference</label>
+                <input id="p-ref" name="ref" class="input" [(ngModel)]="payRef" />
+              </div>
+              <button class="btn primary" type="submit" [disabled]="busy()">Record payment</button>
+            </form>
+          }
+        </section>
+      }
+
+      @if (followUpAllowed()) {
+        <section class="card" aria-label="Follow-up reminders">
+          <p class="muted small">Follow-up reminders are available while this invoice is issued and unpaid. They are cancelled automatically when it is paid or voided.</p>
+          <fy-reminder-editor targetType="invoice" [targetId]="inv.id" />
+        </section>
+      }
+
+      <section class="card" aria-labelledby="history-h">
+        <h2 id="history-h">History</h2>
+        @if (inv.projectTypeAtIssue) { <p class="muted small">Project type at issue: {{ typeLabels[inv.projectTypeAtIssue] }}</p> }
+        <fy-activity [entityId]="inv.id" />
+      </section>
+    </div>
+  </div>
+} @else {
+  <div class="page">
+    <fy-empty icon="invoices" title="Invoice not found" message="It may have been deleted. Check the Trash in Settings.">
+      <a class="btn" routerLink="/invoices">Back to invoices</a>
+    </fy-empty>
+  </div>
+}

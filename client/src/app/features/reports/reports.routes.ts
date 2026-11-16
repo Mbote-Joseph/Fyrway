@@ -1,8 +1,15 @@
 import { Routes } from '@angular/router';
-import { ChangeDetectionStrategy, Component } from '@angular/core';
 
-/** PLACEHOLDER — replaced by the owning feature team. */
-@Component({ selector: 'fy-reports-placeholder', changeDetection: ChangeDetectionStrategy.OnPush, template: `<div class="page"><h1>reports</h1><p class="muted">Not built yet.</p></div>` })
-class Placeholder {}
-
-export const REPORT_ROUTES: Routes = [{ path: '**', component: Placeholder }];
+export const REPORT_ROUTES: Routes = [
+  {
+    path: '',
+    loadComponent: () => import('./reports-shell.page').then((m) => m.ReportsShellPage),
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'flow' },
+      { path: 'flow', title: 'Flow · Reports · Fyrway', loadComponent: () => import('./flow-report.page').then((m) => m.FlowReportPage) },
+      { path: 'workload', title: 'Workload · Reports · Fyrway', loadComponent: () => import('./workload-report.page').then((m) => m.WorkloadReportPage) },
+      { path: 'estimates', title: 'Estimate vs actual · Reports · Fyrway', loadComponent: () => import('./estimate-report.page').then((m) => m.EstimateReportPage) },
+      { path: 'billing', title: 'Billing · Reports · Fyrway', loadComponent: () => import('./billing-report.page').then((m) => m.BillingReportPage) },
+    ],
+  },
+];
