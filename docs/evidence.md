@@ -10,9 +10,9 @@
 
 | Suite | Result |
 | --- | --- |
-| Client unit (`client`, `npx vitest run`) | 416 passed in 33 files |
-| Client E2E (`npx playwright test`) | 76 passed, 2 opt-in screenshot tests skipped; desktop plus the iPhone 14 Pro Max viewport (430×932) |
-| Server (`make -C server check`) | ruff clean; migration and OpenAPI drift checks pass; 158 pytest passed on PostgreSQL 17 |
+| Client unit (`client`, `npx vitest run`) | 445 passed |
+| Client E2E (`npx playwright test`) | 96 passed, 2 opt-in screenshot tests skipped; desktop plus the iPhone 14 Pro Max viewport (430×932) |
+| Server (`make -C server check`) | ruff clean; migration and OpenAPI drift checks pass; 196 pytest passed on PostgreSQL 17 |
 | Desktop (`desktop`) | 7 unit; 11 packaged-app E2E passed, 1 opt-in |
 | Lint (`client`, `npm run lint`) | 0 problems, with the Angular template accessibility rules on |
 

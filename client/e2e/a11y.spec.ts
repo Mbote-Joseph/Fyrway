@@ -6,7 +6,7 @@ import { openApp } from './helpers';
 const ROUTES = [
   '/today', '/inbox', '/projects', '/projects/new', '/tasks', '/calendar', '/notes', '/clients', '/invoices', '/invoices/new',
   '/reports', '/learning?tab=objectives', '/learning?tab=skills', '/learning?tab=retros', '/search?q=thesis',
-  '/settings/general', '/settings/invoicing', '/settings/data',
+  '/settings/general', '/settings/invoicing', '/settings/data', '/settings/account',
 ];
 
 async function loadDemo(page: Page) {
@@ -64,4 +64,19 @@ test('larger text (200%) keeps every main screen usable at phone width @mobile',
     if (over > 1) overflowing.push(`${r}: ${over}px wider than the screen`);
   }
   expect(overflowing, overflowing.join('\n')).toEqual([]);
+});
+
+test.describe('first run (signed out)', () => {
+  // A fresh profile sees the welcome screen.
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const theme of ['light', 'dark'] as const) {
+    test(`welcome screen has no WCAG 2.2 AA violations (${theme} theme)`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto('/#/welcome');
+      await expect(page.locator('main, body').first()).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      const problems = await scan(page, '/welcome');
+      expect(problems, problems.join('\n')).toEqual([]);
+    });
+  }
 });
