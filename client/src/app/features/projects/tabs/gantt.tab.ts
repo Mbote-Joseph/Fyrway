@@ -10,14 +10,13 @@ import {
 import { FormsModule } from '@angular/forms';
 import { StoreService } from '../../../core/data/store.service';
 import { PLATFORM } from '../../../core/platform/platform';
-import type { Baseline, DependencyType, ISODate, ScheduleConstraint, Task, WbsNode } from '../../../core/model/types';
+import type { Baseline, Dependency, DependencyType, ISODate, ScheduleConstraint, Task, WbsNode } from '../../../core/model/types';
 import {
   DEPENDENCY_LABELS,
   DEPENDENCY_TYPES,
   RescheduleChange,
   TaskSchedule,
   dependencyLabel,
-  linksOf,
   proposeReschedule,
   rescheduleToPatches,
   scheduleProject,
@@ -324,16 +323,12 @@ export class ProjectGanttTab {
   protected readonly editLinks = computed(() => {
     const t = this.editTask();
     if (!t) return { predecessors: [], successors: [] };
-    const l = linksOf(t.id, this.ctx.deps());
     const byId = this.ctx.taskById();
-    const map = (d: (typeof l.predecessors)[number], other: string) => ({
-      id: (d as { id?: string }).id ?? '',
-      title: byId.get(other)?.title ?? 'Deleted task',
-      label: dependencyLabel(d),
-    });
+    const deps = this.ctx.deps();
+    const map = (d: Dependency, other: string) => ({ id: d.id, dep: d, title: byId.get(other)?.title ?? 'Deleted task', label: dependencyLabel(d) });
     return {
-      predecessors: l.predecessors.map((d) => map(d, d.predecessorId)),
-      successors: l.successors.map((d) => map(d, d.successorId)),
+      predecessors: deps.filter((d) => d.successorId === t.id).map((d) => map(d, d.predecessorId)),
+      successors: deps.filter((d) => d.predecessorId === t.id).map((d) => map(d, d.successorId)),
     };
   });
   protected readonly otherTasks = computed(() => {
@@ -417,6 +412,20 @@ export class ProjectGanttTab {
     this.store.create('dependency', { projectId: this.ctx.id(), ...dep });
     this.depForm = { ...f, otherId: '', lag: 0 };
     this.toast.success('Dependency added.');
+  }
+  /** Edit type/lag of an existing link, validated against the others (the link itself is excluded from duplicates). */
+  protected editDep(d: Dependency, patch: { type?: DependencyType; lagDays?: number | string }, ev: Event) {
+    const next = { ...d, type: patch.type ?? d.type, lagDays: patch.lagDays !== undefined ? Number(patch.lagDays) : d.lagDays };
+    if (next.type === d.type && next.lagDays === d.lagDays) return;
+    const v = validateDependency({ ...next, id: d.id }, this.store.list('task')(), this.ctx.deps());
+    if (!v.ok) {
+      this.depError.set(v.error);
+      (ev.target as HTMLInputElement | HTMLSelectElement).value = String(patch.type !== undefined ? d.type : d.lagDays);
+      return;
+    }
+    this.depError.set(null);
+    this.store.update('dependency', d.id, { type: next.type, lagDays: next.lagDays });
+    this.toast.success(`Dependency updated to ${dependencyLabel(next)}.`);
   }
   protected removeDep(id: string) {
     this.store.remove('dependency', id);

@@ -5,6 +5,7 @@ import { ProjectBillingComponent } from '../../invoices/project-billing.componen
 import { ActivityFeedComponent } from '../../../shared/ui/activity-feed.component';
 import { EmptyStateComponent } from '../../../shared/ui/empty-state.component';
 import { ProjectContext } from '../project-context';
+import { CommentBoxComponent } from '../../tasks/comment-box.component';
 
 @Component({
   selector: 'fy-project-tasks-tab',
@@ -44,9 +45,12 @@ export class ProjectNotesTab {
 
 @Component({
   selector: 'fy-project-activity-tab',
-  imports: [ActivityFeedComponent],
+  imports: [ActivityFeedComponent, CommentBoxComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<section class="card" aria-label="Project activity"><fy-activity [projectId]="ctx.id()" [limit]="200" /></section>`,
+  template: `<section class="card" aria-label="Project activity">
+    <fy-comment-box entityType="project" [entityId]="ctx.id()" />
+    <fy-activity [projectId]="ctx.id()" [limit]="200" />
+  </section>`,
 })
 export class ProjectActivityTab {
   protected readonly ctx = inject(ProjectContext);

@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { Requirement, Task } from '../model/types';
-import { APPROVED_REQUIREMENT_SKIP, NO_AI, applyApprovedSuggestions, buildSuggestionDiff, type AiSuggestion } from './ai';
+import {
+  APPROVED_REQUIREMENT_SKIP,
+  NO_AI,
+  applyApprovedSuggestions,
+  blockInvalidDependencies,
+  buildSuggestionDiff,
+  mapServerSuggestions,
+  vetApprovedDependencies,
+  type AiSuggestion,
+  type ServerAiSuggestion,
+} from './ai';
 
 const base = { workspaceId: 'ws', createdAt: '', updatedAt: '', version: 1 };
 const req = (over: Partial<Requirement>): Requirement => ({
@@ -85,5 +95,71 @@ describe('applyApprovedSuggestions', () => {
     const two = buildSuggestionDiff(current, [suggestions[0] as AiSuggestion, { ...(suggestions[0] as AiSuggestion), proposed: { title: 'Another' } } as AiSuggestion]);
     const res = applyApprovedSuggestions(two, ['ai-1', 'ai-2'], ctx);
     expect(res.creates.map((c) => (c.record as Requirement).ref)).toEqual(['REQ-003', 'REQ-004']);
+  });
+});
+
+describe('mapServerSuggestions', () => {
+  const server: ServerAiSuggestion[] = [
+    {
+      kind: 'requirement', title: 'Password reset', detail: 'By email',
+      proposed: { title: 'Password reset', description: 'By email', priority: 'must', acceptanceCriteria: ['Link expires in 1h', ''] },
+      rationale: 'Brief §2', assumptions: ['Email verified'],
+    },
+    { kind: 'task', title: 'Reset template', detail: '', proposed: { title: 'Reset template', estimateMinutes: 90, requirementRef: 'REQ-001' }, rationale: '', assumptions: [] },
+    { kind: 'estimate', title: 'Estimate: write TESTS', detail: '', proposed: { taskTitle: 'write TESTS', estimateMinutes: 300 }, rationale: 'Many cases', assumptions: [] },
+    { kind: 'estimate', title: 'bad', detail: '', proposed: { taskTitle: 'Write tests', estimateMinutes: -1 }, rationale: '', assumptions: [] },
+    { kind: 'dependency', title: 'x', detail: '', proposed: { predecessorTitle: 'Build exporter', successorTitle: 'Write tests', type: 'SS', lagDays: 2 }, rationale: 'r', assumptions: [] },
+    { kind: 'dependency', title: 'y', detail: '', proposed: { predecessorTitle: 'Build exporter', successorTitle: 'Ghost task', type: 'ZZ' }, rationale: '', assumptions: [] },
+    { kind: 'mystery', title: 'z', detail: '' },
+    { title: 'Legacy item', detail: 'old server' },
+  ];
+  const mapped = mapServerSuggestions(server, current);
+
+  it('maps all four kinds, resolving task titles to ids and dropping malformed items', () => {
+    expect(mapped.map((m) => m.kind)).toEqual(['requirement', 'task', 'estimate', 'dependency', 'dependency', 'requirement']);
+    expect(mapped[0]).toEqual({
+      kind: 'requirement',
+      proposed: { title: 'Password reset', description: 'By email', priority: 'must', acceptanceCriteria: ['Link expires in 1h'], source: 'AI suggestion' },
+      rationale: 'Brief §2',
+      assumptions: ['Email verified'],
+    });
+    expect(mapped[1]?.proposed).toEqual({ title: 'Reset template', description: 'Delivers REQ-001 Export PDF.', estimateMinutes: 90 });
+    expect(mapped[2]?.proposed).toEqual({ taskId: 't2', estimateMinutes: 300 });
+    expect(mapped[3]?.proposed).toEqual({ predecessorId: 't1', successorId: 't2', type: 'SS', lagDays: 2 });
+    expect(mapped[4]?.proposed).toEqual({ predecessorId: 't1', successorId: 'Ghost task', type: 'FS', lagDays: 0 });
+    expect(mapped[5]).toMatchObject({ proposed: { title: 'Legacy item', description: 'old server' } });
+    expect(mapped[5]?.assumptions[0]).toMatch(/not provided/);
+    expect(mapped[1]?.rationale).toMatch(/server AI provider/);
+  });
+
+  it('feeds the diff: unknown tasks are blocked, estimate is a field change', () => {
+    const diff = buildSuggestionDiff(current, mapped);
+    const byKind = (k: string) => diff.filter((d) => d.kind === k);
+    expect(byKind('estimate')[0]?.fields).toEqual([{ field: 'estimateMinutes', before: 120, after: 300 }]);
+    expect(byKind('dependency').map((d) => [d.title, d.blocked ?? null])).toEqual([
+      ['Build exporter → Write tests', null],
+      ['Build exporter → Ghost task', 'task not found'],
+    ]);
+  });
+});
+
+describe('dependency validation of AI suggestions', () => {
+  const tasks = [task({ id: 't1', title: 'A' }), task({ id: 't2', title: 'B' }), task({ id: 't3', title: 'C' })];
+  const existing = [{ ...base, id: 'd1', projectId: 'p1', predecessorId: 't1', successorId: 't2', type: 'FS' as const, lagDays: 0 }];
+  const dep = (p: string, s: string): AiSuggestion => ({ kind: 'dependency', proposed: { predecessorId: p, successorId: s }, rationale: '', assumptions: [] });
+
+  it('blocks a suggestion that closes a loop with existing links', () => {
+    const diff = blockInvalidDependencies(buildSuggestionDiff({ requirements: [], tasks, dependencies: existing }, [dep('t2', 't1'), dep('t2', 't3')]), tasks, existing);
+    expect(diff[0]?.blocked).toMatch(/would create a loop/);
+    expect(diff[1]?.blocked).toBeUndefined();
+  });
+
+  it('skips approved suggestions that only form a cycle together, and reports them', () => {
+    const diff = buildSuggestionDiff({ requirements: [], tasks, dependencies: existing }, [dep('t2', 't3'), dep('t3', 't1')]);
+    const v = vetApprovedDependencies(diff, ['ai-1', 'ai-2'], tasks, existing);
+    expect(v.approvedIds).toEqual(['ai-1']);
+    expect(v.skipped).toEqual([{ diffId: 'ai-2', reason: expect.stringMatching(/loop/) }]);
+    const r = applyApprovedSuggestions(diff, v.approvedIds, { projectId: 'p1', workspaceId: 'ws', now: 'NOW', newId: () => 'n', requirements: [], tasks });
+    expect(r.creates).toHaveLength(1);
   });
 });

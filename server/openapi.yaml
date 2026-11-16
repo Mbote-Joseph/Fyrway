@@ -25,7 +25,8 @@ paths:
   /api/ai/suggest:
     post:
       operationId: ai_suggest_create
-      summary: Propose tasks/WBS/requirements (501 unless AI_PROVIDER_API_KEY is set)
+      summary: Propose requirements/tasks/estimates/dependencies (501 unless AI_PROVIDER_API_KEY
+        is set)
       tags:
       - ai
       requestBody:
@@ -48,7 +49,9 @@ paths:
                 $ref: '#/components/schemas/SuggestResponse'
           description: ''
         '501':
-          description: No response body
+          description: AI is not configured (no AI_PROVIDER_API_KEY).
+        '502':
+          description: The AI provider failed; `error.message` is safe to show.
   /api/attachments:
     post:
       operationId: attachments_create
@@ -1047,6 +1050,12 @@ components:
         * `notes_updated` - Notes Updated
         * `overdue` - Overdue
         * `draft_deleted` - Draft Deleted
+    AiProposal:
+      oneOf:
+      - $ref: '#/components/schemas/RequirementProposal'
+      - $ref: '#/components/schemas/TaskProposal'
+      - $ref: '#/components/schemas/EstimateProposal'
+      - $ref: '#/components/schemas/DependencyProposal'
     AssignableRoleEnum:
       enum:
       - editor
@@ -1148,6 +1157,26 @@ components:
       - currency
       - paid
       - total
+    DependencyProposal:
+      type: object
+      properties:
+        predecessorTitle:
+          type: string
+          description: Title of an existing task.
+        successorTitle:
+          type: string
+          description: Title of an existing task.
+        type:
+          $ref: '#/components/schemas/TypeEnum'
+        lagDays:
+          type: integer
+          maximum: 999
+          minimum: -999
+      required:
+      - lagDays
+      - predecessorTitle
+      - successorTitle
+      - type
     EntityEnum:
       enum:
       - workspace
@@ -1206,6 +1235,18 @@ components:
         * `invoice` - invoice
         * `invoice_line` - invoice_line
         * `payment` - payment
+    EstimateProposal:
+      type: object
+      properties:
+        taskTitle:
+          type: string
+          description: Title of an existing task (matched on the device).
+        estimateMinutes:
+          type: integer
+          minimum: 1
+      required:
+      - estimateMinutes
+      - taskTitle
     Export:
       type: object
       properties:
@@ -1477,16 +1518,6 @@ components:
         * `running` - Running
         * `succeeded` - Succeeded
         * `dead` - Dead
-    KindEnum:
-      enum:
-      - tasks
-      - wbs
-      - requirements
-      type: string
-      description: |-
-        * `tasks` - tasks
-        * `wbs` - wbs
-        * `requirements` - requirements
     Link:
       type: object
       properties:
@@ -1677,6 +1708,18 @@ components:
           description: Client-generated payment UUID.
       required:
       - amount
+    PriorityEnum:
+      enum:
+      - must
+      - should
+      - could
+      - wont
+      type: string
+      description: |-
+        * `must` - must
+        * `should` - should
+        * `could` - could
+        * `wont` - wont
     PullRecord:
       type: object
       properties:
@@ -1806,6 +1849,25 @@ components:
       required:
       - email
       - password
+    RequirementProposal:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        priority:
+          $ref: '#/components/schemas/PriorityEnum'
+        acceptanceCriteria:
+          type: array
+          items:
+            type: string
+      required:
+      - acceptanceCriteria
+      - description
+      - priority
+      - title
     RoleEnum:
       enum:
       - owner
@@ -1866,6 +1928,18 @@ components:
       - sha256
       - size
       - workspaceId
+    SuggestRequestKindEnum:
+      enum:
+      - tasks
+      - wbs
+      - requirements
+      - plan
+      type: string
+      description: |-
+        * `tasks` - tasks
+        * `wbs` - wbs
+        * `requirements` - requirements
+        * `plan` - plan
     SuggestRequestRequest:
       type: object
       properties:
@@ -1873,10 +1947,19 @@ components:
           type: string
           format: uuid
         kind:
-          $ref: '#/components/schemas/KindEnum'
+          allOf:
+          - $ref: '#/components/schemas/SuggestRequestKindEnum'
+          description: |-
+            Focus. `plan` lets the provider mix requirements, tasks, estimates and dependencies.
+
+            * `tasks` - tasks
+            * `wbs` - wbs
+            * `requirements` - requirements
+            * `plan` - plan
         context:
           type: string
           minLength: 1
+          description: Project text the user approved for sending.
           maxLength: 20000
         limit:
           type: integer
@@ -1897,18 +1980,71 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Suggestion'
+        dropped:
+          type: integer
+          description: Provider items discarded by server-side validation.
       required:
+      - dropped
       - proposalOnly
       - suggestions
     Suggestion:
       type: object
       properties:
+        kind:
+          $ref: '#/components/schemas/SuggestionKindEnum'
         title:
           type: string
+          description: Legacy summary line (kept for older clients).
         detail:
           type: string
+          description: Legacy detail text (kept for older clients).
+        proposed:
+          allOf:
+          - $ref: '#/components/schemas/AiProposal'
+          description: Kind-specific proposed fields; shape depends on `kind`.
+        rationale:
+          type: string
+        assumptions:
+          type: array
+          items:
+            type: string
+          description: Assumptions not stated in the project text.
       required:
+      - assumptions
       - detail
+      - kind
+      - proposed
+      - rationale
+      - title
+    SuggestionKindEnum:
+      enum:
+      - requirement
+      - task
+      - estimate
+      - dependency
+      type: string
+      description: |-
+        * `requirement` - requirement
+        * `task` - task
+        * `estimate` - estimate
+        * `dependency` - dependency
+    TaskProposal:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        estimateMinutes:
+          type: integer
+          minimum: 1
+          nullable: true
+        requirementRef:
+          type: string
+          nullable: true
+          description: REQ-nnn the task delivers, if any.
+      required:
+      - estimateMinutes
+      - requirementRef
       - title
     TokenResponse:
       type: object
@@ -1929,6 +2065,18 @@ components:
       - token
       - tokenId
       - user
+    TypeEnum:
+      enum:
+      - FS
+      - SS
+      - FF
+      - SF
+      type: string
+      description: |-
+        * `FS` - FS
+        * `SS` - SS
+        * `FF` - FF
+        * `SF` - SF
     UploadRequest:
       type: object
       properties:

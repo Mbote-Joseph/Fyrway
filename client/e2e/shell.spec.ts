@@ -3,7 +3,7 @@ import { openApp } from './helpers';
 
 test('shell navigation reaches every main destination @mobile', async ({ page, isMobile }) => {
   await openApp(page);
-  const dests = ['Today', 'Inbox', 'Projects', 'Calendar', 'Notes', 'Clients', 'Invoices', 'Reports', 'Settings'];
+  const dests = ['Today', 'Inbox', 'Projects', 'Calendar', 'Notes', 'Clients', 'Invoices', 'Reports', 'Learning', 'Settings'];
   for (const d of dests) {
     if (isMobile && !['Today', 'Inbox', 'Projects', 'Calendar'].includes(d)) {
       await page.getByRole('button', { name: 'More' }).click();

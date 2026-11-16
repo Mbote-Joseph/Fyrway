@@ -90,7 +90,7 @@ const BILLING_CHIP: Record<TaskBillingStatus, string> = {
 
     @if (rows().length === 0) {
       <fy-empty icon="listView" [title]="allRows().length ? 'No tasks match these filters' : 'No tasks for this client yet'"
-                [message]="allRows().length ? 'Change a filter to see more tasks.' : 'Tasks in this client\\'s projects appear here.'" />
+                [message]="allRows().length ? 'Change a filter to see more tasks.' : 'Tasks in this client’s projects appear here.'" />
     } @else {
       <div class="table-wrap">
         <table class="table" aria-label="Client tasks">

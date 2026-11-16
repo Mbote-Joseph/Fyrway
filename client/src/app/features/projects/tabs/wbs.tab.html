@@ -48,7 +48,24 @@
                   <div class="ms">
                     <label class="checkbox small"><input type="checkbox" [checked]="$any(n.ref).milestone" (change)="toggleMilestone(n)" /> Milestone</label>
                     @if ($any(n.ref).milestone) {
-                      <input class="input sm-date" type="date" [value]="$any(n.ref).milestoneDate ?? ''" [attr.aria-label]="'Milestone date for ' + n.title" (change)="setMilestoneDate(n, $event)" />
+                      @let wn = node(n);
+                      <input class="input sm-date" type="date" [value]="wn.milestoneDate ?? ''" [attr.aria-label]="'Milestone date for ' + n.title" (change)="setMilestoneDate(n, $event)" />
+                      @if (billable()) {
+                        <div class="ms-bill">
+                          @if (wn.invoiceLineId) {
+                            <span class="chip done">Invoiced</span>
+                            @if (wn.billingAmount) { <span class="mono small">{{ money(wn.billingAmount) }}</span> }
+                          } @else {
+                            <label class="checkbox small"><input type="checkbox" [checked]="wn.approved" (change)="toggleApproved(n, $event)" [attr.aria-label]="'Approved: ' + n.title" /> Approved</label>
+                            <label class="amt small">
+                              <span class="sr-only">Billing amount for {{ n.title }} in {{ currency() }}</span>
+                              <span class="mono muted" aria-hidden="true">{{ currency() }}</span>
+                              <input class="input sm-amt mono" type="text" inputmode="decimal" placeholder="Billing amount" [value]="wn.billingAmount ?? ''" (change)="setBillingAmount(n, $event)" (keydown.enter)="$any($event.target).blur()" />
+                            </label>
+                          }
+                        </div>
+                      }
+                      <button class="btn ghost sm rem-btn" type="button" (click)="openReminders(n)" [attr.aria-label]="'Reminder for ' + n.title"><fy-icon name="bell" [size]="14" /> Reminder</button>
                     }
                   </div>
                 }
@@ -115,6 +132,19 @@
     <div class="dialog-actions">
       <button class="btn" type="button" (click)="closeProposal()">Cancel</button>
       <button class="btn primary" type="button" (click)="applyProposal()" [disabled]="proposalRows().length === 0">Add to WBS</button>
+    </div>
+  }
+</dialog>
+
+<dialog class="fy-dialog" #remDlg aria-labelledby="wbs-rem-title" (close)="reminderNode.set(null)">
+  @if (reminderNode(); as rn) {
+    <div class="dialog-body stack">
+      <h2 id="wbs-rem-title">Milestone reminders: {{ rn.title }}</h2>
+      @if (!rn.milestoneDate) { <p class="muted small">Set a milestone date to anchor reminders, or choose a date and time below.</p> }
+      <fy-reminder-editor targetType="milestone" [targetId]="rn.id" />
+    </div>
+    <div class="dialog-actions">
+      <button class="btn" type="button" (click)="closeReminders()">Close</button>
     </div>
   }
 </dialog>

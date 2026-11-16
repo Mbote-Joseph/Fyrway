@@ -25,3 +25,6 @@ a.answer { color: var(--fyr-action); }
 .capture > label { font-weight: 600; font-size: 0.8125rem; }
 .kind { width: auto; }
 .compact td, .compact th { padding: 6px 8px; }
+
+.attention { border-left: 4px solid var(--fyr-due-soon); }
+.attn-item { align-items: flex-start; flex-wrap: nowrap; gap: 8px; padding: 6px 0; }

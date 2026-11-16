@@ -3,6 +3,7 @@ import { openApp } from './helpers';
 
 test('new project creates only the simple tasks you add (name, due date, urgency) @mobile', async ({ page }) => {
   await openApp(page, '/projects/new');
+  await page.getByRole('radio', { name: /^Freelance client project/ }).check();
   await page.getByLabel('Project name').fill('Client website');
   // Template example tasks are suggestions only.
   await expect(page.getByRole('button', { name: /Add suggested task:/ }).first()).toBeVisible();

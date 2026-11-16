@@ -198,7 +198,13 @@
           <h4 class="label">Predecessors</h4>
           <ul class="list">
             @for (d of editLinks().predecessors; track d.id) {
-              <li class="list-item"><span class="grow">{{ d.title }} <span class="mono muted">{{ d.label }}</span></span>
+              <li class="list-item dep-row"><span class="grow">{{ d.title }} <span class="mono muted">{{ d.label }}</span></span>
+                <label class="sr-only" [for]="'gdt-' + d.id">Dependency type with {{ d.title }}</label>
+                <select class="select dep-edit" [id]="'gdt-' + d.id" (change)="editDep(d.dep, { type: $any($event.target).value }, $event)">
+                  @for (dt of depTypes; track dt) { <option [value]="dt" [selected]="dt === d.dep.type">{{ dt }}</option> }
+                </select>
+                <label class="sr-only" [for]="'gdl-' + d.id">Lag in working days with {{ d.title }}</label>
+                <input class="input dep-lag mono" type="number" step="1" [id]="'gdl-' + d.id" [value]="d.dep.lagDays" (change)="editDep(d.dep, { lagDays: $any($event.target).value }, $event)" />
                 <button class="btn ghost sm" type="button" (click)="removeDep(d.id)" [attr.aria-label]="'Remove dependency on ' + d.title">Remove</button></li>
             } @empty { <li class="muted small">None</li> }
           </ul>
@@ -207,7 +213,13 @@
           <h4 class="label">Successors</h4>
           <ul class="list">
             @for (d of editLinks().successors; track d.id) {
-              <li class="list-item"><span class="grow">{{ d.title }} <span class="mono muted">{{ d.label }}</span></span>
+              <li class="list-item dep-row"><span class="grow">{{ d.title }} <span class="mono muted">{{ d.label }}</span></span>
+                <label class="sr-only" [for]="'gdt-' + d.id">Dependency type with {{ d.title }}</label>
+                <select class="select dep-edit" [id]="'gdt-' + d.id" (change)="editDep(d.dep, { type: $any($event.target).value }, $event)">
+                  @for (dt of depTypes; track dt) { <option [value]="dt" [selected]="dt === d.dep.type">{{ dt }}</option> }
+                </select>
+                <label class="sr-only" [for]="'gdl-' + d.id">Lag in working days with {{ d.title }}</label>
+                <input class="input dep-lag mono" type="number" step="1" [id]="'gdl-' + d.id" [value]="d.dep.lagDays" (change)="editDep(d.dep, { lagDays: $any($event.target).value }, $event)" />
                 <button class="btn ghost sm" type="button" (click)="removeDep(d.id)" [attr.aria-label]="'Remove dependency to ' + d.title">Remove</button></li>
             } @empty { <li class="muted small">None</li> }
           </ul>

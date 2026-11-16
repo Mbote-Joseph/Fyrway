@@ -8,6 +8,7 @@
  * approves individual entries, and approved requirements are never modified.
  */
 import type { Dependency, DependencyType, ISODateTime, ReqPriority, Requirement, Task, UUID } from '../model/types';
+import { type DependencyInput, type DependencyLike, validateDependency } from './schedule';
 
 export type AiSuggestionKind = 'requirement' | 'task' | 'estimate' | 'dependency';
 
@@ -298,4 +299,127 @@ export function applyApprovedSuggestions(diff: readonly DiffEntry[], approvedIds
     }
   }
   return res;
+}
+
+// ------------------------------------------------------------ server response mapping
+
+/** One item of `POST /api/ai/suggest` (`suggestions[]`). Older servers send only `title`/`detail`. */
+export interface ServerAiSuggestion {
+  kind?: string;
+  title?: string;
+  detail?: string;
+  proposed?: Record<string, unknown>;
+  rationale?: string;
+  assumptions?: unknown[];
+}
+
+const PRIORITIES: readonly ReqPriority[] = ['must', 'should', 'could', 'wont'];
+const DEP_TYPES: readonly DependencyType[] = ['FS', 'SS', 'FF', 'SF'];
+const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+const posInt = (v: unknown): number | undefined => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : undefined);
+
+/**
+ * Map server suggestions onto `AiSuggestion[]` (all four kinds). Task titles in estimates and
+ * dependencies are resolved to this project's task ids; an unresolved title is kept as the id
+ * so the diff shows it and marks the entry "task not found". Malformed items are skipped.
+ */
+export function mapServerSuggestions(
+  items: readonly ServerAiSuggestion[] | undefined,
+  current: { tasks: readonly Task[]; requirements: readonly Requirement[] },
+): AiSuggestion[] {
+  const tasks = current.tasks.filter((t) => !t.deletedAt);
+  const taskId = (title: string): UUID => tasks.find((t) => norm(t.title) === norm(title))?.id ?? title;
+  const out: AiSuggestion[] = [];
+  for (const s of items ?? []) {
+    if (!s || typeof s !== 'object') continue;
+    const p = (s.proposed && typeof s.proposed === 'object' ? s.proposed : {}) as Record<string, unknown>;
+    const rationale = str(s.rationale) || 'Proposed by the server AI provider from the text you approved.';
+    const assumptions = Array.isArray(s.assumptions) ? s.assumptions.map(str).filter(Boolean) : [];
+    const kind = s.kind ?? 'requirement';
+    if (kind === 'requirement') {
+      const title = str(p['title']) || str(s.title);
+      if (!title) continue;
+      const priority = PRIORITIES.find((x) => x === p['priority']);
+      const criteria = Array.isArray(p['acceptanceCriteria']) ? (p['acceptanceCriteria'] as unknown[]).map(str).filter(Boolean) : [];
+      if (!s.proposed) assumptions.push('Priority and acceptance criteria were not provided — review before approving.');
+      out.push({
+        kind: 'requirement',
+        proposed: {
+          title,
+          description: str(p['description']) || str(s.detail),
+          ...(priority ? { priority } : {}),
+          ...(criteria.length ? { acceptanceCriteria: criteria } : {}),
+          source: 'AI suggestion',
+        },
+        rationale,
+        assumptions,
+      });
+    } else if (kind === 'task') {
+      const title = str(p['title']) || str(s.title);
+      if (!title) continue;
+      const ref = str(p['requirementRef']);
+      const req = ref ? current.requirements.find((r) => !r.deletedAt && r.ref === ref) : undefined;
+      const estimate = posInt(p['estimateMinutes']);
+      out.push({
+        kind: 'task',
+        proposed: { title, ...(req ? { description: `Delivers ${req.ref} ${req.title}.` } : {}), ...(estimate ? { estimateMinutes: estimate } : {}) },
+        rationale,
+        assumptions,
+      });
+    } else if (kind === 'estimate') {
+      const title = str(p['taskTitle']);
+      const estimate = posInt(p['estimateMinutes']);
+      if (!title || !estimate) continue;
+      out.push({ kind: 'estimate', proposed: { taskId: taskId(title), estimateMinutes: estimate }, rationale, assumptions });
+    } else if (kind === 'dependency') {
+      const pred = str(p['predecessorTitle']);
+      const succ = str(p['successorTitle']);
+      const type = DEP_TYPES.find((x) => x === p['type']) ?? 'FS';
+      const lag = typeof p['lagDays'] === 'number' && Number.isInteger(p['lagDays']) ? (p['lagDays'] as number) : 0;
+      if (!pred || !succ) continue;
+      out.push({ kind: 'dependency', proposed: { predecessorId: taskId(pred), successorId: taskId(succ), type, lagDays: lag }, rationale, assumptions });
+    }
+  }
+  return out;
+}
+
+const depInput = (e: DiffEntry): DependencyInput => {
+  const f = fieldsToObject(e.fields);
+  return { predecessorId: String(f['predecessorId']), successorId: String(f['successorId']), type: f['type'] as DependencyType, lagDays: Number(f['lagDays'] ?? 0) };
+};
+
+/** Mark dependency entries that `validateDependency` rejects against the current links as blocked. */
+export function blockInvalidDependencies(diff: readonly DiffEntry[], tasks: readonly Task[], existing: readonly Dependency[]): DiffEntry[] {
+  return diff.map((e) => {
+    if (e.entity !== 'dependency' || e.blocked) return e;
+    const v = validateDependency(depInput(e), [...tasks], [...existing]);
+    return v.ok ? e : { ...e, blocked: v.error };
+  });
+}
+
+/**
+ * Re-check approved dependency entries in order, each against the existing links plus the ones
+ * already accepted from this batch, so two suggestions cannot combine into a cycle. Rejected
+ * entries are removed from the approved list and reported as skipped.
+ */
+export function vetApprovedDependencies(
+  diff: readonly DiffEntry[],
+  approvedIds: readonly string[],
+  tasks: readonly Task[],
+  existing: readonly Dependency[],
+): { approvedIds: string[]; skipped: { diffId: string; reason: string }[] } {
+  const approved = new Set(approvedIds);
+  const accepted: DependencyLike[] = [...existing];
+  const skipped: { diffId: string; reason: string }[] = [];
+  for (const e of diff) {
+    if (e.entity !== 'dependency' || !approved.has(e.diffId) || e.blocked) continue;
+    const dep = depInput(e);
+    const v = validateDependency(dep, [...tasks], accepted);
+    if (v.ok) accepted.push(dep);
+    else {
+      approved.delete(e.diffId);
+      skipped.push({ diffId: e.diffId, reason: v.error });
+    }
+  }
+  return { approvedIds: approvedIds.filter((id) => approved.has(id)), skipped };
 }

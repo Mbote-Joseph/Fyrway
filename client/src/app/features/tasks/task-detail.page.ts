@@ -5,9 +5,8 @@ import { StoreService } from '../../core/data/store.service';
 import { defaultSettings, taskDefaults } from '../../core/data/defaults';
 import { newId, nowIso } from '../../core/data/ids';
 import { PLATFORM } from '../../core/platform/platform';
-import { addDays, workingDaysBetween } from '../../core/domain/dates';
 import { DEPENDENCY_LABELS, dependencyLabel, validateDependency } from '../../core/domain/schedule';
-import type { Attachment, ChecklistItem, DependencyType, Priority, RecurrenceRule, Task, TaskStatus } from '../../core/model/types';
+import type { Attachment, ChecklistItem, CustomField, Dependency, DependencyType, Priority, RecurrenceRule, Task, TaskStatus } from '../../core/model/types';
 import { ActivityFeedComponent } from '../../shared/ui/activity-feed.component';
 import { ConfirmService } from '../../shared/ui/confirm.service';
 import { IconComponent } from '../../shared/ui/icon.component';
@@ -19,7 +18,8 @@ import { ReminderEditorComponent } from '../reminders/reminder-editor.component'
 import { ChecklistEditorComponent } from './checklist-editor.component';
 import { RecurrenceEditorComponent } from './recurrence-editor.component';
 import { TaskActionsService } from './task-actions.service';
-import { MAX_ATTACHMENT_BYTES, ageDays, isAging, safeFilename } from './task-util';
+import { MAX_ATTACHMENT_BYTES, ageDays, customFieldKey, detectMissedHandoff, isAging, safeFilename } from './task-util';
+import { CommentBoxComponent } from './comment-box.component';
 import { TimeLogComponent } from './time-log.component';
 
 /** /tasks/:id — full task details next to the work (Flow + Feedback). */
@@ -27,7 +27,7 @@ import { TimeLogComponent } from './time-log.component';
   selector: 'fy-task-detail',
   imports: [
     FormsModule, RouterLink, IconComponent, StatusChipComponent, ActivityFeedComponent, ChecklistEditorComponent,
-    RecurrenceEditorComponent, TimeLogComponent, NotebookComponent, ReminderEditorComponent,
+    RecurrenceEditorComponent, TimeLogComponent, NotebookComponent, ReminderEditorComponent, CommentBoxComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './task-detail.page.html',
@@ -117,29 +117,18 @@ export class TaskDetailPage {
     return t ? isAging(t, this.today, this.settings().agingThresholdDays) : false;
   });
   protected readonly age = computed(() => (this.task() ? ageDays(this.task() as Task, this.today) : 0));
-  protected readonly missedHandoff = computed<string | null>(() => {
+  private readonly handoff = computed(() => {
     const t = this.task();
     if (!t) return null;
-    const cal = { workingDays: this.settings().workingDays, holidays: this.settings().holidays };
-    const elapsed = (iso: string) => workingDaysBetween(addDays(localToday(new Date(iso)), 1), this.today, cal);
-    if (t.status === 'in_review' && !t.feedbackResolvedAt) {
-      const ev = this.store
-        .list('event')()
-        .filter((e) => e.entityId === t.id && e.type === 'status_changed' && e.to === 'in_review')
-        .sort((a, b) => b.at.localeCompare(a.at))[0];
-      const since = t.feedbackRequestedAt ?? ev?.at ?? t.updatedAt;
-      if (elapsed(since) > 2) return `In review for ${elapsed(since)} working days without feedback resolution.`;
-    }
-    if (t.status === 'backlog' || t.status === 'ready') {
-      for (const p of this.predecessors()) {
-        const pt = p.task;
-        if (pt && pt.status === 'done' && pt.completedAt && elapsed(pt.completedAt) > 2) {
-          return `“${pt.title}” finished ${elapsed(pt.completedAt)} working days ago and this task hasn't started.`;
-        }
-      }
-    }
-    return null;
+    const s = this.settings();
+    return detectMissedHandoff(t, {
+      events: this.store.list('event')(),
+      predecessors: this.predecessors().map((p) => p.task),
+      today: this.today,
+      calendar: { workingDays: s.workingDays, holidays: s.holidays },
+    });
   });
+  protected readonly missedHandoff = computed<string | null>(() => this.handoff()?.message ?? null);
 
   // editing helpers
   protected tagsText = '';
@@ -158,16 +147,10 @@ export class TaskDetailPage {
     });
     // Log a missed handoff once per task (and once per kind of miss).
     effect(() => {
-      const msg = this.missedHandoff();
+      const h = this.handoff();
       const t = this.task();
-      if (!msg || !t) return;
-      untracked(() => {
-        const kind = msg.startsWith('In review') ? 'review' : 'successor';
-        const logged = this.store
-          .list('event')()
-          .some((e) => e.entityId === t.id && e.type === 'handoff_missed' && (e.meta as { kind?: string } | null)?.kind === kind);
-        if (!logged) this.store.logEvent('task', t.id, 'handoff_missed', { message: msg, meta: { kind } });
-      });
+      if (!h || !t) return;
+      untracked(() => this.actions.recordMissedHandoff(t, h));
     });
   }
 
@@ -297,12 +280,58 @@ export class TaskDetailPage {
     this.depLag = 0;
     this.toast.success('Dependency added.');
   }
+  /** Edit type/lag of an existing dependency (validated; the dependency itself is not a duplicate). */
+  protected editDependency(d: Dependency, patch: { type?: DependencyType; lagDays?: number }, ev?: Event) {
+    this.depError.set('');
+    const next = { ...d, ...patch, lagDays: patch.lagDays !== undefined ? Number(patch.lagDays) : d.lagDays };
+    if (next.type === d.type && next.lagDays === d.lagDays) return;
+    const v = validateDependency({ ...next, id: d.id }, this.projectTasks(), this.deps());
+    if (!v.ok) {
+      this.depError.set(v.error);
+      if (ev) (ev.target as HTMLInputElement | HTMLSelectElement).value = String(patch.type ? d.type : d.lagDays);
+      return;
+    }
+    this.store.update('dependency', d.id, { type: next.type, lagDays: next.lagDays });
+    this.toast.success(`Dependency updated to ${dependencyLabel(next)}.`);
+  }
   protected removeDependency(id: string) {
     this.store.remove('dependency', id);
     this.toast.success('Dependency removed.', { label: 'Undo', run: () => this.store.restore('dependency', id) });
   }
   protected depLabel(d: { type: DependencyType; lagDays: number }) {
     return dependencyLabel(d);
+  }
+
+  // custom fields
+  protected field = { label: '', value: '' };
+  protected addField() {
+    const t = this.task();
+    const label = this.field.label.trim();
+    if (!t || !label) return;
+    const key = customFieldKey(label, t.customFields ?? []);
+    if (!key) {
+      this.toast.error(`A field called “${label}” already exists.`);
+      return;
+    }
+    this.save({ customFields: [...(t.customFields ?? []), { key, label, value: this.field.value.trim() }] });
+    this.field = { label: '', value: '' };
+  }
+  protected editField(f: CustomField, patch: Partial<CustomField>) {
+    const t = this.task();
+    if (t) this.save({ customFields: (t.customFields ?? []).map((x) => (x.key === f.key ? { ...x, ...patch } : x)) });
+  }
+  protected removeField(f: CustomField) {
+    const t = this.task();
+    if (!t) return;
+    const prev = t.customFields ?? [];
+    this.save({ customFields: prev.filter((x) => x.key !== f.key) });
+    this.toast.success(`Removed “${f.label}”.`, { label: 'Undo', run: () => this.save({ customFields: prev }) });
+  }
+  protected fields(t: Task): CustomField[] {
+    return t.customFields ?? [];
+  }
+  protected val(e: Event) {
+    return (e.target as HTMLInputElement).value;
   }
 
   // attachments

@@ -14,7 +14,7 @@ interface NavItem {
   path: string;
   label: string;
   icon: string;
-  shortcut: string;
+  shortcut?: string;
 }
 
 const NAV: NavItem[] = [
@@ -26,6 +26,7 @@ const NAV: NavItem[] = [
   { path: '/clients', label: 'Clients', icon: 'clients', shortcut: '⌘6' },
   { path: '/invoices', label: 'Invoices', icon: 'invoices', shortcut: '⌘7' },
   { path: '/reports', label: 'Reports', icon: 'reports', shortcut: '⌘8' },
+  { path: '/learning', label: 'Learning', icon: 'lightbulb' },
   { path: '/settings', label: 'Settings', icon: 'settings', shortcut: '⌘9' },
 ];
 

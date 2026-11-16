@@ -3,12 +3,13 @@ import { FormsModule } from '@angular/forms';
 import { StoreService } from '../../../../core/data/store.service';
 import { PLATFORM } from '../../../../core/platform/platform';
 import { nowIso } from '../../../../core/data/ids';
-import type { ImportSource, ReqPriority } from '../../../../core/model/types';
+import type { Attachment, ImportSource, ReqPriority } from '../../../../core/model/types';
 import { ExtractedRequirement, extractRequirements, nextRequirementRef } from '../../../../core/domain/requirements';
 import { configurePdfWorker, importDocument } from '../../../../core/domain/importers';
 import { ToastService } from '../../../../shared/ui/toast.service';
 import { formatDateTime } from '../../../../shared/util/format';
 import { ProjectContext } from '../../project-context';
+import { AttachmentService } from '../../../tasks/attachment.service';
 import { PRIORITY_LABEL } from './req-labels';
 
 let workerConfigured = false;
@@ -95,9 +96,17 @@ interface PreviewItem extends ExtractedRequirement {
     <dialog class="fy-dialog wide" #origDlg aria-labelledby="orig-title">
       <div class="dialog-body stack">
         <h2 id="orig-title">Original input: {{ viewing()?.filename }}</h2>
+        @if (originalFile(); as a) {
+          <p class="small">Original file: <span class="mono">{{ a.filename }}</span> ({{ files.size(a.size) }})</p>
+        } @else if (viewing()?.attachmentId) {
+          <p class="small muted">The original file is not on this device.</p>
+        }
         <pre class="orig" tabindex="0">{{ viewing()?.originalText }}</pre>
       </div>
-      <div class="dialog-actions"><button class="btn" type="button" (click)="origDlg.close()">Close</button></div>
+      <div class="dialog-actions">
+        @if (originalFile(); as a) { <button class="btn" type="button" (click)="downloadOriginal(a)">Download original file</button> }
+        <button class="btn" type="button" (click)="origDlg.close()">Close</button>
+      </div>
     </dialog>`,
   styles: [
     `.tall { min-height: 220px; font-family: var(--fyr-font-numeric); font-size: 0.8125rem; } .short { min-height: 60px; min-width: 220px; }
@@ -109,6 +118,7 @@ export class RequirementImportComponent {
   private readonly store = inject(StoreService);
   private readonly platform = inject(PLATFORM);
   private readonly toast = inject(ToastService);
+  protected readonly files = inject(AttachmentService);
   protected readonly ctx = inject(ProjectContext);
   readonly saved = output<void>();
   protected readonly PRIORITY_LABEL = PRIORITY_LABEL;
@@ -117,7 +127,11 @@ export class RequirementImportComponent {
 
   protected source = 'Client brief';
   protected readonly text = signal('');
-  protected readonly file = signal<{ name: string; format: ImportSource['format']; pages?: { page: number; text: string }[]; unreadable: number[]; original: string } | null>(null);
+  protected readonly file = signal<{
+    name: string; format: ImportSource['format']; pages?: { page: number; text: string }[]; unreadable: number[]; original: string;
+    /** Picked bytes, kept so the original file is stored with the import. */
+    bytes: Uint8Array; mime: string;
+  } | null>(null);
   protected readonly warnings = signal<string[]>([]);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
@@ -158,7 +172,7 @@ export class RequirementImportComponent {
         warnings.push(`Pages ${doc.unreadablePages.join(', ')} have no text layer (scanned?). Fyrway does not read scanned pages.`);
       }
       this.warnings.set(warnings);
-      this.file.set({ name: f.name, format: doc.format, pages: doc.pages, unreadable: doc.unreadablePages, original: doc.text });
+      this.file.set({ name: f.name, format: doc.format, pages: doc.pages, unreadable: doc.unreadablePages, original: doc.text, bytes: f.data, mime: f.mime });
       this.text.set(doc.text);
       if (this.source === 'Client brief') this.source = f.name;
       this.items.set([]);
@@ -184,12 +198,22 @@ export class RequirementImportComponent {
     this.previewed.set(true);
   }
 
-  protected save() {
+  protected async save() {
     const chosen = this.items().filter((i) => i.include && i.title.trim());
-    if (!chosen.length) return;
+    if (!chosen.length || this.busy()) return;
     const f = this.file();
     const now = nowIso();
     const pasted = !f || this.text() !== f.original;
+    // Keep the original file (even when its text was edited before extraction).
+    let attachmentId: string | null = null;
+    if (f) {
+      this.busy.set(true);
+      try {
+        attachmentId = (await this.files.attach('project', this.ctx.id(), { name: f.name, mime: f.mime, data: f.bytes }))?.id ?? null;
+      } finally {
+        this.busy.set(false);
+      }
+    }
     let n = this.startIndex();
     this.store.transaction(() => {
       const src = this.store.create('import_source', {
@@ -199,7 +223,7 @@ export class RequirementImportComponent {
         originalText: this.text(),
         unreadablePages: pasted ? [] : f.unreadable,
         importedAt: now,
-        attachmentId: null,
+        attachmentId,
       });
       for (const it of chosen) {
         this.store.create('requirement', {
@@ -223,6 +247,15 @@ export class RequirementImportComponent {
     this.text.set('');
     this.file.set(null);
     this.saved.emit();
+  }
+
+  protected readonly originalFile = computed(() => {
+    const id = this.viewing()?.attachmentId;
+    const a = id ? this.store.get('attachment', id) : undefined;
+    return a && !a.deletedAt ? a : null;
+  });
+  protected downloadOriginal(a: Attachment) {
+    void this.files.download(a);
   }
 
   protected view(s: ImportSource) {

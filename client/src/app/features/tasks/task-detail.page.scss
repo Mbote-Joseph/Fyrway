@@ -23,3 +23,7 @@
 .est input { width: 80px; }
 .nowrap { flex-wrap: nowrap; }
 .linkish { background: none; border: 0; padding: 0; text-align: left; color: var(--fyr-action); text-decoration: underline; cursor: pointer; font: inherit; min-height: 32px; }
+
+.dep-edit { width: auto; min-height: 32px; padding: 0 6px; }
+.dep-lag { width: 72px; min-height: 32px; padding: 0 6px; }
+.cf-row { align-items: flex-end; flex-wrap: wrap; margin-bottom: 8px; }

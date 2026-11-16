@@ -10,7 +10,7 @@
     <ul class="nav-list">
       @for (item of nav; track item.path) {
         <li>
-          <a [routerLink]="item.path" routerLinkActive="active" [attr.aria-keyshortcuts]="isMac ? 'Meta+' + item.shortcut.slice(1) : null">
+          <a [routerLink]="item.path" routerLinkActive="active" [attr.aria-keyshortcuts]="isMac && item.shortcut ? 'Meta+' + item.shortcut.slice(1) : null">
             <fy-icon [name]="item.icon" />
             <span>{{ item.label }}</span>
             @if (item.path === '/inbox' && openInbox() > 0) { <span class="badge" [attr.aria-label]="openInbox() + ' open'">{{ openInbox() }}</span> }
@@ -76,7 +76,6 @@
         <a [routerLink]="item.path" class="list-item"><fy-icon [name]="item.icon" /> {{ item.label }}</a>
       }
       <a routerLink="/search" class="list-item"><fy-icon name="search" /> Search</a>
-      <a routerLink="/learning" class="list-item"><fy-icon name="lightbulb" /> Learning</a>
     </div>
   }
 </div>

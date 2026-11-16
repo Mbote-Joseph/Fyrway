@@ -18,3 +18,7 @@
 .ms { margin-top: 4px; }
 .sm-date { min-height: 28px; padding: 0 4px; font-size: 0.75rem; }
 dialog.wide { width: min(820px, calc(100vw - 32px)); }
+.ms-bill { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.amt { display: inline-flex; align-items: center; gap: 4px; }
+.sm-amt { min-height: 28px; width: 110px; padding: 0 6px; font-size: 0.75rem; }
+.rem-btn { margin-top: 4px; min-height: 28px; }

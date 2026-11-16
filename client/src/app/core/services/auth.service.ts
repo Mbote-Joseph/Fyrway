@@ -139,6 +139,32 @@ export class AuthService {
     await this.clearSession();
   }
 
+  /**
+   * Permanently delete the account on the server (`DELETE /api/auth/me` with the password):
+   * removes every workspace it owns and its memberships. Then signs out locally.
+   * Local workspaces and data stay on this device.
+   */
+  async deleteAccount(password: string): Promise<void> {
+    this.busy.set(true);
+    try {
+      await this.request('DELETE', '/api/auth/me', { password });
+      await this.clearSession();
+      // The server copy no longer exists: keep every workspace on this device as local-only
+      // and drop sync bookkeeping (pending ops, conflicts, cursors). Records themselves are kept.
+      this.store.transaction(() => {
+        for (const ws of this.store.workspaces()) if (ws.mode === 'synced') this.store.update('workspace', ws.id, { mode: 'local' });
+      });
+      await this.store.persist([
+        { sql: 'DELETE FROM outbox' },
+        { sql: 'DELETE FROM conflicts' },
+        { sql: "DELETE FROM kv WHERE key LIKE 'cursor:%'" },
+      ]);
+      await this.store.refreshPending();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   async me(): Promise<AccountUser> {
     const u = await this.request<AccountUser>('GET', '/api/auth/me');
     this.user.set(u);

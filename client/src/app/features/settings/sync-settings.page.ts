@@ -53,6 +53,21 @@ export function conflictDiff(c: Pick<SyncConflict, 'local' | 'server'>): FieldDi
             <button class="btn" type="button" (click)="signOut()">Sign out</button>
           </div>
           <p class="muted small">Signing out keeps every workspace and all unsynced changes on this device. They upload when you sign in again.</p>
+          <details class="danger-zone">
+            <summary>Delete account</summary>
+            <form class="stack" [formGroup]="deleteForm" (ngSubmit)="deleteAccount()" style="max-width: 420px" aria-label="Delete account">
+              <p class="small">This permanently deletes <strong>{{ u.email }}</strong> on the sync server, every workspace you own there (records, invoices, attachments) and your memberships in other workspaces. It can't be undone.</p>
+              <p class="small">Everything on this device stays: your workspaces keep working locally and you can still export them from Settings → Data.</p>
+              <div class="field"><label for="del-pass">Password</label>
+                <input id="del-pass" class="input" type="password" formControlName="password" autocomplete="current-password" required /></div>
+              <div class="field"><label for="del-confirm">Type DELETE to confirm</label>
+                <input id="del-confirm" class="input mono" formControlName="confirm" autocomplete="off" required /></div>
+              @if (deleteError()) { <p class="banner danger" role="alert">{{ deleteError() }}</p> }
+              <div class="row">
+                <button class="btn danger" type="submit" [disabled]="auth.busy() || deleteForm.controls.confirm.value !== 'DELETE' || !deleteForm.controls.password.value">Delete account permanently</button>
+              </div>
+            </form>
+          </details>
         } @else {
           <div class="tabs" role="tablist" aria-label="Account">
             <button type="button" role="tab" [attr.aria-selected]="mode() === 'login'" (click)="mode.set('login')">Sign in</button>
@@ -220,6 +235,25 @@ export class SyncSettingsPage implements OnInit {
     email: ['', [Validators.required, Validators.email]],
     password: ['', [Validators.required, Validators.minLength(1)]],
   });
+
+  protected readonly deleteError = signal<string | null>(null);
+  protected readonly deleteForm = inject(FormBuilder).nonNullable.group({
+    password: ['', [Validators.required]],
+    confirm: ['', [Validators.required]],
+  });
+
+  protected async deleteAccount() {
+    this.deleteError.set(null);
+    const { password, confirm } = this.deleteForm.getRawValue();
+    if (confirm !== 'DELETE' || !password) return;
+    try {
+      await this.auth.deleteAccount(password);
+      this.deleteForm.reset();
+      this.toast.success('Account deleted. Your data stays on this device.');
+    } catch (e) {
+      this.deleteError.set((e as Error).message);
+    }
+  }
 
   ngOnInit() {
     void this.sync.refreshStatus();

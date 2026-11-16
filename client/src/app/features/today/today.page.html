@@ -55,6 +55,32 @@
 
   <div class="cols">
     <div class="col stack-lg">
+      @if (attentionCount() > 0) {
+        <section class="card attention" aria-labelledby="h-attn">
+          <div class="card-header"><h2 id="h-attn">Needs attention</h2><span class="count mono bad">{{ attentionCount() }}</span></div>
+          @if (missedHandoffs().length) {
+            <h3 class="label">Missed handoffs</h3>
+            <ul class="list" aria-label="Missed handoffs">
+              @for (m of missedHandoffs(); track m.task.id) {
+                <li class="row attn-item"><fy-icon name="warning" [size]="16" />
+                  <div class="grow"><a [routerLink]="['/tasks', m.task.id]">{{ m.task.title }}</a>
+                    <div class="small muted">{{ projectName(m.task.projectId) }} · {{ m.handoff.message }}</div></div></li>
+              }
+            </ul>
+          }
+          @if (changedRequirements().length) {
+            <h3 class="label">Changed requirements</h3>
+            <ul class="list" aria-label="Changed requirements">
+              @for (r of changedRequirements(); track r.id) {
+                <li class="row attn-item"><span class="chip warning">Changed</span>
+                  <div class="grow"><a [routerLink]="['/projects', r.projectId, 'requirements']"><span class="mono">{{ r.ref }}</span> {{ r.title }}</a>
+                    <div class="small muted">{{ projectName(r.projectId) }} · changed after approval@if (r.changedAt) { on <span class="mono">{{ since(r.changedAt) }}</span> }. Review it again.</div></div></li>
+              }
+            </ul>
+          }
+        </section>
+      }
+
       <section class="card" aria-labelledby="h-overdue">
         <div class="card-header"><h2 id="h-overdue">Overdue</h2><span class="count mono" [class.bad]="overdue().length">{{ overdue().length }}</span></div>
         @for (t of overdue(); track t.id) {

@@ -23,6 +23,7 @@ in synced workspaces.
 | django-cors-headers | 4.9.0 |
 | gunicorn | 27.0.1 |
 | whitenoise | 6.12.0 |
+| anthropic (official Claude SDK, optional AI provider) | 2.8.0 |
 | PostgreSQL | 17 (`postgres:17` image) |
 | Dev: pytest / pytest-django / pytest-cov / ruff | 9.2.0 / 4.14.0 / 7.1.0 / 0.17.5 |
 
@@ -55,7 +56,8 @@ Every secret comes from the environment. `server/.env.example` lists all of them
 | `TOMBSTONE_RETENTION_DAYS` | 90 | Deletion tombstones older than this are purged by the worker |
 | `THROTTLE_LOGIN` / `THROTTLE_SYNC` / `THROTTLE_DEFAULT` | 10/min, 120/min, 600/min | Also `THROTTLE_UPLOAD` (60/min), `THROTTLE_AI` (30/min), `THROTTLE_ANON` |
 | `SYNC_MAX_OPS_PER_PUSH` / `SYNC_MAX_RECORD_BYTES` | 200 / 2 MiB | |
-| `AI_PROVIDER_API_KEY` / `AI_PROVIDER_CLASS` | unset / `ai.providers.OutlineStubProvider` | Unset means `/api/ai/suggest` returns 501. The key stays on the server |
+| `AI_PROVIDER_API_KEY` / `AI_PROVIDER_CLASS` | unset / `ai.providers.OutlineStubProvider` | Unset means `/api/ai/suggest` returns 501. The key stays on the server. See [AI suggestions](#ai-suggestions) |
+| `AI_MODEL` / `AI_EFFORT` / `AI_TIMEOUT_SECONDS` / `AI_MAX_TOKENS` | `claude-opus-5-5` / `low` / 45 / 8000 | `AnthropicProvider` only. `AI_MAX_TOKENS` is capped at 16000 |
 | `LOG_LEVEL` | INFO | |
 | `GUNICORN_WORKERS` / `GUNICORN_THREADS` / `GUNICORN_TIMEOUT` | 3 / 2 / 60 | |
 
@@ -108,6 +110,55 @@ enqueues these jobs once per UTC day, deduplicated by key:
   expired tokens. It also records `tombstones_purged_seq`, so a device that last synced before the purge gets
   `resetRequired: true` on its next pull.
 - `build_export` is enqueued on demand by `POST /api/workspaces/{id}/export`.
+
+## AI suggestions
+
+Optional. The app only calls `POST /api/ai/suggest` after the user approves the exact text to send, and it
+shows the results as a diff marked "AI suggestion". The server writes nothing: the response is
+`proposalOnly: true`, and the device applies only the entries the user approves. New requirements start as
+drafts and approved requirements are never changed.
+
+**Enable Claude.** Set `AI_PROVIDER_CLASS=ai.providers.AnthropicProvider` and put an Anthropic API key in
+`AI_PROVIDER_API_KEY`. The key is read from server env only. It is never returned by any endpoint (including
+`GET /api/ai/status`, which returns only `{"available": bool}`) and never logged.
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| `AI_MODEL` | `claude-opus-5-5` | Any Claude model id. For the Opus 5.5, Opus 5, Sonnet 5.5 and Fable 5.x models the request also enables the API's server-side refusal fallback (`fallbacks: "default"`) |
+| `AI_EFFORT` | `low` | `low`/`medium`/`high`/`xhigh`/`max`. `none` leaves it out, for models that don't support effort. Higher effort is slower |
+| `AI_TIMEOUT_SECONDS` | 45 | SDK request timeout, with no retries. Keep it below `GUNICORN_TIMEOUT` (60) |
+| `AI_MAX_TOKENS` | 8000 | Output cap per request (at most 16000) |
+
+**How it works.** `AnthropicProvider` calls the Messages API with structured outputs (`output_config.format`
+with a JSON schema, `ai/schema.py`), so the model returns lists of requirements, tasks, estimates and
+dependencies. The project text goes in the user message inside `<project_text>` tags, and the system prompt
+treats it as data. The request input is limited to 20,000 characters by the serializer. The server checks every
+item again (`ai.schema.normalize_suggestions`). It checks field types, string lengths, priority
+(`must`/`should`/`could`/`wont`), dependency type (`FS`/`SS`/`FF`/`SF`), lag (whole days, at most 999 either way)
+and estimates (1 to 100,000 minutes). Invalid items are dropped and counted in `dropped`. Each suggestion has:
+
+```json
+{"kind": "requirement|task|estimate|dependency", "title": "...", "detail": "...",
+ "proposed": {...}, "rationale": "...", "assumptions": ["..."]}
+```
+
+`title` and `detail` are kept for older clients. `proposed` depends on `kind`:
+
+- requirement: `title`, `description`, `priority`, `acceptanceCriteria[]`
+- task: `title`, `estimateMinutes|null`, `requirementRef|null`
+- estimate: `taskTitle`, `estimateMinutes`
+- dependency: `predecessorTitle`, `successorTitle`, `type`, `lagDays`
+
+Estimates and dependencies name tasks by title. The device matches the titles to its own tasks and checks
+dependencies with the same validator as manual links. Cycles and links to unknown tasks are reported as skipped.
+
+**Errors.** No key gives 501 `ai_not_configured`. A viewer gets 403. Provider failures (timeout, rate limit,
+auth, connection, refusal, truncated or unreadable output) give 502 `ai_provider_error`, with a message
+that is safe to show to users. Logs record only the error class, HTTP status and Anthropic request id, never the
+project text or the key.
+
+**Offline/dev.** `ai.providers.OutlineStubProvider` (the default class) makes no network call. It turns bullet
+lines of the text into requirement or task proposals, so the flow can be tested with any non-empty key value.
 
 ## Security notes
 

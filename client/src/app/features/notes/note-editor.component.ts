@@ -4,6 +4,9 @@ import { RouterLink } from '@angular/router';
 import { StoreService } from '../../core/data/store.service';
 import type { Note, SketchData, StickyColor, Task } from '../../core/model/types';
 import { IconComponent } from '../../shared/ui/icon.component';
+import { ToastService } from '../../shared/ui/toast.service';
+import { PLATFORM } from '../../core/platform/platform';
+import { noteMarkdown, notePdf, type NoteDocInput } from '../../core/domain/export';
 import { formatDateTime } from '../../shared/util/format';
 import { KIND_LABELS, NotesService, STICKY_COLORS, noteTitle } from './notes.service';
 import { SketchCanvasComponent } from './sketch-canvas.component';
@@ -46,6 +49,10 @@ interface Draft {
           <span class="small save-state" [class.pending]="state() !== 'saved'" role="status" aria-live="polite">{{ stateLabel() }}</span>
           <button type="button" class="btn sm" [attr.aria-pressed]="n.pinned" (click)="togglePin(n)">
             <fy-icon name="pin" /> {{ n.pinned ? 'Unpin' : 'Pin' }}</button>
+          @if (n.kind !== 'sketch') {
+            <button type="button" class="btn sm" (click)="exportMarkdown(n)" [attr.aria-label]="'Export ' + title(n) + ' as Markdown'"><fy-icon name="download" /> Markdown</button>
+            <button type="button" class="btn sm" (click)="exportPdf(n)" [attr.aria-label]="'Export ' + title(n) + ' as PDF'"><fy-icon name="download" /> PDF</button>
+          }
           <button type="button" class="btn sm danger" (click)="remove(n)"><fy-icon name="trash" /> Delete</button>
           @if (closable()) { <button type="button" class="btn sm" (click)="closed.emit()">Close</button> }
         </div>
@@ -154,6 +161,8 @@ interface Draft {
 })
 export class NoteEditorComponent {
   private readonly store = inject(StoreService);
+  private readonly platform = inject(PLATFORM);
+  private readonly toast = inject(ToastService);
   protected readonly notes = inject(NotesService);
   readonly noteId = input.required<string>();
   readonly closable = input(false);
@@ -294,6 +303,28 @@ export class NoteEditorComponent {
     this.flush();
     this.notes.remove(n);
     this.deleted.emit(n);
+  }
+
+  private docInput(n: Note): NoteDocInput {
+    this.flush();
+    const d = this.draft();
+    const cur = this.store.get('note', n.id) ?? n;
+    const project = cur.projectId ? this.store.get('project', cur.projectId)?.name : null;
+    const title = cur.kind === 'sticky' ? noteTitle({ ...cur, body: d.body }) : d.title.trim() || noteTitle(cur);
+    return { title, body: d.body, kind: cur.kind === 'sticky' ? 'sticky' : 'text', tags: parseTags(d.tags), context: project ?? null, updatedAt: cur.updatedAt };
+  }
+  private fileBase(title: string) {
+    return title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'note';
+  }
+  protected async exportMarkdown(n: Note) {
+    const doc = this.docInput(n);
+    await this.platform.files.save(`${this.fileBase(doc.title)}.md`, 'text/markdown', noteMarkdown(doc));
+    this.toast.success('Note exported as Markdown.');
+  }
+  protected async exportPdf(n: Note) {
+    const doc = this.docInput(n);
+    await this.platform.files.save(`${this.fileBase(doc.title)}.pdf`, 'application/pdf', notePdf(doc));
+    this.toast.success('Note exported as PDF.');
   }
 
   protected restore(n: Note) {

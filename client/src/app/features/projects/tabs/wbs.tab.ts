@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { StoreService } from '../../../core/data/store.service';
 import { PLATFORM } from '../../../core/platform/platform';
-import { newId } from '../../../core/data/ids';
+import { newId, nowIso } from '../../../core/data/ids';
 import { taskDefaults } from '../../../core/data/defaults';
 import type { Task, WbsKind, WbsNode } from '../../../core/model/types';
 import {
@@ -17,6 +17,9 @@ import {
   wbsCsv,
 } from '../../../core/domain/wbs';
 import { tablePdf } from '../../../core/domain/export';
+import { canBillProject } from '../../../core/domain/invoice';
+import { formatMoney, isValidDecimal, minorDigits, normalizeDecimal, parseDecimal } from '../../../core/domain/money';
+import { ReminderEditorComponent } from '../../reminders/reminder-editor.component';
 import { ToastService } from '../../../shared/ui/toast.service';
 import { ConfirmService } from '../../../shared/ui/confirm.service';
 import { EmptyStateComponent } from '../../../shared/ui/empty-state.component';
@@ -36,7 +39,7 @@ const KIND_LABEL: Record<WbsTreeNode['kind'], string> = {
 /** Work breakdown structure: outline codes, roll-ups, inline edits, non-drag reordering, generator, exports. */
 @Component({
   selector: 'fy-project-wbs',
-  imports: [EmptyStateComponent, StatusChipComponent, IconComponent],
+  imports: [EmptyStateComponent, StatusChipComponent, IconComponent, ReminderEditorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './wbs.tab.html',
   styleUrl: './wbs.tab.scss',
@@ -53,6 +56,14 @@ export class ProjectWbsTab {
   protected readonly UNASSIGNED = UNASSIGNED_GROUP_ID;
 
   private readonly genDlg = viewChild<ElementRef<HTMLDialogElement>>('genDlg');
+  private readonly remDlg = viewChild<ElementRef<HTMLDialogElement>>('remDlg');
+
+  /** Milestone billing controls only for billable (non-personal, billing-enabled) projects. */
+  protected readonly billable = computed(() => {
+    const p = this.ctx.project();
+    return !!p && canBillProject(p).ok;
+  });
+  protected readonly currency = computed(() => this.ctx.project()?.currency ?? 'USD');
 
   protected readonly tree = computed(() => buildWbsTree(this.ctx.id(), this.ctx.nodes(), this.ctx.tasks()));
   /** Collapsed ids (so new nodes start expanded). */
@@ -251,6 +262,57 @@ export class ProjectWbsTab {
   }
   protected setMilestoneDate(n: WbsTreeNode, ev: Event) {
     this.store.update('wbs_node', n.id, { milestoneDate: (ev.target as HTMLInputElement).value || null, locked: true });
+  }
+
+  protected node(n: WbsTreeNode) {
+    return n.ref as WbsNode;
+  }
+  protected toggleApproved(n: WbsTreeNode, ev: Event) {
+    const node = n.ref as WbsNode;
+    const input = ev.target as HTMLInputElement;
+    if (node.invoiceLineId) {
+      input.checked = node.approved;
+      this.toast.error(`“${node.title}” is already invoiced and can't be changed.`);
+      return;
+    }
+    const approved = input.checked;
+    this.store.update('wbs_node', node.id, { approved, approvedAt: approved ? nowIso() : null, locked: true });
+    this.toast.success(approved ? `Milestone “${node.title}” approved for billing.` : `Approval removed from “${node.title}”.`);
+  }
+  protected setBillingAmount(n: WbsTreeNode, ev: Event) {
+    const node = n.ref as WbsNode;
+    const input = ev.target as HTMLInputElement;
+    const raw = input.value.trim().replace(/,/g, '');
+    if (node.invoiceLineId) {
+      input.value = node.billingAmount ?? '';
+      return;
+    }
+    if (!raw) {
+      if (node.billingAmount) this.store.update('wbs_node', node.id, { billingAmount: null, locked: true });
+      return;
+    }
+    const scale = minorDigits(this.currency());
+    if (!isValidDecimal(raw) || parseDecimal(raw, scale) < 0n) {
+      input.value = node.billingAmount ?? '';
+      this.toast.error('Enter the billing amount as a number, for example 1250.00.');
+      return;
+    }
+    const billingAmount = normalizeDecimal(raw, scale);
+    input.value = billingAmount;
+    if (billingAmount !== node.billingAmount) this.store.update('wbs_node', node.id, { billingAmount, locked: true });
+  }
+  protected money(v: string | null | undefined) {
+    return v ? formatMoney(v, this.currency()) : '';
+  }
+
+  /** Milestone whose reminders dialog is open. */
+  protected readonly reminderNode = signal<WbsNode | null>(null);
+  protected openReminders(n: WbsTreeNode) {
+    this.reminderNode.set(n.ref as WbsNode);
+    queueMicrotask(() => this.remDlg()?.nativeElement.showModal());
+  }
+  protected closeReminders() {
+    this.remDlg()?.nativeElement.close();
   }
 
   // ------------------------------------------------------------------ generator

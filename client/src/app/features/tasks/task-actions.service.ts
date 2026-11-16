@@ -10,6 +10,7 @@ import { ToastService } from '../../shared/ui/toast.service';
 import { ConfirmService } from '../../shared/ui/confirm.service';
 import { STATUS_LABELS } from '../../shared/util/format';
 import { WipDialogComponent } from './wip-dialog.component';
+import { handoffLogged, type MissedHandoff } from './task-util';
 
 /**
  * The one path for task status changes from any UI (Today, board, list, detail).
@@ -24,6 +25,12 @@ export class TaskActionsService {
   private readonly appRef = inject(ApplicationRef);
   private readonly env = inject(EnvironmentInjector);
   private readonly router = inject(Router);
+
+  /** Log a missed handoff once per task and kind (used by task detail and Today). */
+  recordMissedHandoff(task: Pick<Task, 'id'>, h: MissedHandoff): void {
+    if (handoffLogged(this.store.list('event')(), task.id, h.kind)) return;
+    this.store.logEvent('task', task.id, 'handoff_missed', { message: h.message, meta: { kind: h.kind } });
+  }
 
   /** WIP check for a proposed move (allowed when no policy applies). */
   wipFor(task: Task, to: TaskStatus): WipCheck {

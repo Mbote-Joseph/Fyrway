@@ -1,5 +1,6 @@
-import type { ISODate, Priority, Task, TaskStatus, WorkType } from '../../core/model/types';
-import { PRIORITY_RANK, daysBetween } from '../../shared/util/format';
+import type { ActivityEvent, CustomField, Dependency, ISODate, Priority, Task, TaskStatus, WorkType } from '../../core/model/types';
+import { addDays, workingDaysBetween, type WorkCalendar } from '../../core/domain/dates';
+import { PRIORITY_RANK, daysBetween, localToday } from '../../shared/util/format';
 
 /** Pure view-model helpers for task lists (tested in task-util.spec.ts). */
 
@@ -112,3 +113,105 @@ export function safeFilename(name: string): string {
 }
 
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+
+// ------------------------------------------------------------------ missed handoffs
+
+/** Working days a handoff may wait before it counts as missed. */
+export const HANDOFF_GRACE_DAYS = 2;
+
+export interface MissedHandoff {
+  kind: 'review' | 'successor';
+  message: string;
+}
+
+export interface HandoffContext {
+  /** Events for this task (any type; only `status_changed` → in_review is used). */
+  events: readonly Pick<ActivityEvent, 'entityId' | 'type' | 'to' | 'at'>[];
+  /** Predecessor tasks of this task (undefined = deleted). */
+  predecessors: readonly (Pick<Task, 'title' | 'status' | 'completedAt'> | undefined)[];
+  today: ISODate;
+  calendar: WorkCalendar;
+}
+
+/**
+ * A handoff is missed when work sits in review without resolved feedback, or when a
+ * predecessor finished and this task still hasn't started, for more than
+ * HANDOFF_GRACE_DAYS working days.
+ */
+export function detectMissedHandoff(
+  t: Pick<Task, 'id' | 'status' | 'feedbackRequestedAt' | 'feedbackResolvedAt' | 'updatedAt'>,
+  ctx: HandoffContext,
+): MissedHandoff | null {
+  const elapsed = (iso: string) => workingDaysBetween(addDays(localToday(new Date(iso)), 1), ctx.today, ctx.calendar);
+  if (t.status === 'in_review' && !t.feedbackResolvedAt) {
+    let lastReview: string | null = null;
+    for (const e of ctx.events) {
+      if (e.entityId === t.id && e.type === 'status_changed' && e.to === 'in_review' && (!lastReview || e.at > lastReview)) lastReview = e.at;
+    }
+    const since = t.feedbackRequestedAt ?? lastReview ?? t.updatedAt;
+    const d = elapsed(since);
+    if (d > HANDOFF_GRACE_DAYS) return { kind: 'review', message: `In review for ${d} working days without feedback resolution.` };
+  }
+  if (t.status === 'backlog' || t.status === 'ready') {
+    for (const pt of ctx.predecessors) {
+      if (pt && pt.status === 'done' && pt.completedAt) {
+        const d = elapsed(pt.completedAt);
+        if (d > HANDOFF_GRACE_DAYS) return { kind: 'successor', message: `“${pt.title}” finished ${d} working days ago and this task hasn't started.` };
+      }
+    }
+  }
+  return null;
+}
+
+/** Missed handoffs across many tasks in O(tasks + deps + events). */
+export function findMissedHandoffs(
+  tasks: readonly Task[],
+  deps: readonly Pick<Dependency, 'predecessorId' | 'successorId'>[],
+  events: readonly Pick<ActivityEvent, 'entityId' | 'type' | 'to' | 'at'>[],
+  today: ISODate,
+  calendar: WorkCalendar,
+): { task: Task; handoff: MissedHandoff }[] {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const predsOf = new Map<string, Task[]>();
+  for (const d of deps) {
+    const p = byId.get(d.predecessorId);
+    if (!p) continue;
+    const l = predsOf.get(d.successorId);
+    if (l) l.push(p);
+    else predsOf.set(d.successorId, [p]);
+  }
+  const reviewEvents = new Map<string, Pick<ActivityEvent, 'entityId' | 'type' | 'to' | 'at'>[]>();
+  for (const e of events) {
+    if (e.type !== 'status_changed' || e.to !== 'in_review') continue;
+    const l = reviewEvents.get(e.entityId);
+    if (l) l.push(e);
+    else reviewEvents.set(e.entityId, [e]);
+  }
+  const out: { task: Task; handoff: MissedHandoff }[] = [];
+  for (const t of tasks) {
+    if (t.archivedAt || t.deletedAt) continue;
+    if (t.status !== 'in_review' && t.status !== 'backlog' && t.status !== 'ready') continue;
+    const h = detectMissedHandoff(t, { events: reviewEvents.get(t.id) ?? [], predecessors: predsOf.get(t.id) ?? [], today, calendar });
+    if (h) out.push({ task: t, handoff: h });
+  }
+  return out;
+}
+
+/** True when a `handoff_missed` event of this kind was already logged for the task. */
+export function handoffLogged(
+  events: readonly Pick<ActivityEvent, 'entityId' | 'type' | 'meta'>[],
+  taskId: string,
+  kind: MissedHandoff['kind'],
+): boolean {
+  return events.some((e) => e.entityId === taskId && e.type === 'handoff_missed' && (e.meta as { kind?: string } | null)?.kind === kind);
+}
+
+// ------------------------------------------------------------------ custom fields
+
+/** Stable key for a custom field label, unique among `existing`; null when the label is empty or taken. */
+export function customFieldKey(label: string, existing: readonly CustomField[]): string | null {
+  const l = label.trim();
+  if (!l) return null;
+  const key = l.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || `field_${existing.length + 1}`;
+  return existing.some((f) => f.key === key) ? null : key;
+}

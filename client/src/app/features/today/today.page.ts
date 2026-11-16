@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { StoreService } from '../../core/data/store.service';
@@ -13,7 +13,8 @@ import { ToastService } from '../../shared/ui/toast.service';
 import { PRIORITY_LABELS, PRIORITY_RANK, STATUS_LABELS, TYPE_LABELS, addDaysISO, daysBetween, formatDate, formatDateTime, formatDue, localToday, relativeTime } from '../../shared/util/format';
 import { noteTitle } from '../notes/notes.service';
 import { UpcomingRemindersComponent } from '../reminders/upcoming-reminders.component';
-import { ageDays, isAging } from '../tasks/task-util';
+import { ageDays, findMissedHandoffs, isAging } from '../tasks/task-util';
+import { TaskActionsService } from '../tasks/task-actions.service';
 import { TodayTaskRowComponent } from './today-task-row.component';
 
 type SortKey = 'due' | 'priority' | 'project';
@@ -29,6 +30,7 @@ type SortKey = 'due' | 'priority' | 'project';
 export class TodayPage {
   private readonly store = inject(StoreService);
   private readonly toast = inject(ToastService);
+  private readonly taskActions = inject(TaskActionsService);
 
   protected readonly today = localToday();
   protected readonly priorities: Priority[] = ['urgent', 'high', 'medium', 'low'];
@@ -143,6 +145,30 @@ export class TodayPage {
       .sort((a, b) => cmp(a.p.plannedEnd, b.p.plannedEnd) || a.p.name.localeCompare(b.p.name));
   });
 
+  // ---------------------------------------------------------------- needs attention
+  /** Open tasks whose handoff was missed (review without feedback, finished predecessor not picked up). */
+  protected readonly missedHandoffs = computed(() => {
+    const s = this.settings();
+    const pm = this.projectMap();
+    const tasks = this.allTasks().filter((t) => {
+      const p = pm.get(t.projectId);
+      return !!p && !p.deletedAt && !p.archivedAt && p.status !== 'archived';
+    });
+    return findMissedHandoffs(tasks, this.store.list('dependency')(), this.store.list('event')(), this.today, {
+      workingDays: s.workingDays,
+      holidays: s.holidays,
+    });
+  });
+  /** Requirements edited after approval that need another review. */
+  protected readonly changedRequirements = computed(() => {
+    const pm = this.projectMap();
+    return this.store
+      .list('requirement')()
+      .filter((r) => r.reviewStatus === 'changed' && pm.has(r.projectId) && !pm.get(r.projectId)?.archivedAt)
+      .sort((a, b) => (b.changedAt ?? b.updatedAt).localeCompare(a.changedAt ?? a.updatedAt));
+  });
+  protected readonly attentionCount = computed(() => this.missedHandoffs().length + this.changedRequirements().length);
+
   protected readonly recentNotes = computed(() =>
     [...this.store.list('note')()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5),
   );
@@ -196,6 +222,14 @@ export class TodayPage {
       doNow: this.doNext()[0]?.task ?? null,
     };
   });
+
+  constructor() {
+    // Record each missed handoff once in the activity log (same rule as task detail).
+    effect(() => {
+      const list = this.missedHandoffs();
+      untracked(() => list.forEach((m) => this.taskActions.recordMissedHandoff(m.task, m.handoff)));
+    });
+  }
 
   private dueSentence(t: Task): string {
     const f = formatDue(t.dueDate, t.dueTime, this.today);

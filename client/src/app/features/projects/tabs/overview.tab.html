@@ -10,6 +10,9 @@
         <div class="row"><div class="progress" style="flex:1" role="progressbar" aria-label="Project progress" [attr.aria-valuenow]="h.progress" aria-valuemin="0" aria-valuemax="100"><span [style.width.%]="h.progress"></span></div><span class="mono">{{ h.progress }}%</span></div>
         <ul class="reasons" aria-label="Health reasons">@for (r of h.reasons; track r) { <li>{{ r }}</li> }</ul>
       }
+      @if (changedReqs() > 0) {
+        <p class="banner small" role="status"><fy-icon name="warning" [size]="16" />&nbsp;<span>Review {{ changedReqs() }} {{ changedReqs() === 1 ? 'requirement' : 'requirements' }} changed after approval. <a routerLink="../requirements">Open requirements</a></span></p>
+      }
       <dl class="dl">
         <dt>Planned</dt><dd class="mono">{{ formatDate(p.plannedStart) }} – {{ formatDate(p.plannedEnd) }}</dd>
         <dt>Actual</dt><dd class="mono">{{ formatDate(p.actualStart) }} – {{ formatDate(p.actualEnd) }}</dd>
@@ -129,6 +132,29 @@
         <div class="field"><label for="ov-fv">Value</label><input id="ov-fv" class="input" name="fv" [(ngModel)]="field.value" /></div>
         <button class="btn" type="submit" [disabled]="!field.label.trim()">Add field</button>
       </form>
+    </section>
+  </div>
+
+  <div class="grid-2" style="margin-top: 16px">
+    <section class="card stack" aria-labelledby="ov-att">
+      <h2 id="ov-att">Attachments</h2>
+      <ul class="list">
+        @for (a of attachments(); track a.id) {
+          <li class="row" style="padding:6px 0; flex-wrap: nowrap">
+            <fy-icon name="attach" />
+            <button type="button" class="btn ghost sm grow" style="justify-content:flex-start; min-width:0" (click)="download(a)" [attr.aria-label]="'Download ' + a.filename">{{ a.filename }}</button>
+            <span class="mono small muted">{{ files.size(a.size) }}</span>
+            <button type="button" class="btn ghost icon sm" (click)="removeAttachment(a)" [attr.aria-label]="'Remove ' + a.filename"><fy-icon name="trash" [size]="14" /></button>
+          </li>
+        } @empty { <li class="muted small">No project files. Files up to 25 MB stay on this device.</li> }
+      </ul>
+      <div><button type="button" class="btn sm" (click)="attach()"><fy-icon name="attach" /> Attach file</button></div>
+    </section>
+
+    <section class="card stack" aria-labelledby="ov-rem">
+      <h2 id="ov-rem" class="sr-only">Project reminders</h2>
+      @if (!p.plannedEnd) { <p class="muted small">Reminders anchor to the planned end date. Set one in Edit project, or choose a date when adding a reminder.</p> }
+      <fy-reminder-editor targetType="project" [targetId]="p.id" />
     </section>
   </div>
 }

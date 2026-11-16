@@ -27,7 +27,10 @@ at `/releases/latest` for the actual repository. See [release status](#release-s
   Data stays in `~/Library/Application Support/Fyrway`.
 - **iPhone:** accept the TestFlight invitation, install TestFlight, then install Fyrway. TestFlight and App Store installs update automatically.
 - **Uninstall and data export:** first export your data from **Settings → Data → Export JSON backup**. Then remove the app as usual for your platform.
-  Uninstalling deletes the on-device database. A synced workspace stays on your server until you delete it in **Settings → Data**.
+  Uninstalling deletes the on-device database. A synced workspace stays on your sync server until it is removed there: delete your
+  account in **Settings → Sync & account → Delete account** (removes every workspace you own on the server, its records, invoices and
+  attachments, and your memberships), or, as the workspace owner, call `DELETE /api/workspaces/{id}` on the API. The app does not offer
+  per-workspace server deletion; **Settings → Data → Delete workspace data** clears only this device.
 
 ## Screenshots
 

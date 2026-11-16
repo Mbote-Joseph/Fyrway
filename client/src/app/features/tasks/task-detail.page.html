@@ -135,7 +135,12 @@
                 @for (p of predecessors(); track p.dep.id) {
                   <li class="row sub">
                     <a class="grow" [routerLink]="['/tasks', p.dep.predecessorId]">{{ taskTitle(p.task) }}</a>
-                    <span class="mono small">{{ depLabel(p.dep) }}</span>
+                    <label class="sr-only" [for]="'dt-' + p.dep.id">Dependency type with {{ taskTitle(p.task) }}</label>
+                    <select class="select dep-edit" [id]="'dt-' + p.dep.id" [value]="p.dep.type" (change)="editDependency(p.dep, { type: $any($event.target).value }, $event)">
+                      @for (d of depTypes; track d[0]) { <option [value]="d[0]" [selected]="d[0] === p.dep.type">{{ d[0] }}</option> }
+                    </select>
+                    <label class="sr-only" [for]="'dl-' + p.dep.id">Lag in working days with {{ taskTitle(p.task) }}</label>
+                    <input class="input dep-lag mono" type="number" step="1" [id]="'dl-' + p.dep.id" [value]="p.dep.lagDays" (change)="editDependency(p.dep, { lagDays: $any($event.target).value }, $event)" />
                     @if (p.task) { <fy-status-chip [task]="p.task" /> }
                     <button type="button" class="btn ghost icon sm" (click)="removeDependency(p.dep.id)" [attr.aria-label]="'Remove dependency on ' + taskTitle(p.task)"><fy-icon name="close" [size]="14" /></button>
                   </li>
@@ -148,7 +153,12 @@
                 @for (s of successors(); track s.dep.id) {
                   <li class="row sub">
                     <a class="grow" [routerLink]="['/tasks', s.dep.successorId]">{{ taskTitle(s.task) }}</a>
-                    <span class="mono small">{{ depLabel(s.dep) }}</span>
+                    <label class="sr-only" [for]="'dt-' + s.dep.id">Dependency type with {{ taskTitle(s.task) }}</label>
+                    <select class="select dep-edit" [id]="'dt-' + s.dep.id" [value]="s.dep.type" (change)="editDependency(s.dep, { type: $any($event.target).value }, $event)">
+                      @for (d of depTypes; track d[0]) { <option [value]="d[0]" [selected]="d[0] === s.dep.type">{{ d[0] }}</option> }
+                    </select>
+                    <label class="sr-only" [for]="'dl-' + s.dep.id">Lag in working days with {{ taskTitle(s.task) }}</label>
+                    <input class="input dep-lag mono" type="number" step="1" [id]="'dl-' + s.dep.id" [value]="s.dep.lagDays" (change)="editDependency(s.dep, { lagDays: $any($event.target).value }, $event)" />
                     @if (s.task) { <fy-status-chip [task]="s.task" /> }
                     <button type="button" class="btn ghost icon sm" (click)="removeDependency(s.dep.id)" [attr.aria-label]="'Remove dependency from ' + taskTitle(s.task)"><fy-icon name="close" [size]="14" /></button>
                   </li>
@@ -186,6 +196,22 @@
             </form>
             @if (depError()) { <p class="error small" role="alert">{{ depError() }}</p> }
           }
+        </section>
+
+        <section class="card" aria-labelledby="h-cf">
+          <h2 id="h-cf">Custom fields</h2>
+          @for (f of fields(t); track f.key) {
+            <div class="row cf-row">
+              <div class="field grow"><label [attr.for]="'tcfl-' + f.key">Field</label><input class="input" [id]="'tcfl-' + f.key" [value]="f.label" (change)="editField(f, { label: val($event) })" /></div>
+              <div class="field grow"><label [attr.for]="'tcfv-' + f.key">Value</label><input class="input" [id]="'tcfv-' + f.key" [value]="f.value" (change)="editField(f, { value: val($event) })" /></div>
+              <button class="btn ghost sm align-end" type="button" (click)="removeField(f)" [attr.aria-label]="'Remove field ' + f.label">Remove</button>
+            </div>
+          } @empty { <p class="muted small">Add fields like “Chapter” or “Client ticket”.</p> }
+          <form class="row cf-row" (submit)="$event.preventDefault(); addField()">
+            <div class="field grow"><label for="td-fl">New field</label><input id="td-fl" class="input" name="fl" [(ngModel)]="field.label" /></div>
+            <div class="field grow"><label for="td-fv">Value</label><input id="td-fv" class="input" name="fv" [(ngModel)]="field.value" /></div>
+            <button class="btn align-end" type="submit" [disabled]="!field.label.trim()">Add field</button>
+          </form>
         </section>
 
         <section class="card" aria-labelledby="h-req">
@@ -240,7 +266,8 @@
         </section>
 
         <section class="card" aria-labelledby="h-act">
-          <h2 id="h-act">Activity</h2>
+          <h2 id="h-act">Comments and activity</h2>
+          <fy-comment-box entityType="task" [entityId]="t.id" />
           <fy-activity [entityId]="t.id" />
         </section>
       </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IssuerDetails } from '../model/types';
-import { formatLongDate, ganttPdf, hexToRgb, imagePdf, invoiceHtml, invoicePdf, pdfSafe, tablePdf, type InvoiceDocInput } from './export';
+import { formatLongDate, ganttPdf, hexToRgb, imagePdf, invoiceHtml, invoicePdf, noteMarkdown, notePdf, pdfSafe, tablePdf, type InvoiceDocInput } from './export';
 import { computeInvoiceTotals } from './money';
 
 const PNG_1x1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -178,5 +178,27 @@ describe('imagePdf', () => {
     expect(text(b)).toContain('/Subtype /Image');
     expect(text(b)).toContain('Whiteboard');
     expect(() => imagePdf({ title: 'x', pngDataUrl: 'data:text/plain,hi', width: 1, height: 1 })).toThrow();
+  });
+});
+
+describe('note exports', () => {
+  const note = { title: 'Supervisor meeting', body: '- Trim chapter 2\n- Send “draft” Friday', kind: 'text' as const, tags: ['thesis'], context: 'Thesis', updatedAt: '2026-11-16T10:00:00.000Z' };
+
+  it('renders Markdown with a heading, meta line and body', () => {
+    const md = noteMarkdown(note);
+    expect(md.startsWith('# Supervisor meeting\n\n_Thesis · Updated 16 November 2026 · #thesis_\n\n- Trim chapter 2')).toBe(true);
+    expect(md.endsWith('\n')).toBe(true);
+    expect(noteMarkdown({ title: ' ', body: '', kind: 'sticky' })).toBe('# Untitled note\n\n\n');
+  });
+
+  it('renders a paged PDF with the title and body text', () => {
+    const b = notePdf(note, { compress: false });
+    const t = text(b);
+    expect(t.startsWith('%PDF')).toBe(true);
+    expect(t).toContain('Supervisor meeting');
+    expect(t).toContain('Trim chapter 2');
+    expect(t).toContain('"draft"');
+    const long = notePdf({ ...note, body: Array.from({ length: 200 }, (_, i) => `Line ${i}`).join('\n') }, { compress: false });
+    expect(pages(long)).toBeGreaterThan(1);
   });
 });

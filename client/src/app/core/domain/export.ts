@@ -679,3 +679,79 @@ export function imagePdf(input: ImagePdfInput, opts: PdfOptions = {}): Uint8Arra
   doc.addImage(input.pngDataUrl, fmt, M + (availW - w) / 2, top, w, h);
   return toBytes(doc);
 }
+
+// ------------------------------------------------------------------ single note
+
+export interface NoteDocInput {
+  title: string;
+  body: string;
+  kind: 'text' | 'sticky';
+  tags?: readonly string[];
+  /** Context line, e.g. project name. */
+  context?: string | null;
+  /** ISO instant of the last edit. */
+  updatedAt?: string | null;
+}
+
+/** Markdown export of a typed or sticky note (body is already Markdown/plain text). */
+export function noteMarkdown(input: NoteDocInput): string {
+  const title = input.title.trim() || 'Untitled note';
+  const meta: string[] = [];
+  if (input.context) meta.push(input.context);
+  if (input.updatedAt) meta.push(`Updated ${formatLongDate(input.updatedAt)}`);
+  if (input.tags?.length) meta.push(input.tags.map((t) => `#${t}`).join(' '));
+  const parts = [`# ${title.replace(/\n+/g, ' ')}`];
+  if (meta.length) parts.push(`_${meta.join(' · ')}_`);
+  parts.push(input.body.replace(/\r\n?/g, '\n').trimEnd());
+  return parts.join('\n\n') + '\n';
+}
+
+/** Simple paged text PDF of a typed or sticky note. */
+export function notePdf(input: NoteDocInput, opts: PdfOptions = {}): Uint8Array {
+  const doc = newDoc(false, opts);
+  const W = doc.internal.pageSize.getWidth();
+  const H = doc.internal.pageSize.getHeight();
+  const M = 48;
+  const tw = W - 2 * M;
+  let y = M;
+  const title = input.title.trim() || 'Untitled note';
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(18);
+  doc.setTextColor(...INK);
+  for (const line of doc.splitTextToSize(pdfSafe(title), tw) as string[]) {
+    doc.text(line, M, y + 14);
+    y += 22;
+  }
+  const meta = [input.kind === 'sticky' ? 'Sticky note' : 'Note', input.context, input.updatedAt ? `Updated ${formatLongDate(input.updatedAt)}` : null]
+    .filter((x): x is string => !!x)
+    .join(' · ');
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(...MUTED);
+  doc.text(pdfSafe(meta), M, y + 6);
+  y += 14;
+  if (input.tags?.length) {
+    doc.text(pdfSafe(input.tags.map((t) => `#${t}`).join('  ')), M, y + 6);
+    y += 14;
+  }
+  doc.setDrawColor(...BORDER);
+  doc.line(M, y + 4, W - M, y + 4);
+  y += 20;
+  doc.setFontSize(11);
+  doc.setTextColor(...INK);
+  const lh = 15;
+  const body = pdfSafe(input.body.trim() || ' ');
+  for (const para of body.split('\n')) {
+    const lines = para === '' ? [''] : (doc.splitTextToSize(para, tw) as string[]);
+    for (const line of lines) {
+      if (y + lh > H - M) {
+        doc.addPage();
+        y = M;
+      }
+      doc.text(line, M, y + 11);
+      y += lh;
+    }
+  }
+  footer(doc, title, M);
+  return toBytes(doc);
+}

@@ -15,6 +15,7 @@ test.beforeAll(async ({ request }) => {
     .get(`${API}/healthz`)
     .then((r) => r.ok())
     .catch(() => false);
+  if (!ok && process.env['FYRWAY_E2E_REQUIRED']) throw new Error(`Sync server not reachable at ${API} (FYRWAY_E2E_REQUIRED is set).`);
   test.skip(!ok, `Sync server not reachable at ${API}`);
 });
 
@@ -203,6 +204,39 @@ test('two devices: sign-up, enable sync, pull, offline edits, duplicates, confli
   await B.page.goto('/#/clients');
   await expect(B.page.getByRole('link', { name: 'Harbor Co' })).toBeVisible();
 
+  await A.ctx.close();
+  await B.ctx.close();
+});
+
+test('two devices: deleting the account removes it on the server and keeps local data', async ({ browser }) => {
+  const email = uniqueEmail();
+  const A = await device(browser);
+  await register(A.page, email);
+  await A.page.getByRole('button', { name: 'Enable sync for this workspace' }).click();
+  await syncUp(A.page);
+  await addClient(A.page, 'Kept Locally Ltd');
+
+  await openApp(A.page, '/settings/sync');
+  await A.page.getByText('Delete account', { exact: true }).click();
+  const form = A.page.getByRole('form', { name: 'Delete account' });
+  const del = form.getByRole('button', { name: 'Delete account permanently' });
+  await form.getByLabel('Password').fill(PASSWORD);
+  await expect(del).toBeDisabled();
+  await form.getByLabel('Type DELETE to confirm').fill('DELETE');
+  await del.click();
+  await expect(A.page.getByText('Account deleted. Your data stays on this device.')).toBeVisible();
+  await expect(A.page.getByRole('link', { name: /Local only/ })).toBeVisible();
+  await expect(A.page.getByRole('tab', { name: 'Sign in' })).toBeVisible();
+
+  // Local data stays; the account no longer exists on the server.
+  await A.page.goto('/#/clients');
+  await expect(A.page.getByRole('link', { name: 'Kept Locally Ltd' }).first()).toBeVisible();
+  const B = await device(browser);
+  await openApp(B.page, '/settings/sync');
+  await B.page.getByLabel('Email').fill(email);
+  await B.page.getByLabel('Password').fill(PASSWORD);
+  await B.page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(B.page.getByRole('alert')).toBeVisible();
   await A.ctx.close();
   await B.ctx.close();
 });
