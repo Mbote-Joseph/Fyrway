@@ -1,5 +1,5 @@
 import { BrowserContext, expect, Locator, Page, test } from '@playwright/test';
-import { openApp } from './helpers';
+import { openApp, openSection } from './helpers';
 
 /**
  * Notebook e2e: sticky notes + handwriting sketches on task and project pages,
@@ -36,6 +36,7 @@ async function createTask(page: Page, title: string, projectName: string): Promi
 async function openTask(page: Page, id: string) {
   await openApp(page, `/tasks/${id}`);
   await expect(page.getByRole('heading', { name: 'Notes', exact: true })).toBeVisible();
+  await openSection(page, 'Notes');
   await page.getByRole('button', { name: 'New sketch' }).scrollIntoViewIfNeeded();
 }
 

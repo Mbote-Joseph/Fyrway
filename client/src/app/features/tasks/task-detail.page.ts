@@ -109,6 +109,46 @@ export class TaskDetailPage {
     this.store.list('time_entry')().filter((e) => e.taskId === this.id() && e.endedAt).reduce((s, e) => s + (e.minutes || 0), 0),
   );
 
+  protected readonly timeEntries = computed(() => this.store.list('time_entry')().filter((e) => e.taskId === this.id()).length);
+  protected readonly noteCount = computed(() => this.store.list('note')().filter((n) => n.taskId === this.id()).length);
+  protected readonly commentCount = computed(
+    () => this.store.list('event')().filter((e) => e.entityId === this.id() && e.type === 'comment').length,
+  );
+
+  /**
+   * Optional sections stay collapsed until they have something in them (then they open,
+   * so nothing filled in is ever hidden) or you open them yourself.
+   */
+  protected readonly opened = signal<ReadonlySet<string>>(new Set());
+  /** Sections that had content stay open (removing the last item doesn't fold it away mid-edit). */
+  private readonly latched = new Set<string>();
+  protected isOpen(key: string, hasContent: boolean): boolean {
+    const k = `${this.id()}:${key}`;
+    if (hasContent) this.latched.add(k);
+    return this.latched.has(k) || this.opened().has(k);
+  }
+  protected toggled(key: string, ev: Event) {
+    const open = (ev.target as HTMLDetailsElement).open;
+    key = `${this.id()}:${key}`;
+    if (!open) this.latched.delete(key);
+    if (open === this.opened().has(key)) return;
+    this.opened.update((s) => {
+      const n = new Set(s);
+      if (open) n.add(key);
+      else n.delete(key);
+      return n;
+    });
+  }
+  /** "More details" in the side card: open when any optional field differs from its default. */
+  protected readonly moreDetailsFilled = computed(() => {
+    const t = this.task();
+    if (!t) return false;
+    return (
+      t.workType === 'unplanned' || !!t.assignee || !!t.startDate || !!t.dueTime || !!t.durationDays ||
+      t.commitment === 'committed' || !!t.estimateMinutes || t.tags.length > 0
+    );
+  });
+
   // attachments
   protected readonly attachments = computed(() =>
     this.store.list('attachment')().filter((a) => a.ownerType === 'task' && a.ownerId === this.id()),

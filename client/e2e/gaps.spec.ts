@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openApp, waitForPersisted } from './helpers';
+import { openApp, waitForPersisted, openSection } from './helpers';
 
 /** Audited gaps: milestone billing, project/milestone reminders, dependency edits, needs attention, custom fields, note export, comments. */
 
@@ -148,6 +148,7 @@ test('edit dependency type and lag in task detail and the Gantt dialog', async (
   await sideProject(page, 'Launch site');
   await quickTask(page, 'Write copy', 'Launch site');
   await quickTask(page, 'Publish site', 'Launch site');
+  await openSection(page, 'Dependencies');
   await page.getByLabel('Link', { exact: true }).selectOption('pred');
   await page.getByLabel('Task', { exact: true }).selectOption({ label: 'Write copy' });
   await page.getByRole('button', { name: 'Add dependency' }).click();
@@ -213,6 +214,7 @@ test('Today needs attention: missed handoffs and changed requirements @mobile', 
   await quickTask(page, 'Collect responses', 'Survey study');
   await page.getByRole('button', { name: 'Mark done' }).click();
   await quickTask(page, 'Analyse responses', 'Survey study');
+  await openSection(page, 'Dependencies');
   await page.getByLabel('Link', { exact: true }).selectOption('pred');
   await page.getByLabel('Task', { exact: true }).selectOption({ label: 'Collect responses' });
   await page.getByRole('button', { name: 'Add dependency' }).click();
@@ -230,6 +232,7 @@ test('Today needs attention: missed handoffs and changed requirements @mobile', 
   // Logged once in the task's activity.
   await card.getByRole('link', { name: 'Analyse responses' }).click();
   await expect(page.getByText('Missed handoff.', { exact: false }).first()).toBeVisible();
+  await openSection(page, 'Comments and activity');
   await expect(page.getByRole('list', { name: 'Activity' }).getByText('Missed handoff')).toHaveCount(1);
 
   await openApp(page, '/today');
@@ -240,6 +243,7 @@ test('Today needs attention: missed handoffs and changed requirements @mobile', 
 test('custom fields on a task: add, edit, remove with undo', async ({ page }) => {
   await sideProject(page, 'Portfolio');
   await quickTask(page, 'Shoot product photos', 'Portfolio');
+  await openSection(page, 'Custom fields');
   const sec = page.getByRole('region', { name: 'Custom fields' });
   await sec.getByLabel('New field').fill('Client ticket');
   await sec.getByLabel('Value', { exact: true }).last().fill('PX-12');
@@ -284,6 +288,7 @@ test('export a typed note and a sticky note as Markdown and PDF', async ({ page 
 test('comments next to the work on a task and in project activity @mobile', async ({ page }) => {
   await sideProject(page, 'Recipe site');
   await quickTask(page, 'Draft homepage', 'Recipe site');
+  await openSection(page, 'Comments and activity');
   const act = page.getByRole('region', { name: 'Comments and activity' });
   await act.getByLabel('Comment', { exact: true }).fill('Waiting on photos from Amina.');
   await act.getByRole('button', { name: 'Post comment' }).click();

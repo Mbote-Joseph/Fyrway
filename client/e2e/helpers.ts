@@ -50,3 +50,10 @@ export async function addItem(page: Page, title: string, price: string, discount
   await form.getByRole('button', { name: 'Add item' }).click();
   await expect(form.getByLabel('Item title')).toHaveValue('');
 }
+
+/** Task page: open an optional section ("Blocker", "Time", "Notes", …) if it is folded. */
+export async function openSection(page: Page, name: string) {
+  const details = page.locator('details.opt').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  if (!(await details.evaluate((d) => (d as HTMLDetailsElement).open))) await details.locator(':scope > summary').click();
+  await expect(details).toHaveAttribute('open', '');
+}

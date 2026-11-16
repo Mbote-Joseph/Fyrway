@@ -79,27 +79,32 @@
             @if (form.controls.hourlyRate.invalid) { <span class="error">Use a number like 85 or 85.50.</span> }</div>
         </div>
       }
-      <div class="grid-2">
-        <div class="field"><label for="pe-ps">Planned start</label><input id="pe-ps" class="input" type="date" formControlName="plannedStart" /></div>
-        <div class="field"><label for="pe-pe">Planned end</label><input id="pe-pe" class="input" type="date" formControlName="plannedEnd" /></div>
-        <div class="field"><label for="pe-as">Actual start</label><input id="pe-as" class="input" type="date" formControlName="actualStart" /></div>
-        <div class="field"><label for="pe-ae">Actual end</label><input id="pe-ae" class="input" type="date" formControlName="actualEnd" /></div>
-      </div>
+      <div class="field"><label for="pe-pe">Project due date</label><input id="pe-pe" class="input" type="date" formControlName="plannedEnd" /></div>
+      <details class="more">
+        <summary>More details <span class="muted small">(optional: dates, objective, scope, owners, tags, colour)</span></summary>
+        <div class="stack" style="margin-top: 12px">
+          <div class="grid-2">
+            <div class="field"><label for="pe-ps">Planned start</label><input id="pe-ps" class="input" type="date" formControlName="plannedStart" /></div>
+            <div class="field"><label for="pe-as">Actual start</label><input id="pe-as" class="input" type="date" formControlName="actualStart" /></div>
+            <div class="field"><label for="pe-ae">Actual end</label><input id="pe-ae" class="input" type="date" formControlName="actualEnd" /></div>
+          </div>
+          <div class="field"><label for="pe-obj">Objective</label><textarea id="pe-obj" class="textarea" formControlName="objective"></textarea></div>
+          <div class="grid-2">
+            <div class="field"><label for="pe-scope">Scope</label><textarea id="pe-scope" class="textarea" formControlName="scope"></textarea></div>
+            <div class="field"><label for="pe-oos">Out of scope</label><textarea id="pe-oos" class="textarea" formControlName="outOfScope"></textarea></div>
+          </div>
+          <div class="field"><label for="pe-rc">Review criteria</label><textarea id="pe-rc" class="textarea" formControlName="reviewCriteria"></textarea></div>
+          <div class="grid-2">
+            <div class="field"><label for="pe-own">Owners</label><input id="pe-own" class="input" formControlName="owners" /><span class="hint">Separate with commas.</span></div>
+            <div class="field"><label for="pe-tags">Tags</label><input id="pe-tags" class="input" formControlName="tags" /><span class="hint">Separate with commas.</span></div>
+          </div>
+          <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label">Color</legend>
+            <div class="colors">@for (c of colors; track c) {
+              <label><input type="radio" formControlName="color" [value]="c" /><span class="swatch" [style.background]="c"></span><span class="sr-only">{{ c }}</span></label> }</div>
+          </fieldset>
+        </div>
+      </details>
       @if (dateError()) { <p class="banner danger" role="alert">{{ dateError() }}</p> }
-      <div class="field"><label for="pe-obj">Objective</label><textarea id="pe-obj" class="textarea" formControlName="objective"></textarea></div>
-      <div class="grid-2">
-        <div class="field"><label for="pe-scope">Scope</label><textarea id="pe-scope" class="textarea" formControlName="scope"></textarea></div>
-        <div class="field"><label for="pe-oos">Out of scope</label><textarea id="pe-oos" class="textarea" formControlName="outOfScope"></textarea></div>
-      </div>
-      <div class="field"><label for="pe-rc">Review criteria</label><textarea id="pe-rc" class="textarea" formControlName="reviewCriteria"></textarea></div>
-      <div class="grid-2">
-        <div class="field"><label for="pe-own">Owners</label><input id="pe-own" class="input" formControlName="owners" /><span class="hint">Separate with commas.</span></div>
-        <div class="field"><label for="pe-tags">Tags</label><input id="pe-tags" class="input" formControlName="tags" /><span class="hint">Separate with commas.</span></div>
-      </div>
-      <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label">Color</legend>
-        <div class="colors">@for (c of colors; track c) {
-          <label><input type="radio" formControlName="color" [value]="c" /><span class="swatch" [style.background]="c"></span><span class="sr-only">{{ c }}</span></label> }</div>
-      </fieldset>
       <div class="row"><button class="btn primary" type="submit">Save project</button><button class="btn" type="button" (click)="closeEdit()">Cancel</button></div>
     </form>
   </dialog>

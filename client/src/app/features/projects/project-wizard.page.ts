@@ -121,6 +121,14 @@ export class ProjectWizardPage implements OnInit {
   });
   protected readonly error = signal<string | null>(null);
   private readonly formValue = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
+  protected readonly billingOn = computed(() => !!this.formValue().billingEnabled);
+  /** Optional details stay folded unless something is filled in. */
+  private moreLatched = false;
+  protected readonly moreFilled = computed(() => {
+    const v = this.formValue();
+    if (v.plannedStart || v.objective || v.scope) this.moreLatched = true;
+    return this.moreLatched;
+  });
 
   /** What an empty row client resolves to: the default client (or the new one typed), else "Me" for own-work types, else nothing. */
   protected readonly defaultRowClient = computed<{ id: string | null; label: string }>(() => {

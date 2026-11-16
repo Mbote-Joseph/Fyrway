@@ -284,3 +284,7 @@ dialog.fy-dialog .dialog-actions { display: flex; justify-content: flex-end; gap
   .no-print, fy-shell nav, .topbar, .tabbar { display: none !important; }
   body { background: #fff; color: #000; }
 }
+
+/* "More details" disclosure for optional fields (task page, project forms). */
+details.more { border-top: 1px solid var(--fyr-border); padding-top: var(--fyr-space-8); }
+details.more > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; gap: 6px; font-weight: 600; }

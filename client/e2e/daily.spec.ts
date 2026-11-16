@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { openApp } from './helpers';
+import { openApp, openSection } from './helpers';
 
 /** Daily work e2e: Today, Inbox triage, keyboard, board (non-drag), WIP override, timer. All data via the UI. */
 
@@ -43,6 +43,7 @@ test.describe('Daily work', () => {
     await quickTask(page, 'Send ethics form', 'Thesis lab', isoDay(-2));
     await quickTask(page, 'Literature review draft', 'Thesis lab', isoDay(0));
     const id = await quickTask(page, 'Run survey analysis', 'Thesis lab', isoDay(5), true);
+    await openSection(page, 'Blocker');
     await page.getByRole('checkbox', { name: 'Blocked', exact: true }).check();
     const reason = page.locator('main').getByLabel('Blocked reason');
     await reason.fill('Waiting for dataset access approval');
@@ -101,7 +102,7 @@ test.describe('Daily work', () => {
     await expect(due).toContainText('Unplanned');
     await due.getByRole('link', { name: 'Client asked for a logo variant' }).click();
     await expect(page.locator('main').getByLabel('Work type', { exact: true })).toHaveValue('unplanned');
-    await expect(page.locator('main').getByLabel('Priority', { exact: true })).toHaveValue('high');
+    await expect(page.locator('main').getByLabel('Urgency', { exact: true })).toHaveValue('high');
   });
 
   test('keyboard: Ctrl/⌘+N adds a task and Ctrl/⌘+K search finds it', async ({ page }) => {
@@ -154,6 +155,7 @@ test.describe('Daily work', () => {
     await page.getByRole('button', { name: 'Move Task A left' }).click();
     await expect(col('Ready').getByRole('link', { name: 'Task A' })).toBeVisible();
     await col('In progress').getByRole('link', { name: 'Task D' }).click();
+    await openSection(page, 'Comments and activity');
     await expect(page.getByRole('list', { name: 'Activity' })).toContainText('WIP limit overridden');
     await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Client demo moved to tomorrow');
   });
@@ -162,6 +164,7 @@ test.describe('Daily work', () => {
     await createProject(page, 'Freelance logo');
     await openApp(page, '/today');
     await quickTask(page, 'Sketch logo concepts', 'Freelance logo', undefined, true);
+    await openSection(page, 'Time');
     await page.getByRole('button', { name: 'Start timer' }).click();
     await expect(page.getByText('Timer running')).toBeVisible();
     await page.waitForTimeout(1200);

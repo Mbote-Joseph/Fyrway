@@ -45,24 +45,28 @@
         </div>
         <p class="muted small" style="margin:0">New tasks in this project are for the default client unless you choose another. A project can hold tasks for several clients.</p>
         <label class="checkbox"><input type="checkbox" formControlName="billingEnabled" /> Enable billing for this project</label>
-        <div class="grid-2">
-          <div class="field"><label for="wz-cur">Currency</label>
-            <select id="wz-cur" class="select" formControlName="currency">@for (c of currencies; track c) { <option [value]="c">{{ c }}</option> }</select></div>
-          <div class="field"><label for="wz-rate">Hourly rate</label>
-            <input id="wz-rate" class="input mono" inputmode="decimal" formControlName="hourlyRate" placeholder="0.00" [attr.aria-invalid]="form.controls.hourlyRate.invalid" />
-            @if (form.controls.hourlyRate.invalid) { <span class="error">Use a number like 85 or 85.50.</span> }</div>
-        </div>
+        @if (billingOn()) {
+          <div class="grid-2">
+            <div class="field"><label for="wz-cur">Currency</label>
+              <select id="wz-cur" class="select" formControlName="currency">@for (c of currencies; track c) { <option [value]="c">{{ c }}</option> }</select></div>
+            <div class="field"><label for="wz-rate">Hourly rate</label>
+              <input id="wz-rate" class="input mono" inputmode="decimal" formControlName="hourlyRate" placeholder="0.00" [attr.aria-invalid]="form.controls.hourlyRate.invalid" />
+              @if (form.controls.hourlyRate.invalid) { <span class="error">Use a number like 85 or 85.50.</span> }</div>
+          </div>
+        }
       } @else {
         <p class="banner info" role="note">Personal projects are never billed. Their tasks are for “Me (personal)” by default.</p>
       }
 
-      <div class="grid-2">
-        <div class="field"><label for="wz-ps">Planned start</label><input id="wz-ps" class="input" type="date" formControlName="plannedStart" />
-          </div>
-        <div class="field"><label for="wz-pe">Planned end</label><input id="wz-pe" class="input" type="date" formControlName="plannedEnd" /></div>
-      </div>
-      <div class="field"><label for="wz-obj">Objective</label><textarea id="wz-obj" class="textarea" formControlName="objective" placeholder="What does done look like?"></textarea></div>
-      <div class="field"><label for="wz-scope">Scope</label><textarea id="wz-scope" class="textarea" formControlName="scope"></textarea></div>
+      <div class="field"><label for="wz-pe">Project due date</label><input id="wz-pe" class="input" type="date" formControlName="plannedEnd" /></div>
+      <details class="more" [open]="moreFilled()">
+        <summary>More details <span class="muted small">(optional: start date, objective, scope)</span></summary>
+        <div class="stack" style="margin-top: 12px">
+          <div class="field"><label for="wz-ps">Planned start</label><input id="wz-ps" class="input" type="date" formControlName="plannedStart" /></div>
+          <div class="field"><label for="wz-obj">Objective</label><textarea id="wz-obj" class="textarea" formControlName="objective" placeholder="What does done look like?"></textarea></div>
+          <div class="field"><label for="wz-scope">Scope</label><textarea id="wz-scope" class="textarea" formControlName="scope"></textarea></div>
+        </div>
+      </details>
     </section>
 
     <section class="card step stack" aria-labelledby="wz-3t">
