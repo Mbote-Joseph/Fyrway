@@ -57,6 +57,9 @@ interface DemoProjectSpec {
   currency: CurrencyCode;
   rate?: string;
   client?: number;
+  /** WBS phase the tasks belong to, with a milestone `milestoneDue` days from today. */
+  phase: string;
+  milestoneDue: number;
   tasks: { title: string; status: TaskStatus; due: number; est: number; blocked?: string; workType?: 'planned' | 'unplanned' }[];
 }
 
@@ -68,7 +71,7 @@ const CLIENTS = [
 
 const PROJECTS: DemoProjectSpec[] = [
   {
-    type: 'freelance', name: 'Website redesign for Northwind', objective: 'Ship a faster marketing site with a new booking flow.',
+    type: 'freelance', name: 'Website redesign for Northwind', phase: 'Design and build', milestoneDue: 12, objective: 'Ship a faster marketing site with a new booking flow.',
     currency: 'USD', rate: '85.00', client: 0,
     tasks: [
       { title: 'Kick-off workshop', status: 'done', due: -14, est: 120 },
@@ -80,7 +83,7 @@ const PROJECTS: DemoProjectSpec[] = [
     ],
   },
   {
-    type: 'freelance', name: 'Inventory dashboard for Desert Bloom', objective: 'Daily stock visibility for three warehouses.',
+    type: 'freelance', name: 'Inventory dashboard for Desert Bloom', phase: 'Prototype', milestoneDue: 6, objective: 'Daily stock visibility for three warehouses.',
     currency: 'AED', rate: '300.00', client: 1,
     tasks: [
       { title: 'Data source audit', status: 'done', due: -5, est: 240 },
@@ -88,7 +91,7 @@ const PROJECTS: DemoProjectSpec[] = [
     ],
   },
   {
-    type: 'freelance', name: 'Survey analysis for Savanna', objective: 'Clean and analyse the 2026 customer survey.',
+    type: 'freelance', name: 'Survey analysis for Savanna', phase: 'Analysis', milestoneDue: 8, objective: 'Clean and analyse the 2026 customer survey.',
     currency: 'KES', rate: '6500.00', client: 2,
     tasks: [
       { title: 'Clean survey dataset', status: 'done', due: -3, est: 300 },
@@ -96,15 +99,16 @@ const PROJECTS: DemoProjectSpec[] = [
     ],
   },
   {
-    type: 'thesis', name: 'MSc thesis: urban heat islands', objective: 'Submit the thesis by the faculty deadline.', currency: 'USD',
+    type: 'thesis', name: 'MSc thesis: urban heat islands', phase: 'Literature review and methodology', milestoneDue: 24, objective: 'Submit the thesis by the faculty deadline.', currency: 'USD',
     tasks: [
+      { title: 'Send proposal revisions to supervisor', status: 'ready', due: -1, est: 90 },
       { title: 'Literature review', status: 'in_progress', due: 2, est: 1200 },
       { title: 'Dataset access request', status: 'ready', due: 6, est: 60, blocked: 'Blocked until dataset access is approved' },
       { title: 'Methodology chapter', status: 'backlog', due: 21, est: 1500 },
     ],
   },
   {
-    type: 'senior', name: 'Senior project: campus navigation app', objective: 'Deliver a working prototype and final report.', currency: 'USD',
+    type: 'senior', name: 'Senior project: campus navigation app', phase: 'Implementation', milestoneDue: 14, objective: 'Deliver a working prototype and final report.', currency: 'USD',
     tasks: [
       { title: 'Requirements review with advisor', status: 'done', due: -10, est: 90 },
       { title: 'Indoor map prototype', status: 'in_progress', due: 7, est: 900 },
@@ -112,14 +116,14 @@ const PROJECTS: DemoProjectSpec[] = [
     ],
   },
   {
-    type: 'side', name: 'Side project: recipe planner', objective: 'Publish a small meal-planning web app.', currency: 'USD',
+    type: 'side', name: 'Side project: recipe planner', phase: 'First release', milestoneDue: 10, objective: 'Publish a small meal-planning web app.', currency: 'USD',
     tasks: [
       { title: 'Pick a hosting provider', status: 'done', due: -2, est: 60 },
       { title: 'Shopping list export', status: 'ready', due: 9, est: 180 },
     ],
   },
   {
-    type: 'personal', name: 'Personal: home move', objective: 'Move flats without missing anything.', currency: 'USD',
+    type: 'personal', name: 'Personal: home move', phase: 'Moving week', milestoneDue: 9, objective: 'Move flats without missing anything.', currency: 'USD',
     tasks: [
       { title: 'Book movers', status: 'done', due: -4, est: 30 },
       { title: 'Change address with the bank', status: 'ready', due: 3, est: 20 },
@@ -180,9 +184,22 @@ export class DemoDataService {
           plannedEnd: shiftDate(today, 30),
           demo: true,
         } as NewRecord<'project'>) as Project;
+        const phase = mk('wbs_node', {
+          projectId: project.id,
+          parentId: null,
+          kind: 'phase',
+          title: spec.phase,
+          order: 0,
+          milestone: true,
+          milestoneDate: shiftDate(today, spec.milestoneDue),
+          approved: false,
+          locked: false,
+          origin: 'template',
+        });
         const tasks: Task[] = spec.tasks.map((t, ti) =>
           mk('task', {
             ...taskDefaults(project.id),
+            wbsNodeId: phase.id,
             title: t.title,
             status: t.status,
             dueDate: shiftDate(today, t.due),

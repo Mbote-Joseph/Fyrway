@@ -50,7 +50,18 @@
               "sql.js",
               "mammoth",
               "jspdf",
-              "luxon"
+              "luxon",
+              "@xmldom/xmldom",
+              "base64-js",
+              "core-js",
+              "dingbat-to-unicode",
+              "jszip",
+              "lop",
+              "raf",
+              "rgbcolor",
+              "xmlbuilder",
+              "bluebird",
+              "underscore"
             ]
           },
           "configurations": {
