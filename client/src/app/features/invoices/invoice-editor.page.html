@@ -42,6 +42,12 @@
         @else { Issued invoices are locked. The amounts, lines, client and issuer details are a snapshot from issue time. }
       </div>
     }
+    @if (draft() && missingIssuer()) {
+      <p class="banner info" role="note" data-testid="issuer-missing">
+        <fy-icon name="info" /> Your business details are empty, so “From” on this invoice is blank.
+        <a routerLink="/settings/invoicing">Add your business name, address, payment instructions and logo</a> — they appear on every invoice.
+      </p>
+    }
     @if (projectWarning(); as w) {
       <div class="banner" role="status" style="margin-bottom: 12px"><fy-icon name="warning" /> {{ w }}</div>
     }

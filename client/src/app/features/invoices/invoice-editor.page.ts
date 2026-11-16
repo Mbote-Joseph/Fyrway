@@ -132,6 +132,8 @@ export class InvoiceEditorPage {
     return notes.join(' ') || null;
   });
 
+  /** Issuer details are needed for a complete invoice (the server also requires a business name to issue). */
+  protected readonly missingIssuer = computed(() => !this.store.workspace()?.issuer.businessName?.trim());
   protected readonly issueVerdict = computed(() => {
     const inv = this.invoice();
     const t = this.totals();

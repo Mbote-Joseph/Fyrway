@@ -59,6 +59,14 @@ test('client tasks: filter unpaid, invoice completed tasks, logo on invoice, pai
   await expect(page.getByLabel('Line 1 description')).toHaveValue('Design brochure');
   await expect(page.getByLabel('Line 1 unit rate')).toHaveValue('50.00');
 
+  // Empty business details are flagged so "From" is never silently blank.
+  await expect(page.getByTestId('issuer-missing')).toBeVisible();
+  // The PDF embeds the logo image.
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'PDF' }).click()]);
+  const pdf = (await import('node:fs')).readFileSync((await dl.path())!).toString('latin1');
+  expect(pdf.startsWith('%PDF')).toBe(true);
+  expect(pdf).toContain('/Subtype /Image');
+
   // Logo: the Fyrway logo is used until a business logo is uploaded.
   await page.getByRole('button', { name: /preview/i }).first().click();
   const preview = page.frameLocator('iframe').first();
