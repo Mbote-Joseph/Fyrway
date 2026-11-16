@@ -6,27 +6,31 @@ import { RetrosComponent } from './retros.component';
 import { DecisionsComponent } from './decisions.component';
 import { LessonsComponent } from './lessons.component';
 import { ExperimentsComponent } from './experiments.component';
+import { ObjectivesComponent } from './objectives.component';
+import { SkillsComponent } from './skills.component';
 
-type Tab = 'retros' | 'decisions' | 'lessons' | 'experiments';
+type Tab = 'objectives' | 'skills' | 'retros' | 'decisions' | 'lessons' | 'experiments';
 const TABS: { key: Tab; label: string }[] = [
+  { key: 'objectives', label: 'Objectives' },
+  { key: 'skills', label: 'Skills' },
   { key: 'retros', label: 'Retrospectives' },
   { key: 'decisions', label: 'Decision log' },
   { key: 'lessons', label: 'Lessons learned' },
   { key: 'experiments', label: 'Experiments' },
 ];
 
-/** Continual learning: retrospectives, decisions, lessons and experiments (Third Way). */
+/** Learning: personal growth (objectives, skills) and continual improvement (retrospectives, decisions, lessons, experiments). */
 @Component({
   selector: 'fy-learning',
-  imports: [RetrosComponent, DecisionsComponent, LessonsComponent, ExperimentsComponent],
+  imports: [ObjectivesComponent, SkillsComponent, RetrosComponent, DecisionsComponent, LessonsComponent, ExperimentsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
   <div class="page">
     <header class="page-header">
       <div>
-        <p class="eyebrow">Continual learning</p>
+        <p class="eyebrow">Learning and growth</p>
         <h1>Learning</h1>
-        <p class="muted" style="margin:4px 0 0;max-width:640px">Improve how the work flows — the process, not the people. Capture what to repeat, decide deliberately, and turn practices into tasks and templates.</p>
+        <p class="muted" style="margin:4px 0 0;max-width:640px">Set learning objectives, build skills with deliberate practice, and improve how the work flows: capture what to repeat, decide deliberately, and turn practices into tasks and templates.</p>
       </div>
       <div class="field" style="min-width:200px">
         <label for="learn-project">Filter by project</label>
@@ -44,6 +48,8 @@ const TABS: { key: Tab; label: string }[] = [
     </div>
     <div role="tabpanel" [id]="'lp-' + tab()" [attr.aria-labelledby]="'lt-' + tab()">
       @switch (tab()) {
+        @case ('objectives') { <fy-objectives [projectId]="projectId()" /> }
+        @case ('skills') { <fy-skills /> }
         @case ('retros') { <fy-retros [projectId]="projectId()" /> }
         @case ('decisions') { <fy-decisions [projectId]="projectId()" /> }
         @case ('lessons') { <fy-lessons [projectId]="projectId()" /> }
@@ -61,7 +67,7 @@ export class LearningPage {
   protected readonly projectId = computed(() => this.params().get('project') || null);
   protected readonly tab = computed<Tab>(() => {
     const t = this.params().get('tab') as Tab | null;
-    return t && TABS.some((x) => x.key === t) ? t : 'retros';
+    return t && TABS.some((x) => x.key === t) ? t : 'objectives';
   });
   protected readonly projects = computed(() => [...this.store.list('project')()].sort((a, b) => a.name.localeCompare(b.name)));
 

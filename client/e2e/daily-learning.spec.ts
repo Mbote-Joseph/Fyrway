@@ -19,7 +19,7 @@ async function seedTask(page: Page, text: string, projectName: string) {
 test('retrospective action item becomes a task @mobile', async ({ page }) => {
   await seedTask(page, 'Draft methodology chapter', 'Thesis');
 
-  await openApp(page, '/learning');
+  await openApp(page, '/learning?tab=retros');
   await expect(page.getByRole('heading', { name: 'Learning', level: 1 })).toBeVisible();
   await page.getByLabel('Retrospective title').fill('Proposal phase retro');
   await page.getByLabel('Template').selectOption('four_ls');
@@ -39,7 +39,7 @@ test('retrospective action item becomes a task @mobile', async ({ page }) => {
 
   // Persisted and linked: reload, then open the task.
   await page.reload();
-  await openApp(page, '/learning');
+  await openApp(page, '/learning?tab=retros');
   await page.getByRole('article', { name: 'Proposal phase retro' }).getByRole('link', { name: 'Open task' }).click();
   await expect(page).toHaveURL(/#\/tasks\/[0-9a-f-]{36}/);
 

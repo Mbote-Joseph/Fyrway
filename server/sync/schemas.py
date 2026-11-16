@@ -227,7 +227,7 @@ SCHEMAS: dict[str, dict] = {
         "feedbackResolvedAt": "datetime?", "feedbackFrom": "str?", "billable": "bool", "customFields": "list",
         "startedAt": "datetime?", "completedAt": "datetime?", "archivedAt": "datetime?",
         "wipOverrideReason": "str?",
-        "origin": E("manual", "template", "generated", "ai_suggested", "inbox", "retro"), "demo": "bool?",
+        "origin": E("manual", "template", "generated", "ai_suggested", "inbox", "retro", "learning"), "demo": "bool?",
     },
     "dependency": {
         "projectId": "uuid", "predecessorId": "uuid", "successorId": "uuid", "type": E("FS", "SS", "FF", "SF"),
@@ -313,6 +313,16 @@ SCHEMAS: dict[str, dict] = {
         "measure": "str", "result": "str?", "outcome": Eo("pending", "validated", "invalidated", "inconclusive"),
         "followUp": "str?", "followUpTaskId": "uuid?",
     },
+    "skill": {
+        "name": "str", "category": "str", "description": "str", "level": F("int", lo=0, hi=5),
+        "targetLevel": F("int", lo=0, hi=5), "targetDate": "date?", "status": E("active", "paused", "achieved"),
+        "log": "list",
+    },
+    "learning_objective": {
+        "title": "str", "outcome": "str", "status": E("not_started", "in_progress", "achieved", "dropped"),
+        "skillIds": "list", "projectId": "uuid?", "targetDate": "date?", "criteria": "list", "resources": "list",
+        "reflection": "str", "achievedAt": "datetime?", "taskIds": "list",
+    },
     "project_template": {
         "name": "str", "type": E(*PROJECT_TYPES), "description": "str", "phases": "list", "builtIn": "bool",
     },
@@ -353,6 +363,15 @@ def validate_fields(doc: dict, spec: dict, where: str = "") -> None:
         raise DocumentInvalid("; ".join(errors[:10]))
 
 
+def _objects(doc: dict, key: str) -> list:
+    """A list field whose items must all be objects."""
+    value = doc.get(key) or []
+    for i, item in enumerate(value):
+        if not isinstance(item, dict):
+            raise DocumentInvalid(f"{key}[{i}] must be an object")
+    return value
+
+
 def _uuid_list(doc: dict, key: str) -> None:
     value = doc.get(key)
     if isinstance(value, list) and not all(_is_uuid(v) for v in value):
@@ -384,6 +403,22 @@ def validate_document(entity: str, doc, record_id: str, workspace_id: str) -> No
         _uuid_list(doc, "sourceIds")
     elif entity == "change_request":
         _uuid_list(doc, "requirementIds")
+    elif entity == "skill":
+        for i, e in enumerate(_objects(doc, "log")):
+            validate_fields(e, {
+                "id": "str", "date": "date", "minutes": F("int", lo=0, hi=1440), "note": "str", "objectiveId": "uuid?",
+                "levelFrom": F("int", optional=True, lo=0, hi=5), "levelTo": F("int", optional=True, lo=0, hi=5),
+            }, f"log[{i}].")
+    elif entity == "learning_objective":
+        _uuid_list(doc, "skillIds")
+        _uuid_list(doc, "taskIds")
+        for i, c in enumerate(_objects(doc, "criteria")):
+            validate_fields(c, {"id": "str", "text": "str", "done": "bool"}, f"criteria[{i}].")
+        for i, r in enumerate(_objects(doc, "resources")):
+            validate_fields(r, {"id": "str", "title": "str", "url": "str?", "done": "bool"}, f"resources[{i}].")
+            # Links are opened on other devices: only the web, never javascript:/data: or file URLs.
+            if r.get("url") and not re.fullmatch(r"https?://[^\s]+", r["url"], re.IGNORECASE):
+                raise DocumentInvalid(f"resources[{i}].url must be an http(s) address")
     elif entity == "client":
         members = doc.get("members") or []
         for i, m in enumerate(members):

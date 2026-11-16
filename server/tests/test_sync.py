@@ -106,6 +106,9 @@ def test_every_entity_type_has_valid_minimal_document(owner, workspace):
         "lesson": docs.base(ws, text="L", tags=[]),
         "experiment": docs.base(ws, title="E", hypothesis="", startDate="2026-11-01", endDate="2026-11-30",
                                 measure=""),
+        "skill": docs.base(ws, name="S", category="", description="", level=0, targetLevel=3, status="active", log=[]),
+        "learning_objective": docs.base(ws, title="O", outcome="", status="not_started", skillIds=[], criteria=[],
+                                        resources=[], reflection="", taskIds=[]),
         "project_template": docs.base(ws, name="T", type="side", description="", phases=[], builtIn=False),
     }
     ops = [docs.op("client", client), docs.op("project", project), docs.op("task", task)]

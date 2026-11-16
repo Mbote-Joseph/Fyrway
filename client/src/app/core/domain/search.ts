@@ -13,14 +13,16 @@ import type {
   Client,
   EntityType,
   Invoice,
+  LearningObjective,
   Note,
   Project,
   Requirement,
+  Skill,
   Task,
   UUID,
 } from '../model/types';
 
-export type SearchEntity = Extract<EntityType, 'project' | 'task' | 'requirement' | 'note' | 'client' | 'invoice'>;
+export type SearchEntity = Extract<EntityType, 'project' | 'task' | 'requirement' | 'note' | 'client' | 'invoice' | 'skill' | 'learning_objective'>;
 
 export interface SearchDoc {
   entity: SearchEntity;
@@ -266,6 +268,8 @@ export interface SearchableRecords {
   notes?: readonly Note[];
   clients?: readonly Client[];
   invoices?: readonly Invoice[];
+  skills?: readonly Skill[];
+  objectives?: readonly LearningObjective[];
 }
 
 const INVOICE_STATUS_TEXT: Record<Invoice['status'], string> = {
@@ -330,6 +334,27 @@ export function docsFromRecords(r: SearchableRecords, opts: { includeTranscripti
       meta: { kind: n.kind, taskId: n.taskId ?? null },
     });
   }
+  for (const s of live(r.skills))
+    out.push({
+      entity: 'skill',
+      id: s.id,
+      workspaceId: s.workspaceId,
+      title: s.name,
+      text: [s.category, s.description, ...s.log.map((e) => e.note)].filter(Boolean).join('\n'),
+      tags: s.category ? [s.category] : [],
+      meta: { status: s.status },
+    });
+  for (const o of live(r.objectives))
+    out.push({
+      entity: 'learning_objective',
+      id: o.id,
+      workspaceId: o.workspaceId,
+      title: o.title,
+      text: [o.outcome, o.reflection, ...o.criteria.map((c) => c.text), ...o.resources.map((x) => x.title)].filter(Boolean).join('\n'),
+      tags: [],
+      projectId: o.projectId ?? null,
+      meta: { status: o.status },
+    });
   for (const c of live(r.clients))
     out.push({ entity: 'client', id: c.id, workspaceId: c.workspaceId, title: c.name, text: c.email ?? '', tags: [] });
   for (const i of live(r.invoices)) {

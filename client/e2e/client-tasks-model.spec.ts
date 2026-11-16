@@ -25,6 +25,8 @@ async function newProject(page: Page, name: string, defaultClient: string | null
   }
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByText(`${name} created with ${rows.length} ${rows.length === 1 ? 'task' : 'tasks'}.`)).toBeVisible();
+  // Wait for the new project page before starting the next one.
+  await expect(page).toHaveURL(/#\/projects\/[0-9a-f-]{36}\/overview/);
 }
 
 async function markDone(page: Page, title: string) {

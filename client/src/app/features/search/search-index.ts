@@ -14,6 +14,8 @@ export interface SearchResult {
   title: string;
   snippet: string;
   route: string;
+  /** Query parameters for the route (e.g. the Learning tab). */
+  query?: Record<string, string> | null;
   projectId: string | null;
   meta?: string;
 }
@@ -26,7 +28,15 @@ export function routeFor(type: SearchDocType, id: string, projectId?: string | n
     case 'note': return `/notes/${id}`;
     case 'client': return `/clients/${id}`;
     case 'invoice': return `/invoices/${id}`;
+    case 'skill':
+    case 'learning_objective': return '/learning';
   }
+}
+
+export function queryFor(type: SearchDocType): Record<string, string> | null {
+  if (type === 'skill') return { tab: 'skills' };
+  if (type === 'learning_objective') return { tab: 'objectives', status: 'all' };
+  return null;
 }
 
 /** Split `text` into parts with `m` flags for highlighting prefix matches of the query tokens. */

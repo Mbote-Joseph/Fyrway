@@ -2,11 +2,12 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { StoreService } from '../../core/data/store.service';
 import { SearchIndex, docsFromRecords, type SearchEntity, type SearchableRecords } from '../../core/domain/search';
 import type { EntityMap } from '../../core/model/types';
-import { SearchDocType, SearchResult, routeFor } from './search-index';
+import { SearchDocType, SearchResult, routeFor, queryFor } from './search-index';
 
 const NOTE_KIND: Record<string, string> = { text: 'Note', sticky: 'Sticky note', sketch: 'Sketch' };
 const RECORD_KEY: Record<SearchEntity, keyof SearchableRecords> = {
   project: 'projects', task: 'tasks', requirement: 'requirements', note: 'notes', client: 'clients', invoice: 'invoices',
+  skill: 'skills', learning_objective: 'objectives',
 };
 
 /**
@@ -71,6 +72,8 @@ export class SearchService {
         let label: string | undefined;
         if (h.entity === 'task') label = [h.projectId ? names.get(h.projectId) : null, meta['clientName'] ? `For ${String(meta['clientName'])}` : null].filter(Boolean).join(' · ') || undefined;
         else if (h.entity === 'requirement') label = h.projectId ? names.get(h.projectId) : undefined;
+        else if (h.entity === 'skill') label = 'Skill';
+        else if (h.entity === 'learning_objective') label = 'Learning objective';
         else if (h.entity === 'note') label = [NOTE_KIND[String(meta['kind'])], h.projectId ? names.get(h.projectId) : null].filter(Boolean).join(' · ');
         return {
           key: `${h.entity}:${h.id}`,
@@ -79,6 +82,7 @@ export class SearchService {
           title: h.title,
           snippet: h.snippet,
           route: routeFor(h.entity, h.id, h.projectId),
+          query: queryFor(h.entity),
           projectId: h.projectId ?? null,
           meta: label,
         };

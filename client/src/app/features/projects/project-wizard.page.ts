@@ -120,6 +120,8 @@ export class ProjectWizardPage implements OnInit {
     scope: this.fb.control(''),
   });
   protected readonly error = signal<string | null>(null);
+  /** Set once the project exists: blocks a second submit while the new project page loads. */
+  protected readonly created = signal(false);
   private readonly formValue = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
   protected readonly billingOn = computed(() => !!this.formValue().billingEnabled);
   /** Optional details stay folded unless something is filled in. */
@@ -186,6 +188,7 @@ export class ProjectWizardPage implements OnInit {
   }
 
   protected create() {
+    if (this.created()) return;
     this.error.set(null);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -266,6 +269,7 @@ export class ProjectWizardPage implements OnInit {
       );
     });
     const n = rows.length;
+    this.created.set(true);
     this.toast.success(`${v.name.trim()} created with ${n} ${n === 1 ? 'task' : 'tasks'}.`);
     void this.router.navigate(['/projects', projectId, 'overview']);
   }

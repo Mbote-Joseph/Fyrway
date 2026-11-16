@@ -270,7 +270,7 @@ export interface Task extends BaseRecord {
   wipOverrideReason?: string | null;
   /** Set once the completed task is billed on an invoice line (prevents double billing). */
   invoiceLineId?: UUID | null;
-  origin: 'manual' | 'template' | 'generated' | 'ai_suggested' | 'inbox' | 'retro';
+  origin: 'manual' | 'template' | 'generated' | 'ai_suggested' | 'inbox' | 'retro' | 'learning';
   demo?: boolean;
 }
 
@@ -594,6 +594,63 @@ export interface Experiment extends BaseRecord {
   followUpTaskId?: UUID | null;
 }
 
+// ---------------------------------------------------------------- skills and learning objectives
+
+/** 0 = not yet, 1 novice, 2 advanced beginner, 3 competent, 4 proficient, 5 expert (Dreyfus). */
+export type SkillLevel = 0 | 1 | 2 | 3 | 4 | 5;
+
+/** One practice session or level change in a skill's log. */
+export interface PracticeEntry {
+  id: UUID;
+  date: ISODate;
+  minutes: number;
+  note: string;
+  /** Objective this practice served, if any. */
+  objectiveId?: UUID | null;
+  /** Set when the entry records a level change. */
+  levelFrom?: number | null;
+  levelTo?: number | null;
+}
+
+export interface Skill extends BaseRecord {
+  name: string;
+  category: string;
+  description: string;
+  level: SkillLevel;
+  targetLevel: SkillLevel;
+  targetDate?: ISODate | null;
+  status: 'active' | 'paused' | 'achieved';
+  log: PracticeEntry[];
+}
+
+export type ObjectiveStatus = 'not_started' | 'in_progress' | 'achieved' | 'dropped';
+
+export interface LearningResource {
+  id: UUID;
+  title: string;
+  /** http(s) only. */
+  url?: string | null;
+  done: boolean;
+}
+
+/** A learning objective: what you will be able to do, how you will know, and how you get there. */
+export interface LearningObjective extends BaseRecord {
+  title: string;
+  /** Why it matters / the outcome in your own words. */
+  outcome: string;
+  status: ObjectiveStatus;
+  skillIds: UUID[];
+  projectId?: UUID | null;
+  targetDate?: ISODate | null;
+  /** Success criteria: how you will know you have it. */
+  criteria: ChecklistItem[];
+  resources: LearningResource[];
+  reflection: string;
+  achievedAt?: ISODateTime | null;
+  /** Practice tasks created from this objective. */
+  taskIds: UUID[];
+}
+
 export interface TemplatePhase {
   key: string;
   title: string;
@@ -708,6 +765,8 @@ export interface EntityMap {
   decision: Decision;
   lesson: Lesson;
   experiment: Experiment;
+  skill: Skill;
+  learning_objective: LearningObjective;
   project_template: ProjectTemplate;
   invoice: Invoice;
   invoice_line: InvoiceLine;
@@ -720,7 +779,7 @@ export const ENTITY_TYPES: EntityType[] = [
   'workspace', 'client', 'project', 'wbs_node', 'task', 'dependency', 'inbox_item',
   'requirement', 'trace_link', 'import_source', 'baseline', 'note', 'attachment',
   'reminder', 'time_entry', 'event', 'change_request', 'risk', 'issue', 'retrospective',
-  'decision', 'lesson', 'experiment', 'project_template', 'invoice', 'invoice_line', 'payment',
+  'decision', 'lesson', 'experiment', 'skill', 'learning_objective', 'project_template', 'invoice', 'invoice_line', 'payment',
 ];
 
 // ---------------------------------------------------------------- sync

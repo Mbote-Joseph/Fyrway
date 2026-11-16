@@ -35,13 +35,13 @@ export const REPEAT_SECTION = { key: 'repeat', label: 'What should you repeat on
  * Create a task from a learning artifact (retro action, experiment follow-up).
  * Client: the project's default client, else "Me (personal)" (improvement work is your own).
  */
-export function createLearningTask(store: StoreService, projectId: string, title: string, description: string): Task {
+export function createLearningTask(store: StoreService, projectId: string, title: string, description: string, origin: Task['origin'] = 'retro'): Task {
   return store.create('task', {
     ...taskDefaults(projectId, fallbackTaskClientId(store.get('project', projectId), store.activeWorkspaceId())),
     title,
     description,
     status: 'ready',
     workType: 'planned',
-    origin: 'retro',
+    origin,
   });
 }

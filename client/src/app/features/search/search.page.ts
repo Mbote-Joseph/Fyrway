@@ -15,6 +15,8 @@ const GROUPS: { type: SearchDocType; label: string }[] = [
   { type: 'note', label: 'Notes' },
   { type: 'client', label: 'Clients' },
   { type: 'invoice', label: 'Invoices' },
+  { type: 'learning_objective', label: 'Learning objectives' },
+  { type: 'skill', label: 'Skills' },
 ];
 
 @Component({
@@ -59,7 +61,7 @@ const GROUPS: { type: SearchDocType; label: string }[] = [
             <ul class="list">
               @for (h of g.hits; track h.doc.key) {
                 <li>
-                  <a #resultLink class="list-item" [class.active-result]="active() === h.idx" [routerLink]="h.doc.route"
+                  <a #resultLink class="list-item" [class.active-result]="active() === h.idx" [routerLink]="h.doc.route" [queryParams]="h.doc.query ?? null"
                      (focus)="active.set(h.idx)">
                     <div class="grow">
                       <div class="title">@for (p of h.titleParts; track $index) {<span [class.hl]="p.m">{{ p.t }}</span>}</div>
@@ -145,7 +147,7 @@ export class SearchPage {
     } else if (e.key === 'Enter' && inSearchField && this.active() >= 0) {
       e.preventDefault();
       const h = this.flat()[this.active()];
-      if (h) void this.router.navigateByUrl(h.doc.route);
+      if (h) void this.router.navigate([h.doc.route], { queryParams: h.doc.query ?? {} });
     }
   }
 }

@@ -120,7 +120,7 @@
       @if (error()) { <p class="banner danger" role="alert">{{ error() }}</p> }
       <span class="spacer"></span>
       <a class="btn" routerLink="/projects">Cancel</a>
-      <button class="btn primary" type="submit" [disabled]="rowsMissingClient().length > 0">Create project</button>
+      <button class="btn primary" type="submit" [disabled]="rowsMissingClient().length > 0 || created()">{{ created() ? 'Opening project…' : 'Create project' }}</button>
     </div>
   </form>
 </div>
