@@ -1,0 +1,489 @@
+[
+  {
+    "name": "simple USD no tax",
+    "currency": "USD",
+    "discountPercent": "0",
+    "taxRate": "0",
+    "lines": [
+      {
+        "quantity": "1",
+        "unitRate": "1250.00",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [],
+    "expected": {
+      "subtotal": "1250.00",
+      "discount": "0.00",
+      "taxableAmount": "1250.00",
+      "tax": "0.00",
+      "total": "1250.00",
+      "paid": "0.00",
+      "balance": "1250.00"
+    }
+  },
+  {
+    "name": "half-up 0.005 rounds to 0.01",
+    "currency": "USD",
+    "discountPercent": "0",
+    "taxRate": "0",
+    "lines": [
+      {
+        "quantity": "1",
+        "unitRate": "0.005",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [],
+    "expected": {
+      "subtotal": "0.01",
+      "discount": "0.00",
+      "taxableAmount": "0.01",
+      "tax": "0.00",
+      "total": "0.01",
+      "paid": "0.00",
+      "balance": "0.01"
+    }
+  },
+  {
+    "name": "half-up 2.675 (binary float would give 2.67)",
+    "currency": "USD",
+    "discountPercent": "0",
+    "taxRate": "0",
+    "lines": [
+      {
+        "quantity": "1",
+        "unitRate": "2.675",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [],
+    "expected": {
+      "subtotal": "2.68",
+      "discount": "0.00",
+      "taxableAmount": "2.68",
+      "tax": "0.00",
+      "total": "2.68",
+      "paid": "0.00",
+      "balance": "2.68"
+    }
+  },
+  {
+    "name": "half-up 1.005 and 0.125 per line",
+    "currency": "AED",
+    "discountPercent": "0",
+    "taxRate": "0",
+    "lines": [
+      {
+        "quantity": "1",
+        "unitRate": "1.005",
+        "discountPercent": "0"
+      },
+      {
+        "quantity": "1",
+        "unitRate": "0.125",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [],
+    "expected": {
+      "subtotal": "1.14",
+      "discount": "0.00",
+      "taxableAmount": "1.14",
+      "tax": "0.00",
+      "total": "1.14",
+      "paid": "0.00",
+      "balance": "1.14"
+    }
+  },
+  {
+    "name": "3-decimal hours quantity",
+    "currency": "USD",
+    "discountPercent": "0",
+    "taxRate": "0",
+    "lines": [
+      {
+        "quantity": "1.333",
+        "unitRate": "75.00",
+        "discountPercent": "0"
+      },
+      {
+        "quantity": "2.125",
+        "unitRate": "80.50",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [],
+    "expected": {
+      "subtotal": "271.04",
+      "discount": "0.00",
+      "taxableAmount": "271.04",
+      "tax": "0.00",
+      "total": "271.04",
+      "paid": "0.00",
+      "balance": "271.04"
+    }
+  },
+  {
+    "name": "KES large amounts with 16% VAT",
+    "currency": "KES",
+    "discountPercent": "0",
+    "taxRate": "16",
+    "lines": [
+      {
+        "quantity": "120",
+        "unitRate": "1250.00",
+        "discountPercent": "0"
+      },
+      {
+        "quantity": "1",
+        "unitRate": "12500000.00",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [
+      "5000000.00"
+    ],
+    "expected": {
+      "subtotal": "12650000.00",
+      "discount": "0.00",
+      "taxableAmount": "12650000.00",
+      "tax": "2024000.00",
+      "total": "14674000.00",
+      "paid": "5000000.00",
+      "balance": "9674000.00"
+    }
+  },
+  {
+    "name": "AED 5% VAT",
+    "currency": "AED",
+    "discountPercent": "0",
+    "taxRate": "5",
+    "lines": [
+      {
+        "quantity": "3",
+        "unitRate": "333.33",
+        "discountPercent": "0"
+      },
+      {
+        "quantity": "0.5",
+        "unitRate": "99.99",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [],
+    "expected": {
+      "subtotal": "1049.99",
+      "discount": "0.00",
+      "taxableAmount": "1049.99",
+      "tax": "52.50",
+      "total": "1102.49",
+      "paid": "0.00",
+      "balance": "1102.49"
+    }
+  },
+  {
+    "name": "invoice discount 10% then tax 16%",
+    "currency": "KES",
+    "discountPercent": "10",
+    "taxRate": "16",
+    "lines": [
+      {
+        "quantity": "7.5",
+        "unitRate": "4333.33",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [],
+    "expected": {
+      "subtotal": "32499.98",
+      "discount": "3250.00",
+      "taxableAmount": "29249.98",
+      "tax": "4680.00",
+      "total": "33929.98",
+      "paid": "0.00",
+      "balance": "33929.98"
+    }
+  },
+  {
+    "name": "line discount 12.5% + invoice discount 2.5% + tax 5%",
+    "currency": "AED",
+    "discountPercent": "2.5",
+    "taxRate": "5",
+    "lines": [
+      {
+        "quantity": "3",
+        "unitRate": "19.99",
+        "discountPercent": "12.5"
+      },
+      {
+        "quantity": "1.75",
+        "unitRate": "100.01",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [
+      "10.00"
+    ],
+    "expected": {
+      "subtotal": "227.49",
+      "discount": "5.69",
+      "taxableAmount": "221.80",
+      "tax": "11.09",
+      "total": "232.89",
+      "paid": "10.00",
+      "balance": "222.89"
+    }
+  },
+  {
+    "name": "fractional tax rate 7.25%",
+    "currency": "USD",
+    "discountPercent": "0",
+    "taxRate": "7.25",
+    "lines": [
+      {
+        "quantity": "1",
+        "unitRate": "19.99",
+        "discountPercent": "0"
+      },
+      {
+        "quantity": "2",
+        "unitRate": "0.03",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [],
+    "expected": {
+      "subtotal": "20.05",
+      "discount": "0.00",
+      "taxableAmount": "20.05",
+      "tax": "1.45",
+      "total": "21.50",
+      "paid": "0.00",
+      "balance": "21.50"
+    }
+  },
+  {
+    "name": "partial payments",
+    "currency": "USD",
+    "discountPercent": "0",
+    "taxRate": "16",
+    "lines": [
+      {
+        "quantity": "10",
+        "unitRate": "100.00",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [
+      "500.00",
+      "250.55"
+    ],
+    "expected": {
+      "subtotal": "1000.00",
+      "discount": "0.00",
+      "taxableAmount": "1000.00",
+      "tax": "160.00",
+      "total": "1160.00",
+      "paid": "750.55",
+      "balance": "409.45"
+    }
+  },
+  {
+    "name": "fully paid",
+    "currency": "AED",
+    "discountPercent": "0",
+    "taxRate": "5",
+    "lines": [
+      {
+        "quantity": "1",
+        "unitRate": "1000.00",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [
+      "1050.00"
+    ],
+    "expected": {
+      "subtotal": "1000.00",
+      "discount": "0.00",
+      "taxableAmount": "1000.00",
+      "tax": "50.00",
+      "total": "1050.00",
+      "paid": "1050.00",
+      "balance": "0.00"
+    }
+  },
+  {
+    "name": "zero lines",
+    "currency": "USD",
+    "discountPercent": "0",
+    "taxRate": "16",
+    "lines": [],
+    "payments": [],
+    "expected": {
+      "subtotal": "0.00",
+      "discount": "0.00",
+      "taxableAmount": "0.00",
+      "tax": "0.00",
+      "total": "0.00",
+      "paid": "0.00",
+      "balance": "0.00"
+    }
+  },
+  {
+    "name": "100% line discount",
+    "currency": "KES",
+    "discountPercent": "0",
+    "taxRate": "16",
+    "lines": [
+      {
+        "quantity": "4",
+        "unitRate": "2500.00",
+        "discountPercent": "100"
+      },
+      {
+        "quantity": "1",
+        "unitRate": "10.00",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [],
+    "expected": {
+      "subtotal": "10.00",
+      "discount": "0.00",
+      "taxableAmount": "10.00",
+      "tax": "1.60",
+      "total": "11.60",
+      "paid": "0.00",
+      "balance": "11.60"
+    }
+  },
+  {
+    "name": "tax half-up tie on cents",
+    "currency": "USD",
+    "discountPercent": "0",
+    "taxRate": "5",
+    "lines": [
+      {
+        "quantity": "1",
+        "unitRate": "0.10",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [],
+    "expected": {
+      "subtotal": "0.10",
+      "discount": "0.00",
+      "taxableAmount": "0.10",
+      "tax": "0.01",
+      "total": "0.11",
+      "paid": "0.00",
+      "balance": "0.11"
+    }
+  },
+  {
+    "name": "discount tie rounding",
+    "currency": "USD",
+    "discountPercent": "15",
+    "taxRate": "0",
+    "lines": [
+      {
+        "quantity": "1",
+        "unitRate": "0.10",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [],
+    "expected": {
+      "subtotal": "0.10",
+      "discount": "0.02",
+      "taxableAmount": "0.08",
+      "tax": "0.00",
+      "total": "0.08",
+      "paid": "0.00",
+      "balance": "0.08"
+    }
+  },
+  {
+    "name": "tiny fractional rate * qty",
+    "currency": "KES",
+    "discountPercent": "0",
+    "taxRate": "0",
+    "lines": [
+      {
+        "quantity": "0.001",
+        "unitRate": "0.50",
+        "discountPercent": "0"
+      },
+      {
+        "quantity": "3",
+        "unitRate": "0.335",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [],
+    "expected": {
+      "subtotal": "1.01",
+      "discount": "0.00",
+      "taxableAmount": "1.01",
+      "tax": "0.00",
+      "total": "1.01",
+      "paid": "0.00",
+      "balance": "1.01"
+    }
+  },
+  {
+    "name": "negative credit line",
+    "currency": "USD",
+    "discountPercent": "0",
+    "taxRate": "16",
+    "lines": [
+      {
+        "quantity": "1",
+        "unitRate": "500.00",
+        "discountPercent": "0"
+      },
+      {
+        "quantity": "-1",
+        "unitRate": "120.125",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [],
+    "expected": {
+      "subtotal": "379.87",
+      "discount": "0.00",
+      "taxableAmount": "379.87",
+      "tax": "60.78",
+      "total": "440.65",
+      "paid": "0.00",
+      "balance": "440.65"
+    }
+  },
+  {
+    "name": "max KES realistic",
+    "currency": "KES",
+    "discountPercent": "3.333",
+    "taxRate": "16",
+    "lines": [
+      {
+        "quantity": "999.999",
+        "unitRate": "987654.32",
+        "discountPercent": "0"
+      }
+    ],
+    "payments": [
+      "100000.00"
+    ],
+    "expected": {
+      "subtotal": "987653332.35",
+      "discount": "32918485.57",
+      "taxableAmount": "954734846.78",
+      "tax": "152757575.48",
+      "total": "1107492422.26",
+      "paid": "100000.00",
+      "balance": "1107392422.26"
+    }
+  }
+]

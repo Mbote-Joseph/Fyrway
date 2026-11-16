@@ -9,7 +9,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
-    "typecheck": "ng build --configuration development"
+    "typecheck": "ng build --configuration development",
+    "lint": "eslint src e2e"
   },
   "prettier": {
     "printWidth": 100,

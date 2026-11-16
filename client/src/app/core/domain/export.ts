@@ -1,0 +1,681 @@
+/**
+ * Printable exports (PDF via jsPDF, standalone HTML for native print/share).
+ *
+ * All generators are pure: they return bytes/strings and never touch the DOM
+ * or file system. Fonts are the PDF core fonts (Helvetica) so output is small
+ * and deterministic; text is transliterated to Latin-1 for those fonts.
+ * Money always carries its ISO code ("USD 1,250.00"); there are no symbols.
+ */
+import { jsPDF } from 'jspdf';
+import type { Invoice, InvoiceLine, InvoiceTotals, IssuerDetails, Client } from '../model/types';
+import { formatMoney, lineAmount, parseDecimal } from './money';
+
+export interface PdfOptions {
+  /** Deflate content streams (default true). Tests use false to search text. */
+  compress?: boolean;
+}
+
+type RGB = [number, number, number];
+const INK: RGB = [33, 23, 37];
+const MUTED: RGB = [103, 86, 104];
+const BORDER: RGB = [232, 217, 226];
+const CREAM: RGB = [255, 247, 239];
+const EMBER: RGB = [159, 52, 46];
+const ACTIVE: RGB = [61, 80, 126];
+const ACTIVE_BG: RGB = [233, 236, 252];
+const BLOCKED: RGB = [157, 48, 55];
+const BLOCKED_BG: RGB = [251, 232, 231];
+
+export function hexToRgb(hex: string | undefined, fallback: RGB = EMBER): RGB {
+  const m = hex ? /^#?([0-9a-f]{6})$/i.exec(hex.trim()) : null;
+  if (!m?.[1]) return fallback;
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+const TRANSLIT: Record<string, string> = {
+  '‘': "'", '’': "'", '“': '"', '”': '"', '–': '-', '—': '-', '…': '...',
+  '•': '*', ' ': ' ', '→': '->', '←': '<-', '≤': '<=', '≥': '>=', '−': '-',
+};
+
+/** Make text safe for the PDF core fonts (WinAnsi / Latin-1). */
+export function pdfSafe(s: string | null | undefined): string {
+  if (!s) return '';
+  let out = '';
+  for (const ch of s.replace(/\r\n?/g, '\n')) {
+    const t = TRANSLIT[ch];
+    if (t !== undefined) out += t;
+    else if (ch === '\n' || (ch >= ' ' && ch.charCodeAt(0) <= 0xff && !(ch.charCodeAt(0) >= 0x7f && ch.charCodeAt(0) < 0xa0))) out += ch;
+    else {
+      const folded = ch.normalize('NFKD').replace(/\p{M}+/gu, '');
+      out += [...folded].every((c) => c.charCodeAt(0) <= 0xff && c >= ' ') ? folded : '?';
+    }
+  }
+  return out;
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "2026-11-16" → "16 November 2026" (locale-independent). */
+export function formatLongDate(d: string | null | undefined): string {
+  const m = d ? /^(\d{4})-(\d{2})-(\d{2})/.exec(d) : null;
+  if (!m) return '-';
+  return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? ''} ${m[1]}`;
+}
+
+function toBytes(doc: jsPDF): Uint8Array {
+  return new Uint8Array(doc.output('arraybuffer'));
+}
+
+function newDoc(landscape: boolean, opts: PdfOptions): jsPDF {
+  const doc = new jsPDF({ unit: 'pt', format: 'a4', orientation: landscape ? 'landscape' : 'portrait', compress: opts.compress ?? true });
+  doc.setFont('helvetica', 'normal');
+  return doc;
+}
+
+function footer(doc: jsPDF, left: string, margin: number): void {
+  const pages = doc.getNumberOfPages();
+  const w = doc.internal.pageSize.getWidth();
+  const h = doc.internal.pageSize.getHeight();
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED);
+    doc.text(pdfSafe(left), margin, h - margin / 2);
+    doc.text(`Page ${i} of ${pages}`, w - margin, h - margin / 2, { align: 'right' });
+  }
+}
+
+function imageFormat(dataUrl: string): 'PNG' | 'JPEG' | null {
+  if (/^data:image\/png;base64,/i.test(dataUrl)) return 'PNG';
+  if (/^data:image\/jpe?g;base64,/i.test(dataUrl)) return 'JPEG';
+  return null;
+}
+
+// ------------------------------------------------------------------ invoice
+
+export interface InvoiceDocInput {
+  invoice: Pick<Invoice, 'number' | 'currency' | 'issueDate' | 'dueDate' | 'discountPercent' | 'taxRate' | 'taxLabel' | 'notes' | 'paymentInstructions'> &
+    Partial<Pick<Invoice, 'status'>>;
+  lines: readonly Pick<InvoiceLine, 'description' | 'quantity' | 'unitRate' | 'discountPercent' | 'order'>[];
+  totals: InvoiceTotals;
+  issuer: IssuerDetails;
+  client: Pick<Client, 'name'> & Partial<Pick<Client, 'email' | 'address' | 'taxId'>>;
+  project?: { name: string } | null;
+  statusLabel: string;
+}
+
+export interface TotalsRow {
+  label: string;
+  value: string;
+  strong?: boolean;
+}
+
+/** The totals rows shown on an invoice (shared by PDF and HTML). */
+export function invoiceTotalsRows(input: InvoiceDocInput): TotalsRow[] {
+  const c = input.invoice.currency;
+  const t = input.totals;
+  const rows: TotalsRow[] = [{ label: 'Subtotal', value: formatMoney(t.subtotal, c) }];
+  if (parseDecimal(t.discount) !== 0n) rows.push({ label: `Discount (${input.invoice.discountPercent}%)`, value: formatMoney(`-${t.discount}`.replace('--', ''), c) });
+  rows.push({ label: `${input.invoice.taxLabel || 'Tax'} (${input.invoice.taxRate || '0'}%)`, value: formatMoney(t.tax, c) });
+  rows.push({ label: 'Total', value: formatMoney(t.total, c), strong: true });
+  if (parseDecimal(t.paid) !== 0n) rows.push({ label: 'Paid', value: formatMoney(t.paid, c) });
+  rows.push({ label: 'Balance due', value: formatMoney(t.balance, c), strong: true });
+  return rows;
+}
+
+function sortedLines(input: InvoiceDocInput) {
+  return [...input.lines].sort((a, b) => a.order - b.order);
+}
+
+function partyLines(p: { name?: string; contactName?: string; address?: string; email?: string; phone?: string; taxId?: string }): string[] {
+  return [p.name, p.contactName, ...(p.address ? p.address.split(/\n/) : []), p.email, p.phone, p.taxId ? `Tax ID: ${p.taxId}` : undefined].filter(
+    (x): x is string => !!x && x.trim() !== '',
+  );
+}
+
+export function invoicePdf(input: InvoiceDocInput, opts: PdfOptions = {}): Uint8Array {
+  const doc = newDoc(false, opts);
+  const W = doc.internal.pageSize.getWidth();
+  const H = doc.internal.pageSize.getHeight();
+  const M = 48;
+  const accent = hexToRgb(input.issuer.accentColor, EMBER);
+  const cur = input.invoice.currency;
+  const number = input.invoice.number || 'DRAFT';
+  let y = M;
+
+  // Header: logo or business name, invoice number + status on the right.
+  let logoDrawn = false;
+  const logo = input.issuer.logoDataUrl;
+  const fmt = logo ? imageFormat(logo) : null;
+  if (logo && fmt) {
+    try {
+      const props = doc.getImageProperties(logo);
+      const h = 40;
+      const w = Math.min(160, (props.width / Math.max(1, props.height)) * h);
+      doc.addImage(logo, fmt, M, y, w, h);
+      logoDrawn = true;
+    } catch {
+      logoDrawn = false;
+    }
+  }
+  if (!logoDrawn) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.setTextColor(...accent);
+    doc.text(pdfSafe(input.issuer.businessName), M, y + 24);
+  }
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.setTextColor(...MUTED);
+  doc.text(pdfSafe(`Invoice ${number}`), W - M, y + 14, { align: 'right' });
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(...accent);
+  doc.text(pdfSafe(input.statusLabel.toUpperCase()), W - M, y + 30, { align: 'right' });
+  y += 76;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(30);
+  doc.setTextColor(...INK);
+  doc.text('Invoice', M, y);
+  y += 28;
+
+  // Meta row
+  const meta: [string, string][] = [
+    ['Issued', formatLongDate(input.invoice.issueDate)],
+    ['Payment due', formatLongDate(input.invoice.dueDate)],
+    ['Currency', cur],
+    ['Status', input.statusLabel],
+  ];
+  const colW = (W - 2 * M) / meta.length;
+  meta.forEach(([k, v], i) => {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(...MUTED);
+    doc.text(k, M + i * colW, y);
+    doc.setFontSize(11);
+    doc.setTextColor(...INK);
+    doc.text(pdfSafe(v), M + i * colW, y + 15);
+  });
+  y += 42;
+
+  // Parties
+  const parties: [string, string[]][] = [
+    ['From', partyLines({ name: input.issuer.businessName, contactName: input.issuer.contactName, address: input.issuer.address, email: input.issuer.email, phone: input.issuer.phone, taxId: input.issuer.taxId })],
+    ['Bill to', partyLines(input.client)],
+  ];
+  if (input.project) parties.push(['Project', [input.project.name]]);
+  const pw = (W - 2 * M) / parties.length;
+  let partyH = 0;
+  parties.forEach(([title, ls], i) => {
+    const x = M + i * pw;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(...INK);
+    doc.text(title, x, y);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    let yy = y + 15;
+    for (const l of ls) {
+      for (const w of doc.splitTextToSize(pdfSafe(l), pw - 12) as string[]) {
+        doc.text(w, x, yy);
+        yy += 13;
+      }
+    }
+    partyH = Math.max(partyH, yy - y);
+  });
+  y += partyH + 18;
+
+  // Lines table
+  const cols = [
+    { h: 'Description', w: 0.46, align: 'left' as const },
+    { h: 'Qty', w: 0.1, align: 'right' as const },
+    { h: 'Rate', w: 0.16, align: 'right' as const },
+    { h: 'Disc.', w: 0.08, align: 'right' as const },
+    { h: `Amount (${cur})`, w: 0.2, align: 'right' as const },
+  ];
+  const tw = W - 2 * M;
+  const xs: number[] = [];
+  let acc = M;
+  for (const c of cols) {
+    xs.push(acc);
+    acc += c.w * tw;
+  }
+  const drawHeader = () => {
+    doc.setFillColor(...CREAM);
+    doc.rect(M, y, tw, 22, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(...INK);
+    cols.forEach((c, i) => {
+      const x = c.align === 'right' ? (xs[i] as number) + c.w * tw - 6 : (xs[i] as number) + 6;
+      doc.text(c.h, x, y + 15, { align: c.align });
+    });
+    y += 22;
+  };
+  drawHeader();
+  doc.setFont('helvetica', 'normal');
+  for (const l of sortedLines(input)) {
+    const desc = doc.splitTextToSize(pdfSafe(l.description || '-'), cols[0].w * tw - 12) as string[];
+    const rowH = Math.max(1, desc.length) * 13 + 12;
+    if (y + rowH > H - M - 20) {
+      doc.addPage();
+      y = M;
+      drawHeader();
+      doc.setFont('helvetica', 'normal');
+    }
+    doc.setFontSize(10);
+    doc.setTextColor(...INK);
+    desc.forEach((d, j) => doc.text(d, (xs[0] as number) + 6, y + 16 + j * 13));
+    const disc = l.discountPercent && parseDecimal(l.discountPercent, 4) !== 0n ? `${l.discountPercent}%` : '';
+    const cells = [l.quantity, formatMoney(l.unitRate, cur).slice(4), disc, formatMoney(lineAmount(l), cur).slice(4)];
+    cells.forEach((v, j) => {
+      const c = cols[j + 1];
+      if (c) doc.text(pdfSafe(v), (xs[j + 1] as number) + c.w * tw - 6, y + 16, { align: 'right' });
+    });
+    y += rowH;
+    doc.setDrawColor(...BORDER);
+    doc.setLineWidth(0.75);
+    doc.line(M, y, W - M, y);
+  }
+  y += 16;
+
+  // Totals block
+  const rows = invoiceTotalsRows(input);
+  if (y + rows.length * 18 + 20 > H - M - 20) {
+    doc.addPage();
+    y = M;
+  }
+  for (const r of rows) {
+    const balance = r.label === 'Balance due';
+    doc.setFont('helvetica', r.strong ? 'bold' : 'normal');
+    doc.setFontSize(balance ? 13 : 10);
+    doc.setTextColor(...(balance ? accent : INK));
+    doc.text(pdfSafe(r.label), W - M - 200, y);
+    doc.text(pdfSafe(r.value), W - M, y, { align: 'right' });
+    y += balance ? 22 : 17;
+  }
+  y += 10;
+
+  const section = (title: string, body: string) => {
+    if (!body.trim()) return;
+    const ls = doc.splitTextToSize(pdfSafe(body), W - 2 * M) as string[];
+    if (y + 18 + ls.length * 13 > H - M - 20) {
+      doc.addPage();
+      y = M;
+    }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(...INK);
+    doc.text(title, M, y);
+    y += 15;
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(...MUTED);
+    for (const l of ls) {
+      doc.text(l, M, y);
+      y += 13;
+    }
+    y += 10;
+  };
+  section('Payment instructions', input.invoice.paymentInstructions || input.issuer.paymentInstructions || '');
+  if (input.invoice.dueDate) section('Due date', `Please pay ${formatMoney(input.totals.balance, cur)} by ${formatLongDate(input.invoice.dueDate)}.`);
+  section('Notes', input.invoice.notes || '');
+
+  footer(doc, `${input.issuer.businessName} - Invoice ${number}`, M);
+  return toBytes(doc);
+}
+
+const esc = (s: string | null | undefined) =>
+  (s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
+const nl2br = (s: string) => esc(s).replace(/\n/g, '<br>');
+
+/** Standalone printable HTML invoice (Fyrway invoice look), safe-escaped. */
+export function invoiceHtml(input: InvoiceDocInput): string {
+  const cur = input.invoice.currency;
+  const number = input.invoice.number || 'DRAFT';
+  const accent = /^#[0-9a-f]{6}$/i.test(input.issuer.accentColor ?? '') ? (input.issuer.accentColor as string) : '#9F342E';
+  const logo = input.issuer.logoDataUrl && imageFormat(input.issuer.logoDataUrl) && /^[A-Za-z0-9+/=:;,.\-]+$/.test(input.issuer.logoDataUrl)
+    ? `<img class="logo" src="${esc(input.issuer.logoDataUrl)}" alt="${esc(input.issuer.businessName)} logo">`
+    : `<strong class="brand">${esc(input.issuer.businessName)}</strong>`;
+  const party = (title: string, ls: string[]) => `<section><h2>${esc(title)}</h2>${ls.map(esc).join('<br>')}</section>`;
+  const lines = sortedLines(input)
+    .map((l) => {
+      const disc = l.discountPercent && parseDecimal(l.discountPercent, 4) !== 0n ? `${esc(l.discountPercent)}%` : '';
+      return `<tr><td>${nl2br(l.description)}</td><td class="n">${esc(l.quantity)}</td><td class="n">${esc(formatMoney(l.unitRate, cur))}</td><td class="n">${disc}</td><td class="n">${esc(formatMoney(lineAmount(l), cur))}</td></tr>`;
+    })
+    .join('\n');
+  const totals = invoiceTotalsRows(input)
+    .map((r) => `<tr class="${r.label === 'Balance due' ? 'balance' : r.strong ? 'strong' : ''}"><th scope="row">${esc(r.label)}</th><td>${esc(r.value)}</td></tr>`)
+    .join('');
+  const instructions = input.invoice.paymentInstructions || input.issuer.paymentInstructions || '';
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Invoice ${esc(number)}</title>
+<style>
+:root{--ink:#211725;--cream:#FFF7EF;--muted:#675668;--border:#E8D9E2;--accent:${accent}}
+body{font:15px/1.55 "Open Sans",system-ui,sans-serif;background:var(--cream);color:var(--ink);margin:0;padding:24px}
+main{box-sizing:border-box;max-width:780px;margin:auto;background:#fff;border:1px solid var(--border);padding:clamp(24px,6vw,60px);border-radius:16px}
+header,dl{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.logo{max-height:44px;max-width:180px}.brand{color:var(--accent);font-size:1.3rem}
+.muted,small,dt{color:var(--muted)}h1{margin:28px 0 8px;font-size:2.5rem}h2{font-size:.95rem;margin:0 0 4px}
+dl{margin:0}dd{margin:0}.status{color:var(--accent);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.parties{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:24px;margin:24px 0}
+table{width:100%;border-collapse:collapse;text-align:left;margin-top:16px}th,td{padding:10px 7px;border-bottom:1px solid var(--border);vertical-align:top}
+thead th{background:var(--cream)}.n{text-align:right;white-space:nowrap}
+.totals{width:auto;margin-left:auto;min-width:300px}.totals th{font-weight:400}.totals td{text-align:right;white-space:nowrap}
+.totals .strong th,.totals .strong td{font-weight:700}.totals .balance th,.totals .balance td{font-weight:700;font-size:1.2rem;color:var(--accent)}
+@media print{body,main{padding:0;background:#fff}main{border:0;border-radius:0;max-width:none}}
+</style></head>
+<body><main>
+<header>${logo}<small>Invoice ${esc(number)} · <span class="status">${esc(input.statusLabel)}</span></small></header>
+<h1>Invoice</h1>
+<dl><div><dt>Issued</dt><dd>${esc(formatLongDate(input.invoice.issueDate))}</dd></div><div><dt>Payment due</dt><dd>${esc(formatLongDate(input.invoice.dueDate))}</dd></div><div><dt>Currency</dt><dd>${esc(cur)}</dd></div><div><dt>Status</dt><dd>${esc(input.statusLabel)}</dd></div></dl>
+<div class="parties">${party('From', partyLines({ name: input.issuer.businessName, contactName: input.issuer.contactName, address: input.issuer.address, email: input.issuer.email, phone: input.issuer.phone, taxId: input.issuer.taxId }))}${party('Bill to', partyLines(input.client))}${input.project ? party('Project', [input.project.name]) : ''}</div>
+<table><thead><tr><th scope="col">Description</th><th scope="col" class="n">Qty</th><th scope="col" class="n">Rate</th><th scope="col" class="n">Disc.</th><th scope="col" class="n">Amount</th></tr></thead>
+<tbody>
+${lines}
+</tbody></table>
+<table class="totals"><tbody>${totals}</tbody></table>
+${instructions.trim() ? `<h2>Payment instructions</h2><p class="muted">${nl2br(instructions)}</p>` : ''}
+${input.invoice.notes?.trim() ? `<h2>Notes</h2><p class="muted">${nl2br(input.invoice.notes)}</p>` : ''}
+</main></body></html>`;
+}
+
+// ------------------------------------------------------------------ generic table
+
+export interface TableColumn {
+  header: string;
+  /** Relative width (default 1). */
+  width?: number;
+  align?: 'left' | 'right' | 'center';
+}
+
+export interface TablePdfInput {
+  title: string;
+  subtitle?: string;
+  columns: readonly TableColumn[];
+  rows: readonly (readonly (string | number | null | undefined)[])[];
+  landscape?: boolean;
+}
+
+/** Paged, readable table PDF with the header row repeated on every page. */
+export function tablePdf(input: TablePdfInput, opts: PdfOptions = {}): Uint8Array {
+  const doc = newDoc(!!input.landscape, opts);
+  const W = doc.internal.pageSize.getWidth();
+  const H = doc.internal.pageSize.getHeight();
+  const M = 36;
+  const tw = W - 2 * M;
+  const total = input.columns.reduce((s, c) => s + (c.width ?? 1), 0) || 1;
+  const widths = input.columns.map((c) => ((c.width ?? 1) / total) * tw);
+  const xs: number[] = [];
+  let acc = M;
+  for (const w of widths) {
+    xs.push(acc);
+    acc += w;
+  }
+  let y = M;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(16);
+  doc.setTextColor(...INK);
+  doc.text(pdfSafe(input.title), M, y + 6);
+  y += 22;
+  if (input.subtitle) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(...MUTED);
+    doc.text(pdfSafe(input.subtitle), M, y);
+    y += 16;
+  }
+  const cellX = (i: number) => {
+    const a = input.columns[i]?.align ?? 'left';
+    const x = xs[i] as number;
+    const w = widths[i] as number;
+    return a === 'right' ? x + w - 4 : a === 'center' ? x + w / 2 : x + 4;
+  };
+  const drawHeader = () => {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    const hs = input.columns.map((c, i) => doc.splitTextToSize(pdfSafe(c.header), (widths[i] as number) - 8) as string[]);
+    const h = Math.max(...hs.map((x) => x.length)) * 11 + 8;
+    doc.setFillColor(...CREAM);
+    doc.rect(M, y, tw, h, 'F');
+    doc.setTextColor(...INK);
+    hs.forEach((ls, i) => ls.forEach((l, j) => doc.text(l, cellX(i), y + 13 + j * 11, { align: input.columns[i]?.align ?? 'left' })));
+    y += h;
+    doc.setFont('helvetica', 'normal');
+  };
+  drawHeader();
+  doc.setFontSize(9);
+  for (const row of input.rows) {
+    const cells = input.columns.map((_, i) => doc.splitTextToSize(pdfSafe(row[i] == null ? '' : String(row[i])), (widths[i] as number) - 8) as string[]);
+    const h = Math.max(1, ...cells.map((c) => c.length)) * 11 + 6;
+    if (y + h > H - M - 12) {
+      doc.addPage();
+      y = M;
+      drawHeader();
+      doc.setFontSize(9);
+    }
+    doc.setTextColor(...INK);
+    cells.forEach((ls, i) => ls.forEach((l, j) => doc.text(l, cellX(i), y + 11 + j * 11, { align: input.columns[i]?.align ?? 'left' })));
+    y += h;
+    doc.setDrawColor(...BORDER);
+    doc.setLineWidth(0.5);
+    doc.line(M, y, W - M, y);
+  }
+  if (input.rows.length === 0) {
+    doc.setTextColor(...MUTED);
+    doc.text('No rows', M + 4, y + 14);
+  }
+  footer(doc, input.title, M);
+  return toBytes(doc);
+}
+
+// ------------------------------------------------------------------ gantt
+
+export interface GanttPdfRow {
+  code: string;
+  title: string;
+  start?: string | null;
+  finish?: string | null;
+  /** 0..100 */
+  progress?: number;
+  critical?: boolean;
+  milestone?: boolean;
+  baselineStart?: string | null;
+  baselineFinish?: string | null;
+}
+
+export interface GanttPdfInput {
+  title: string;
+  subtitle?: string;
+  rows: readonly GanttPdfRow[];
+  from: string;
+  to: string;
+  today?: string | null;
+}
+
+const dayNo = (d: string): number | null => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d);
+  return m ? Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86_400_000) : null;
+};
+const fromDayNo = (n: number) => new Date(n * 86_400_000);
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Landscape Gantt chart: table columns on the left, bars on a timeline. Paged by rows. */
+export function ganttPdf(input: GanttPdfInput, opts: PdfOptions = {}): Uint8Array {
+  const doc = newDoc(true, opts);
+  const W = doc.internal.pageSize.getWidth();
+  const H = doc.internal.pageSize.getHeight();
+  const M = 32;
+  const labelW = 240;
+  const x0 = M + labelW;
+  const tlW = W - M - x0;
+  const f = dayNo(input.from);
+  const t = dayNo(input.to);
+  if (f === null || t === null || t < f) throw new RangeError('Invalid gantt range');
+  const days = t - f + 1;
+  const dayW = tlW / days;
+  const rowH = 18;
+  const headerH = 30;
+  const topY = M + (input.subtitle ? 44 : 30);
+  const bottom = H - M - 22;
+  const perPage = Math.max(1, Math.floor((bottom - topY - headerH) / rowH));
+  const xOf = (n: number) => x0 + (n - f) * dayW;
+  const pages = Math.max(1, Math.ceil(input.rows.length / perPage));
+
+  for (let p = 0; p < pages; p++) {
+    if (p > 0) doc.addPage();
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.setTextColor(...INK);
+    doc.text(pdfSafe(input.title), M, M + 6);
+    if (input.subtitle) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(...MUTED);
+      doc.text(pdfSafe(input.subtitle), M, M + 22);
+    }
+    // Timeline header: months on top, then days / weeks.
+    const gridRows = Math.max(1, Math.min(perPage, input.rows.length - p * perPage));
+    let y = topY;
+    doc.setFillColor(...CREAM);
+    doc.rect(M, y, W - 2 * M, headerH, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(...INK);
+    doc.text('Code', M + 4, y + 19);
+    doc.text('Task', M + 48, y + 19);
+    doc.setFont('helvetica', 'normal');
+    for (let n: number = f; n <= t; n++) {
+      const d = fromDayNo(n);
+      const x = xOf(n);
+      if (d.getUTCDate() === 1 || n === f) {
+        doc.setTextColor(...INK);
+        doc.text(`${SHORT_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`, x + 2, y + 10);
+        doc.setDrawColor(...MUTED);
+        doc.setLineWidth(0.5);
+        doc.line(x, y, x, y + headerH + gridRows * rowH);
+      }
+      const showDay = dayW >= 12 || (dayW >= 3 && d.getUTCDay() === 1);
+      if (showDay) {
+        doc.setTextColor(...MUTED);
+        doc.setFontSize(7);
+        doc.text(String(d.getUTCDate()), x + 1, y + 24);
+        doc.setFontSize(8);
+        doc.setDrawColor(...BORDER);
+        doc.setLineWidth(0.3);
+        doc.line(x, y + headerH, x, y + headerH + gridRows * rowH);
+      }
+    }
+    y += headerH;
+    const slice = input.rows.slice(p * perPage, (p + 1) * perPage);
+    slice.forEach((r, i) => {
+      const ry = y + i * rowH;
+      if (i % 2 === 1) {
+        doc.setFillColor(252, 249, 246);
+        doc.rect(M, ry, W - 2 * M, rowH, 'F');
+      }
+      doc.setFontSize(8);
+      doc.setTextColor(...(r.critical ? BLOCKED : INK));
+      doc.text(pdfSafe(r.code), M + 4, ry + 12);
+      const title = doc.splitTextToSize(pdfSafe(r.title + (r.critical ? ' (critical)' : '')), labelW - 52) as string[];
+      doc.text(`${title[0] ?? ''}${title.length > 1 ? '...' : ''}`, M + 48, ry + 12);
+      const s = r.start ? dayNo(r.start) : null;
+      const e = r.finish ? dayNo(r.finish) : s;
+      // Baseline (thin bar below)
+      const bs = r.baselineStart ? dayNo(r.baselineStart) : null;
+      const be = r.baselineFinish ? dayNo(r.baselineFinish) : bs;
+      if (bs !== null && be !== null && be >= f && bs <= t) {
+        const a = Math.max(bs, f);
+        const b = Math.min(be, t);
+        doc.setFillColor(...MUTED);
+        doc.rect(xOf(a), ry + 14, Math.max(1.5, (b - a + 1) * dayW), 2.5, 'F');
+      }
+      if (s === null || e === null) {
+        doc.setTextColor(...MUTED);
+        doc.text('unscheduled', x0 + 4, ry + 12);
+        return;
+      }
+      if (e < f || s > t) return;
+      const a = Math.max(s, f);
+      const b = Math.min(e, t);
+      if (r.milestone) {
+        const cx = xOf(a) + dayW / 2;
+        const cy = ry + 8;
+        const k = 5;
+        doc.setFillColor(...(r.critical ? BLOCKED : INK));
+        doc.triangle(cx - k, cy, cx, cy - k, cx + k, cy, 'F');
+        doc.triangle(cx - k, cy, cx, cy + k, cx + k, cy, 'F');
+        return;
+      }
+      const bx = xOf(a);
+      const bw = Math.max(2, (b - a + 1) * dayW);
+      const fg = r.critical ? BLOCKED : ACTIVE;
+      const bg = r.critical ? BLOCKED_BG : ACTIVE_BG;
+      doc.setFillColor(...bg);
+      doc.setDrawColor(...fg);
+      doc.setLineWidth(0.6);
+      doc.rect(bx, ry + 3, bw, 10, 'FD');
+      const prog = Math.max(0, Math.min(100, r.progress ?? 0));
+      if (prog > 0) {
+        doc.setFillColor(...fg);
+        doc.rect(bx, ry + 3, (bw * prog) / 100, 10, 'F');
+      }
+    });
+    // Today marker
+    const td = input.today ? dayNo(input.today) : null;
+    if (td !== null && td >= f && td <= t) {
+      const x = xOf(td) + dayW / 2;
+      doc.setDrawColor(...EMBER);
+      doc.setLineWidth(1);
+      doc.setLineDashPattern([3, 2], 0);
+      doc.line(x, topY, x, y + Math.max(1, slice.length) * rowH);
+      doc.setLineDashPattern([], 0);
+      doc.setFontSize(7);
+      doc.setTextColor(...EMBER);
+      doc.text('Today', x + 2, topY - 2);
+    }
+    // Legend
+    doc.setFontSize(7);
+    doc.setTextColor(...MUTED);
+    doc.text('Bar = planned dates (filled part = progress)  |  red = critical path  |  diamond = milestone  |  thin grey bar = baseline  |  dashed line = today', M, H - M - 8);
+  }
+  footer(doc, `${input.title} - ${input.from} to ${input.to}`, M);
+  return toBytes(doc);
+}
+
+// ------------------------------------------------------------------ image
+
+export interface ImagePdfInput {
+  title: string;
+  pngDataUrl: string;
+  /** Source pixel size (used for aspect ratio). */
+  width: number;
+  height: number;
+}
+
+/** Single-page PDF of a sketch/image, fitted to A4 in the matching orientation. */
+export function imagePdf(input: ImagePdfInput, opts: PdfOptions = {}): Uint8Array {
+  const fmt = imageFormat(input.pngDataUrl);
+  if (!fmt) throw new TypeError('Expected a PNG or JPEG data URL');
+  const landscape = input.width > input.height;
+  const doc = newDoc(landscape, opts);
+  const W = doc.internal.pageSize.getWidth();
+  const H = doc.internal.pageSize.getHeight();
+  const M = 36;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.setTextColor(...INK);
+  doc.text(pdfSafe(input.title), M, M + 6);
+  const top = M + 22;
+  const availW = W - 2 * M;
+  const availH = H - top - M;
+  const scale = Math.min(availW / Math.max(1, input.width), availH / Math.max(1, input.height));
+  const w = input.width * scale;
+  const h = input.height * scale;
+  doc.setDrawColor(...BORDER);
+  doc.rect(M + (availW - w) / 2, top, w, h, 'S');
+  doc.addImage(input.pngDataUrl, fmt, M + (availW - w) / 2, top, w, h);
+  return toBytes(doc);
+}

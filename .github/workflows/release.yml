@@ -1,0 +1,164 @@
+name: Release
+
+# Tag-triggered packaging. Signing and publishing run in protected environments whose
+# secrets are configured by a maintainer (see docs/release.md). Nothing is published
+# unless the `release` environment approves it.
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Existing tag to package (e.g. v1.0.0)', required: true }
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Build shared client
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.tag || github.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: client/package-lock.json }
+      - run: cd client && npm ci && npx vitest run && npx ng build
+        env: { FYRWAY_API_BASE_URL: '${{ vars.FYRWAY_API_BASE_URL }}' }
+      - uses: actions/upload-artifact@v4
+        with: { name: web, path: client/dist/client/browser, retention-days: 3 }
+
+  android:
+    name: Android signed APK
+    needs: web
+    runs-on: ubuntu-24.04
+    environment: android-signing
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.tag || github.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: client/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/download-artifact@v4
+        with: { name: web, path: client/dist/client/browser }
+      - name: Restore release keystore (same key + appId for every release)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::ANDROID_KEYSTORE_BASE64 secret missing"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/signing"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/signing/fyrway-release.jks"
+          cat > "$RUNNER_TEMP/signing/keystore.properties" <<PROPS
+          storeFile=$RUNNER_TEMP/signing/fyrway-release.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          PROPS
+          echo "FYRWAY_KEYSTORE_PROPERTIES=$RUNNER_TEMP/signing/keystore.properties" >> "$GITHUB_ENV"
+      - run: cd client && npm ci && npx cap sync android
+      - run: cd client/android && ./gradlew --no-daemon assembleRelease bundleRelease
+      - name: Collect and verify
+        run: |
+          mkdir -p out
+          cp client/android/app/build/outputs/apk/release/app-release.apk out/Fyrway-Android.apk
+          cp client/android/app/build/outputs/bundle/release/app-release.aab out/Fyrway-Android.aab
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs -v out/Fyrway-Android.apk
+          "$BT/aapt2" dump badging out/Fyrway-Android.apk | head -3
+          rm -rf "$RUNNER_TEMP/signing"
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: out/, retention-days: 7 }
+
+  macos:
+    name: macOS arm64 DMG (Developer ID + notarization)
+    needs: web
+    runs-on: macos-15
+    environment: apple-signing
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.tag || github.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - uses: actions/download-artifact@v4
+        with: { name: web, path: client/dist/client/browser }
+      - run: cd desktop && npm ci && npm run dist:mac
+        env:
+          CSC_LINK: ${{ secrets.MAC_DEVELOPER_ID_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          FYRWAY_REQUIRE_NOTARIZATION: '1'
+      - name: Verify architecture, signature, notarization ticket, Gatekeeper
+        run: |
+          DMG=$(ls desktop/release/Fyrway-macOS-arm64.dmg)
+          hdiutil attach "$DMG" -mountpoint /tmp/fyr -nobrowse
+          lipo -archs /tmp/fyr/Fyrway.app/Contents/MacOS/Fyrway | grep -qx arm64
+          codesign --verify --deep --strict --verbose=2 /tmp/fyr/Fyrway.app
+          spctl --assess --type execute --verbose /tmp/fyr/Fyrway.app
+          hdiutil detach /tmp/fyr
+          xcrun stapler validate "$DMG"
+          mkdir -p out && cp "$DMG" out/
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: out/, retention-days: 7 }
+
+  ios:
+    name: iOS archive → TestFlight
+    needs: web
+    runs-on: macos-15
+    environment: apple-signing
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.tag || github.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: client/package-lock.json }
+      - uses: actions/download-artifact@v4
+        with: { name: web, path: client/dist/client/browser }
+      - run: cd client && npm ci && npx cap sync ios
+      - name: Archive and upload to TestFlight (requires App Store Connect API key)
+        env:
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: ./scripts/testflight-upload.sh
+
+  publish:
+    name: Publish GitHub release
+    needs: [android, macos]
+    runs-on: ubuntu-24.04
+    environment: release   # protected: requires maintainer approval
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.tag || github.ref }}' }
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Verify exact asset names and write checksums
+        run: |
+          cd dist
+          for f in Fyrway-Android.apk Fyrway-macOS-arm64.dmg; do test -f "$f" || { echo "::error::missing $f"; exit 1; }; done
+          sha256sum Fyrway-Android.apk Fyrway-macOS-arm64.dmg Fyrway-Android.aab > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create release (stable tags → latest; -beta/-rc tags → prerelease)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          PRE=""; case "$TAG" in *-beta*|*-rc*|*-alpha*) PRE="--prerelease";; esac
+          NOTES="docs/release-notes/${TAG}.md"; test -f "$NOTES" || NOTES=CHANGELOG.md
+          gh release create "$TAG" $PRE --title "Fyrway $TAG" --notes-file "$NOTES" \
+            dist/Fyrway-Android.apk dist/Fyrway-macOS-arm64.dmg dist/Fyrway-Android.aab dist/SHA256SUMS.txt
+
+  verify:
+    name: Verify published downloads
+    needs: publish
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve README links and compare checksums
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: ./scripts/verify-release.sh "${{ github.repository }}" "${{ inputs.tag || github.ref_name }}"
