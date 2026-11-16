@@ -239,7 +239,7 @@ test.describe('Notebooks', () => {
     await editorOf(page).getByLabel('Note', { exact: true }).fill('Consent forms stored offline.');
     await expectSaved(page);
     await page.reload();
-    await expect(editorOf(page).getByLabel('Note', { exact: true })).toHaveValue('Consent forms stored offline.');
+    await expect(editorOf(page).getByLabel('Note', { exact: true })).toHaveText('Consent forms stored offline.');
     await net.goOnline();
     expect(page.url()).toBe(url);
   });

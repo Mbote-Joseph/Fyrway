@@ -43,6 +43,8 @@
   --fyr-sticky-lilac: #E7DAEC;
   --fyr-sticky-cream: #FFF7EF;
   --fyr-sticky-text: #211725;
+  --fyr-note-red: #B42318; --fyr-note-orange: #B54708; --fyr-note-green: #067647; --fyr-note-blue: #1D4ED8; --fyr-note-purple: #6941C6; --fyr-note-grey: #5D5261;
+  --fyr-note-hl-yellow: #FFE58A; --fyr-note-hl-green: #CDEFD9; --fyr-note-hl-blue: #D6E4FF; --fyr-note-hl-pink: #FCDDEC; --fyr-note-hl-orange: #FFDCC2;
   color-scheme: light;
 }
 
@@ -78,6 +80,8 @@
   --fyr-sticky-lilac: #DDCDE0;
   --fyr-sticky-cream: #FFF7EF;
   --fyr-sticky-text: #211725;
+  --fyr-note-red: #FFA39E; --fyr-note-orange: #FFC48A; --fyr-note-green: #8FE0B5; --fyr-note-blue: #A8C4FF; --fyr-note-purple: #CDB8FF; --fyr-note-grey: #CFC2D2;
+  --fyr-note-hl-yellow: #5C4A12; --fyr-note-hl-green: #1F4A35; --fyr-note-hl-blue: #263C66; --fyr-note-hl-pink: #5A2843; --fyr-note-hl-orange: #5C3519;
   color-scheme: dark;
 }
 
@@ -288,3 +292,28 @@ dialog.fy-dialog .dialog-actions { display: flex; justify-content: flex-end; gap
 /* "More details" disclosure for optional fields (task page, project forms). */
 details.more { border-top: 1px solid var(--fyr-border); padding-top: var(--fyr-space-8); }
 details.more > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; gap: 6px; font-weight: 600; }
+
+/* Rich text (typed notes). The editor DOM is created by TipTap, so these are global. */
+.rt-content { outline: none; min-height: 216px; line-height: 1.6; color: var(--fyr-text); overflow-wrap: anywhere; font-size: 1rem; }
+.rt-content > * + * { margin-top: 0.6em; }
+.rt-content p { margin: 0; }
+.rt-content h1, .rt-content h2, .rt-content h3 { line-height: 1.25; margin: 0.9em 0 0.3em; }
+.rt-content h1 { font-size: 1.75rem; } .rt-content h2 { font-size: 1.375rem; } .rt-content h3 { font-size: 1.125rem; }
+.rt-content > :first-child { margin-top: 0; }
+.rt-content ul, .rt-content ol { padding-left: 1.5em; margin: 0.4em 0; }
+.rt-content li > p { margin: 0; }
+.rt-content ul[data-type='taskList'] { list-style: none; padding-left: 0.25em; }
+.rt-content ul[data-type='taskList'] li { display: flex; gap: 0.5em; align-items: flex-start; }
+.rt-content ul[data-type='taskList'] li > label { flex: none; margin-top: 0.2em; }
+.rt-content ul[data-type='taskList'] li > label input { width: 18px; height: 18px; accent-color: var(--fyr-action); }
+.rt-content ul[data-type='taskList'] li > div { flex: 1; min-width: 0; }
+.rt-content ul[data-type='taskList'] li[data-checked='true'] > div { color: var(--fyr-text-muted); text-decoration: line-through; }
+.rt-content blockquote { margin: 0.6em 0; padding: 0.2em 0 0.2em 1em; border-left: 3px solid var(--fyr-brand-accent); color: var(--fyr-text-muted); }
+.rt-content code { font-family: var(--fyr-font-numeric); font-size: 0.9em; background: var(--fyr-surface-2); border-radius: 4px; padding: 0.1em 0.3em; }
+.rt-content pre { font-family: var(--fyr-font-numeric); background: var(--fyr-surface-2); border-radius: 8px; padding: 0.75em 1em; overflow-x: auto; }
+.rt-content pre code { background: none; padding: 0; font-size: 0.875rem; }
+.rt-content hr { border: 0; border-top: 1px solid var(--fyr-border); margin: 1em 0; }
+.rt-content a { color: var(--fyr-active); text-decoration: underline; }
+.rt-content mark { background: var(--fyr-note-hl-yellow); color: inherit; border-radius: 2px; padding: 0 1px; }
+.rt-content p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--fyr-text-muted); float: left; height: 0; pointer-events: none; }
+.rt-content .ProseMirror-selectednode { outline: 2px solid var(--fyr-focus); }

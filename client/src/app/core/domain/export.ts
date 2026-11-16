@@ -9,6 +9,7 @@
 import { jsPDF } from 'jspdf';
 import type { Invoice, InvoiceLine, InvoiceTotals, IssuerDetails, Client } from '../model/types';
 import { formatMoney, lineAmount, parseDecimal } from './money';
+import type { RichBlock, RichRun } from './rich-text';
 
 export interface PdfOptions {
   /** Deflate content streams (default true). Tests use false to search text. */
@@ -691,6 +692,10 @@ export interface NoteDocInput {
   context?: string | null;
   /** ISO instant of the last edit. */
   updatedAt?: string | null;
+  /** Formatted note: Markdown body (replaces `body` in the Markdown export). */
+  richMarkdown?: string | null;
+  /** Formatted note: styled blocks (replaces `body` in the PDF export). */
+  richBlocks?: readonly RichBlock[] | null;
 }
 
 /** Markdown export of a typed or sticky note (body is already Markdown/plain text). */
@@ -702,7 +707,7 @@ export function noteMarkdown(input: NoteDocInput): string {
   if (input.tags?.length) meta.push(input.tags.map((t) => `#${t}`).join(' '));
   const parts = [`# ${title.replace(/\n+/g, ' ')}`];
   if (meta.length) parts.push(`_${meta.join(' · ')}_`);
-  parts.push(input.body.replace(/\r\n?/g, '\n').trimEnd());
+  parts.push((input.richMarkdown ?? input.body).replace(/\r\n?/g, '\n').trimEnd());
   return parts.join('\n\n') + '\n';
 }
 
@@ -737,6 +742,11 @@ export function notePdf(input: NoteDocInput, opts: PdfOptions = {}): Uint8Array 
   doc.setDrawColor(...BORDER);
   doc.line(M, y + 4, W - M, y + 4);
   y += 20;
+  if (input.richBlocks?.length) {
+    renderRichBlocks(doc, input.richBlocks, M, y, tw, H);
+    footer(doc, title, M);
+    return toBytes(doc);
+  }
   doc.setFontSize(11);
   doc.setTextColor(...INK);
   const lh = 15;
@@ -754,4 +764,155 @@ export function notePdf(input: NoteDocInput, opts: PdfOptions = {}): Uint8Array 
   }
   footer(doc, title, M);
   return toBytes(doc);
+}
+
+// ------------------------------------------------------------------ formatted note body
+
+const BASE_PT: Record<RichBlock['kind'], number> = { p: 11, h1: 18, h2: 15, h3: 13, code: 9.5, hr: 11 };
+
+function runFont(r: RichRun, heading: boolean): [string, string] {
+  const family = r.code ? 'courier' : r.family === 'serif' ? 'times' : r.family === 'mono' ? 'courier' : 'helvetica';
+  const bold = r.bold || heading;
+  const style = bold && r.italic ? 'bolditalic' : bold ? 'bold' : r.italic ? 'italic' : 'normal';
+  return [family, style];
+}
+
+interface Piece {
+  text: string;
+  run: RichRun;
+  pt: number;
+  w: number;
+}
+
+/**
+ * Lay out styled blocks: word wrap across runs, per-run font/size/colour/highlight,
+ * underline and strike lines, link annotations, list markers, quote bars, alignment.
+ */
+function renderRichBlocks(doc: jsPDF, blocks: readonly RichBlock[], M: number, startY: number, tw: number, H: number): number {
+  let y = startY;
+  const INDENT = 18;
+  const newPageIfNeeded = (h: number) => {
+    if (y + h > H - M) {
+      doc.addPage();
+      y = M;
+    }
+  };
+  for (const b of blocks) {
+    if (b.kind === 'hr') {
+      newPageIfNeeded(14);
+      doc.setDrawColor(...BORDER);
+      doc.line(M + b.indent * INDENT, y + 6, M + tw, y + 6);
+      y += 14;
+      continue;
+    }
+    const heading = b.kind === 'h1' || b.kind === 'h2' || b.kind === 'h3';
+    if (heading) y += 6;
+    const base = BASE_PT[b.kind];
+    const left = M + (b.indent + (b.quote ? 1 : 0)) * INDENT + (b.marker ? 16 : 0);
+    const avail = M + tw - left;
+    // Measure pieces (words and the spaces between them).
+    const pieces: Piece[] = [];
+    const runs = b.runs.length ? b.runs : [{ text: ' ' }];
+    for (const run of runs) {
+      const r = b.kind === 'code' ? { ...run, code: true } : run;
+      const pt = r.size ? Math.round(((r.size * base) / 16) * 10) / 10 : base;
+      const [fam, style] = runFont(r, heading);
+      doc.setFont(fam, style);
+      doc.setFontSize(pt);
+      const text = pdfSafe(r.text);
+      for (const part of text.split(/(\n|\s+)/)) {
+        if (!part) continue;
+        pieces.push({ text: part, run: r, pt, w: part === '\n' ? 0 : doc.getTextWidth(part) });
+      }
+    }
+    // Break into lines.
+    const lines: Piece[][] = [[]];
+    let lw = 0;
+    for (const p of pieces) {
+      let line = lines[lines.length - 1];
+      if (p.text === '\n') {
+        lines.push([]);
+        lw = 0;
+        continue;
+      }
+      const isSpace = /^\s+$/.test(p.text);
+      if (isSpace && !line.length) continue;
+      if (lw + p.w > avail && line.length && !isSpace) {
+        while (line.length && /^\s+$/.test(line[line.length - 1].text)) lw -= line.pop()!.w;
+        lines.push([]);
+        line = lines[lines.length - 1];
+        lw = 0;
+      }
+      if (b.kind !== 'code' && p.w > avail && !isSpace) {
+        // A single word wider than the line: hard-split by characters.
+        let chunk = '';
+        for (const ch of p.text) {
+          doc.setFontSize(p.pt);
+          if (doc.getTextWidth(chunk + ch) > avail && chunk) {
+            line.push({ ...p, text: chunk, w: doc.getTextWidth(chunk) });
+            lines.push([]);
+            line = lines[lines.length - 1];
+            chunk = '';
+          }
+          chunk += ch;
+        }
+        p.text = chunk;
+        p.w = doc.getTextWidth(chunk);
+        lw = 0;
+      }
+      line.push(p);
+      lw += p.w;
+    }
+    if (b.kind === 'code') {
+      const h = lines.length * base * 1.35 + 8;
+      newPageIfNeeded(Math.min(h, H - 2 * M));
+      doc.setFillColor(...CREAM);
+      doc.rect(left - 4, y, avail + 8, Math.min(h, H - M - y), 'F');
+      y += 4;
+    }
+    lines.forEach((line, li) => {
+      while (line.length && /^\s+$/.test(line[line.length - 1].text)) line.pop();
+      const pt = Math.max(base, ...line.map((p) => p.pt));
+      const lh = pt * 1.35;
+      newPageIfNeeded(lh);
+      const width = line.reduce((s, p) => s + p.w, 0);
+      let x = left + (b.align === 'center' ? (avail - width) / 2 : b.align === 'right' ? avail - width : 0);
+      const baseline = y + pt;
+      if (b.quote) {
+        doc.setDrawColor(...BORDER);
+        doc.setLineWidth(2);
+        doc.line(M + b.indent * INDENT + 4, y, M + b.indent * INDENT + 4, y + lh);
+        doc.setLineWidth(0.5);
+      }
+      if (li === 0 && b.marker) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(base);
+        doc.setTextColor(...INK);
+        doc.text(b.marker, left - 16, baseline);
+      }
+      for (const p of line) {
+        const [fam, style] = runFont(p.run, heading);
+        doc.setFont(fam, style);
+        doc.setFontSize(p.pt);
+        if (p.run.highlight) {
+          doc.setFillColor(...p.run.highlight);
+          doc.rect(x, baseline - p.pt * 0.85, p.w, p.pt * 1.1, 'F');
+        }
+        const color: RGB = p.run.color ?? (p.run.href ? ACTIVE : b.quote ? MUTED : INK);
+        doc.setTextColor(...color);
+        doc.text(p.text, x, baseline);
+        doc.setDrawColor(...color);
+        doc.setLineWidth(0.6);
+        if ((p.run.underline || p.run.href) && !/^\s+$/.test(p.text)) doc.line(x, baseline + 1.5, x + p.w, baseline + 1.5);
+        if (p.run.strike) doc.line(x, baseline - p.pt * 0.3, x + p.w, baseline - p.pt * 0.3);
+        if (p.run.href) doc.link(x, baseline - p.pt, p.w, p.pt * 1.2, { url: p.run.href });
+        x += p.w;
+      }
+      y += lh;
+    });
+    doc.setLineWidth(0.5);
+    y += b.kind === 'code' ? 10 : heading ? 4 : 6;
+  }
+  doc.setTextColor(...INK);
+  return y;
 }

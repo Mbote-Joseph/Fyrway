@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { StoreService } from '../../core/data/store.service';
@@ -10,6 +10,8 @@ import { noteMarkdown, notePdf, type NoteDocInput } from '../../core/domain/expo
 import { formatDateTime } from '../../shared/util/format';
 import { KIND_LABELS, NotesService, STICKY_COLORS, noteTitle } from './notes.service';
 import { SketchCanvasComponent } from './sketch-canvas.component';
+import { RichTextEditorComponent, type RichTextChange } from '../../shared/ui/rich-text-editor.component';
+import { plainToRichHtml, richToBlocks, richToMarkdown } from '../../core/domain/rich-text';
 import { previewDataUrl } from './sketch-render';
 import { formatBytes, parseTags } from './stroke-utils';
 
@@ -18,6 +20,7 @@ const DEBOUNCE_MS = 600;
 interface Draft {
   title: string;
   body: string;
+  bodyHtml: string | null;
   tags: string;
   transcription: string;
 }
@@ -25,7 +28,7 @@ interface Draft {
 /** Editor for one note of any kind, with debounced autosave and a "Saved" indicator. */
 @Component({
   selector: 'fy-note-editor',
-  imports: [FormsModule, RouterLink, IconComponent, SketchCanvasComponent],
+  imports: [FormsModule, RouterLink, IconComponent, SketchCanvasComponent, RichTextEditorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
   @if (note(); as n) {
@@ -68,9 +71,9 @@ interface Draft {
       @switch (n.kind) {
         @case ('text') {
           <div class="field">
-            <label [for]="uid + '-body'">Note</label>
-            <textarea [id]="uid + '-body'" class="textarea body" rows="10" [ngModel]="draft().body" (ngModelChange)="edit({ body: $event })" name="body"
-                      placeholder="Write in plain text. Lines starting with - become bullets, # a heading."></textarea>
+            <span class="label" [id]="uid + '-body-label'">Note</span>
+            <fy-rich-text [html]="richHtml()" label="Note" [labelId]="uid + '-body-label'" (changed)="richChanged($event)"
+                          [placeholder]="'Write your note. Format with the toolbar or ' + mod + 'B, ' + mod + 'I, ' + mod + 'U.'" />
           </div>
         }
         @case ('sticky') {
@@ -150,7 +153,6 @@ interface Draft {
     <p class="muted">This note no longer exists.</p>
   }`,
   styles: [`
-    .body { min-height: 220px; font-family: inherit; line-height: 1.5; }
     .sticky { color: var(--fyr-sticky-text); border: 0; }
     .save-state { color: var(--fyr-complete); }
     .save-state.pending { color: var(--fyr-text-muted); }
@@ -172,7 +174,15 @@ export class NoteEditorComponent {
   protected readonly uid = 'ne-' + Math.random().toString(36).slice(2, 8);
   protected readonly colors = STICKY_COLORS;
   protected readonly note = computed(() => this.store.get('note', this.noteId()));
-  protected readonly draft = signal<Draft>({ title: '', body: '', tags: '', transcription: '' });
+  protected readonly draft = signal<Draft>({ title: '', body: '', bodyHtml: null, tags: '', transcription: '' });
+  private readonly rich = viewChild(RichTextEditorComponent);
+  protected readonly mod = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl+';
+  /** HTML for the editor: the stored formatted body, else the older plain text converted once. */
+  protected readonly richHtml = computed(() => {
+    const n = this.note();
+    if (!n || n.kind !== 'text') return '';
+    return n.bodyHtml ?? (n.body ? plainToRichHtml(n.body) : '');
+  });
   protected readonly state = signal<'saved' | 'pending' | 'saving'>('saved');
   protected readonly stateLabel = computed(() => ({ saved: 'Saved', pending: 'Unsaved changes', saving: 'Saving…' })[this.state()]);
 
@@ -209,7 +219,7 @@ export class NoteEditorComponent {
       this.noteId();
       const n = untracked(() => this.note());
       this.flush();
-      this.draft.set({ title: n?.title ?? '', body: n?.body ?? '', tags: (n?.tags ?? []).join(', '), transcription: n?.transcription ?? '' });
+      this.draft.set({ title: n?.title ?? '', body: n?.body ?? '', bodyHtml: n?.bodyHtml ?? null, tags: (n?.tags ?? []).join(', '), transcription: n?.transcription ?? '' });
       this.state.set('saved');
     });
     // Save pending edits when the page is hidden or unloaded (reload, app switch, tab close).
@@ -227,6 +237,10 @@ export class NoteEditorComponent {
     this.draft.update((d) => ({ ...d, ...patch }));
     this.dirty = { ...this.dirty, ...patch };
     this.schedule();
+  }
+
+  protected richChanged(e: RichTextChange) {
+    this.edit({ body: e.text, bodyHtml: e.html });
   }
 
   protected sketchChanged(s: SketchData) {
@@ -253,6 +267,7 @@ export class NoteEditorComponent {
     const patch: Partial<Note> = {};
     if (d.title !== undefined) patch.title = d.title;
     if (d.body !== undefined) patch.body = d.body;
+    if (d.bodyHtml !== undefined) patch.bodyHtml = d.bodyHtml || null;
     if (d.tags !== undefined) patch.tags = parseTags(d.tags);
     if (d.transcription !== undefined) patch.transcription = d.transcription.trim() || null;
     if (sketch) {
@@ -311,7 +326,17 @@ export class NoteEditorComponent {
     const cur = this.store.get('note', n.id) ?? n;
     const project = cur.projectId ? this.store.get('project', cur.projectId)?.name : null;
     const title = cur.kind === 'sticky' ? noteTitle({ ...cur, body: d.body }) : d.title.trim() || noteTitle(cur);
-    return { title, body: d.body, kind: cur.kind === 'sticky' ? 'sticky' : 'text', tags: parseTags(d.tags), context: project ?? null, updatedAt: cur.updatedAt };
+    const json = cur.kind === 'text' ? this.rich()?.json() : null;
+    return {
+      title,
+      body: d.body,
+      kind: cur.kind === 'sticky' ? 'sticky' : 'text',
+      tags: parseTags(d.tags),
+      context: project ?? null,
+      updatedAt: cur.updatedAt,
+      richMarkdown: json ? richToMarkdown(json) : null,
+      richBlocks: json ? richToBlocks(json) : null,
+    };
   }
   private fileBase(title: string) {
     return title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'note';

@@ -264,7 +264,9 @@ test('export a typed note and a sticky note as Markdown and PDF', async ({ page 
   await openApp(page, '/notes');
   await page.getByRole('button', { name: 'New note', exact: true }).click();
   await page.getByLabel('Title', { exact: true }).fill('Supervisor meeting');
-  await page.getByLabel('Note', { exact: true }).fill('- Trim chapter 2\n- Send draft Friday');
+  // Typing "- " starts a bulleted list, as in other editors.
+  await page.getByLabel('Note', { exact: true }).click();
+  await page.keyboard.type('- Trim chapter 2\nSend draft Friday');
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   const md = await readDownload(page, () => page.getByRole('button', { name: 'Export Supervisor meeting as Markdown' }).click());
   expect(md.name).toBe('supervisor-meeting.md');

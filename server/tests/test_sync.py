@@ -219,3 +219,13 @@ def test_push_limits(owner, workspace, settings):
     too_many = [docs.op("note", docs.note_doc(workspace.pk)) for _ in range(settings.SYNC_MAX_OPS_PER_PUSH + 1)]
     resp = owner.post("/api/sync/push", {"workspaceId": str(workspace.pk), "ops": too_many})
     assert resp.status_code == 400
+
+
+def test_note_with_formatted_body_round_trips(owner, workspace):
+    """Typed notes carry sanitised editor HTML in bodyHtml next to the plain-text body."""
+    html = '<h1>Plan</h1><p><strong>Bold</strong> <span style="color: var(--fyr-note-red)">red</span></p>'
+    note = {**docs.note_doc(workspace.pk), "body": "Plan\nBold red", "bodyHtml": html}
+    owner.push_ok(workspace.pk, docs.op("note", note))
+    assert SyncRecord.objects.get(record_id=note["id"]).data["bodyHtml"] == html
+    [res] = owner.push(workspace.pk, [docs.op("note", {**docs.note_doc(workspace.pk), "bodyHtml": 42})])
+    assert res["status"] == "rejected" and "bodyHtml" in res["error"]

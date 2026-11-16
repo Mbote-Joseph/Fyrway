@@ -393,7 +393,10 @@ export interface Note extends BaseRecord {
   taskId?: UUID | null;
   kind: NoteKind;
   title: string;
+  /** Plain text (search, excerpts, sticky notes, older clients). */
   body: string;
+  /** Formatted body of a typed note (sanitised editor HTML); null = plain `body` only. */
+  bodyHtml?: string | null;
   color: StickyColor;
   tags: string[];
   pinned: boolean;

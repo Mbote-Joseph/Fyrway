@@ -258,7 +258,7 @@ SCHEMAS: dict[str, dict] = {
     },
     "note": {
         "projectId": "uuid?", "taskId": "uuid?", "kind": E("text", "sticky", "sketch"), "title": "str",
-        "body": "str", "color": E("glow", "ember", "mint", "sky", "lilac", "cream"), "tags": "list",
+        "body": "str", "bodyHtml": "str?", "color": E("glow", "ember", "mint", "sky", "lilac", "cream"), "tags": "list",
         "pinned": "bool", "layout": "dict?", "sketch": "dict?", "previewDataUrl": "str?",
         "transcription": "str?", "linkedTaskIds": "list", "attachmentIds": "list", "rev": F("int", lo=0),
         "conflictOf": "uuid?", "demo": "bool?",
