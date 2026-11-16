@@ -8,6 +8,7 @@ First complete build. It is not published yet; see the release status in the REA
 
 - Local-first Angular 20 client: Today, Inbox, Projects, Calendar, Notes, Clients, Invoices, Reports, Settings, Search, Learning.
 - Five project templates (Freelance, Thesis, Senior project, Side project, Personal). Phases can be edited before a project is created.
+- Simple tasks: a new project only gets the tasks you add, each just a name, due date and urgency. Template tasks are opt-in suggestions, and adding a task inside a project asks for the same three things.
 - Requirements register with paste, TXT, MD, DOCX and PDF import, a review step and traceability. AI suggestions are optional and only sent after you approve.
 - WBS and Gantt built from the same data. FS/SS/FF/SF dependencies with lag, working-day calendars, critical path, baselines, reschedule preview, and CSV/PDF export.
 - Three Ways workflow: WIP policies with a logged override, "why next" ranking, feedback tracking, retrospectives, decisions, lessons, experiments, and a flow report.
