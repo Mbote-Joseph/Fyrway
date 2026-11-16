@@ -1,0 +1,28 @@
+[project]
+name = "fyrway-server"
+version = "1.0.0"
+requires-python = ">=3.13"
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "fyrway.settings.test"
+python_files = ["test_*.py"]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+filterwarnings = ["error::RuntimeWarning"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = [".venv", "*/migrations/*", "staticfiles", "media"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "DJ", "C4", "SIM", "RUF"]
+ignore = ["S101", "RUF012", "S311", "DJ001", "DJ008", "RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106", "S108"]
+"fyrway/settings/*" = ["F405", "S105"]
+
+[tool.coverage.run]
+source = ["."]
+omit = [".venv/*", "tests/*", "*/migrations/*", "manage.py", "fyrway/wsgi.py", "fyrway/asgi.py"]

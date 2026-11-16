@@ -1,0 +1,9 @@
+# Runtime dependencies — exact pins. Django 5.2 is the current LTS branch.
+Django==5.2.19
+djangorestframework==3.18.3
+drf-spectacular==0.30.0
+drf-spectacular-sidecar==2026.10.1
+psycopg[binary]==3.3.9
+django-cors-headers==4.9.0
+gunicorn==27.0.1
+whitenoise==6.12.0

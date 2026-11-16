@@ -1,0 +1,7 @@
+# server-local ignores (root .gitignore covers .venv, media, staticfiles)
+backups/
+.coverage
+htmlcov/
+.ruff_cache/
+.pytest_cache/
+.env

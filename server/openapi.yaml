@@ -1,0 +1,2029 @@
+openapi: 3.0.3
+info:
+  title: Fyrway API
+  version: 1.0.0
+  description: 'Sync hub and invoice authority for the local-first Fyrway app. Authenticate
+    with `Authorization: Token <token>`. Errors use `{"error": {"code", "message",
+    "fields"?}}`.'
+paths:
+  /api/ai/suggest:
+    post:
+      operationId: ai_suggest_create
+      summary: Propose tasks/WBS/requirements (501 unless AI_PROVIDER_API_KEY is set)
+      tags:
+      - ai
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuggestRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SuggestRequestRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestResponse'
+          description: ''
+        '501':
+          description: No response body
+  /api/attachments:
+    post:
+      operationId: attachments_create
+      summary: Upload attachment bytes (≤ 25 MB, allow-listed types, SHA-256 verified)
+      tags:
+      - attachments
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UploadRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoredFile'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoredFile'
+          description: ''
+  /api/attachments/{file_id}:
+    get:
+      operationId: attachments_retrieve
+      parameters:
+      - in: path
+        name: file_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - attachments
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoredFile'
+          description: ''
+    delete:
+      operationId: attachments_destroy
+      parameters:
+      - in: path
+        name: file_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - attachments
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/attachments/{file_id}/download:
+    get:
+      operationId: attachments_download_retrieve
+      description: The signed link is the credential; membership is re-checked for
+        the signing user.
+      parameters:
+      - in: path
+        name: file_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: sig
+        schema:
+          type: string
+        required: true
+      tags:
+      - attachments
+      responses:
+        '200':
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/attachments/{file_id}/link:
+    get:
+      operationId: attachments_link_retrieve
+      summary: Create a signed download link valid for 10 minutes
+      parameters:
+      - in: path
+        name: file_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - attachments
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+          description: ''
+    delete:
+      operationId: attachments_link_destroy
+      parameters:
+      - in: path
+        name: file_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - attachments
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/auth/login:
+    post:
+      operationId: auth_login_create
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+          description: ''
+  /api/auth/logout:
+    post:
+      operationId: auth_logout_create
+      tags:
+      - auth
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/auth/me:
+    get:
+      operationId: auth_me_retrieve
+      tags:
+      - auth
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+    patch:
+      operationId: auth_me_partial_update
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUpdateMeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUpdateMeRequest'
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+    delete:
+      operationId: auth_me_destroy
+      description: Permanently deletes the account, every workspace it owns (records,
+        billing, attachments) and its memberships in other workspaces.
+      tags:
+      - auth
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/auth/password:
+    post:
+      operationId: auth_password_create
+      description: Changes the password and revokes every other token of this user.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/auth/register:
+    post:
+      operationId: auth_register_create
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+          description: ''
+  /api/auth/tokens:
+    get:
+      operationId: auth_tokens_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: pageSize
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - auth
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAuthTokenList'
+          description: ''
+  /api/auth/tokens/{token_id}:
+    delete:
+      operationId: auth_tokens_destroy
+      parameters:
+      - in: path
+        name: token_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/billing/summary:
+    get:
+      operationId: billing_summary_retrieve
+      summary: Open/issued totals subtotalled per currency (no FX conversion)
+      parameters:
+      - in: query
+        name: workspaceId
+        schema:
+          type: string
+        required: true
+      tags:
+      - billing
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingSummary'
+          description: ''
+  /api/invoices:
+    get:
+      operationId: invoices_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: pageSize
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - draft
+          - issued
+          - paid
+          - partially_paid
+          - void
+      - in: query
+        name: workspaceId
+        schema:
+          type: string
+        required: true
+      tags:
+      - billing
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedInvoiceSummaryList'
+          description: ''
+  /api/invoices/{invoice_id}:
+    get:
+      operationId: invoices_retrieve
+      description: Readable by any member, also after the project is archived or re-typed.
+      parameters:
+      - in: path
+        name: invoice_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - billing
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceView'
+          description: ''
+  /api/invoices/{invoice_id}/audit:
+    get:
+      operationId: invoices_audit_list
+      parameters:
+      - in: path
+        name: invoice_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: pageSize
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - billing
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedInvoiceAuditList'
+          description: ''
+  /api/invoices/{invoice_id}/issue:
+    post:
+      operationId: invoices_issue_create
+      summary: Issue a draft (assign number, lock snapshots)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: Client-generated unique key (8-128 chars). Repeating it returns
+          the original result.
+        required: true
+      - in: path
+        name: invoice_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - billing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IssueRequestRequest'
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceView'
+          description: ''
+  /api/invoices/{invoice_id}/payments:
+    post:
+      operationId: invoices_payments_create
+      summary: Record a payment (0 < amount <= balance)
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: Client-generated unique key (8-128 chars). Repeating it returns
+          the original result.
+        required: true
+      - in: path
+        name: invoice_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - billing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PaymentRequestRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceView'
+          description: ''
+  /api/invoices/{invoice_id}/void:
+    post:
+      operationId: invoices_void_create
+      summary: Void an issued invoice without payments
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: Client-generated unique key (8-128 chars). Repeating it returns
+          the original result.
+        required: true
+      - in: path
+        name: invoice_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - billing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoidRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VoidRequestRequest'
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceView'
+          description: ''
+  /api/jobs/{job_id}:
+    get:
+      operationId: jobs_retrieve
+      summary: Job status (own jobs only)
+      parameters:
+      - in: path
+        name: job_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - jobs
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+          description: ''
+  /api/jobs/{job_id}/download:
+    get:
+      operationId: jobs_download_retrieve
+      parameters:
+      - in: path
+        name: job_id
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: sig
+        schema:
+          type: string
+        required: true
+      tags:
+      - jobs
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/reports/flow:
+    get:
+      operationId: reports_flow_retrieve
+      description: Same definitions as the client (docs/metrics.md).
+      summary: Flow metrics (WIP, throughput, lead/cycle time)
+      parameters:
+      - in: query
+        name: from
+        schema:
+          type: string
+        description: YYYY-MM-DD (default to-27d)
+      - in: query
+        name: to
+        schema:
+          type: string
+        description: YYYY-MM-DD (default today)
+      - in: query
+        name: workspaceId
+        schema:
+          type: string
+        required: true
+      tags:
+      - reports
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlowReport'
+          description: ''
+  /api/sync/pull:
+    get:
+      operationId: sync_pull_retrieve
+      summary: Pull records after a cursor
+      parameters:
+      - in: query
+        name: cursor
+        schema:
+          type: integer
+      - in: query
+        name: limit
+        schema:
+          type: integer
+      - in: query
+        name: workspaceId
+        schema:
+          type: string
+        required: true
+      tags:
+      - sync
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullResponse'
+          description: ''
+  /api/sync/push:
+    post:
+      operationId: sync_push_create
+      description: 'Each op is applied in its own transaction: duplicate (opId seen)
+        → stored result; validation/permission failure → rejected; baseVersion ≠ server
+        version → conflict with the server copy; otherwise applied with a new version
+        and seq. Viewer members receive `rejected` for every op. Op shape: opId, entity,
+        id, baseVersion, data, deleted.'
+      summary: Push outbox ops
+      tags:
+      - sync
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PushRequestRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushResponse'
+          description: ''
+  /api/workspaces:
+    get:
+      operationId: workspaces_list
+      summary: List workspaces the user is a member of
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: pageSize
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - workspaces
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedWorkspaceList'
+          description: ''
+    post:
+      operationId: workspaces_create
+      description: Creates the server workspace with the client-supplied UUID and
+        makes the caller owner. Repeating the call as the owner is idempotent (200).
+        An id already used by someone else returns 409.
+      summary: Link (enable sync for) a workspace
+      tags:
+      - workspaces
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WorkspaceCreateRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+          description: ''
+  /api/workspaces/{workspace_id}:
+    get:
+      operationId: workspaces_retrieve
+      parameters:
+      - in: path
+        name: workspace_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - workspaces
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+          description: ''
+    patch:
+      operationId: workspaces_partial_update
+      parameters:
+      - in: path
+        name: workspace_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - workspaces
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedWorkspaceUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedWorkspaceUpdateRequest'
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+          description: ''
+    delete:
+      operationId: workspaces_destroy
+      description: 'Owner only. Permanently deletes the server copy of the workspace:
+        all synced records, billing rows, attachments and jobs. Devices keep their
+        local copy.'
+      parameters:
+      - in: path
+        name: workspace_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - workspaces
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/workspaces/{workspace_id}/export:
+    get:
+      operationId: workspaces_export_retrieve
+      description: Every synced record (including tombstones), members, invoice audit
+        trail and attachment metadata as one JSON document.
+      summary: Export workspace data (owner)
+      parameters:
+      - in: path
+        name: workspace_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - workspaces
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Export'
+          description: ''
+    post:
+      operationId: workspaces_export_create
+      description: Poll GET /api/jobs/{jobId}; when succeeded it carries a 10-minute
+        signed download URL.
+      summary: Build the export bundle in the background (owner)
+      parameters:
+      - in: path
+        name: workspace_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - workspaces
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJob'
+          description: ''
+  /api/workspaces/{workspace_id}/members:
+    get:
+      operationId: workspaces_members_list
+      parameters:
+      - in: path
+        name: workspace_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - workspaces
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Membership'
+          description: ''
+    post:
+      operationId: workspaces_members_create
+      summary: Invite an existing user by email (owner only)
+      parameters:
+      - in: path
+        name: workspace_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - workspaces
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/InviteRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Membership'
+          description: ''
+  /api/workspaces/{workspace_id}/members/{user_id}:
+    patch:
+      operationId: workspaces_members_partial_update
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: workspace_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - workspaces
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMemberRoleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMemberRoleRequest'
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Membership'
+          description: ''
+    delete:
+      operationId: workspaces_members_destroy
+      description: Owner removes a member, or a member leaves (removes themselves).
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: workspace_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - workspaces
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '204':
+          description: No response body
+components:
+  schemas:
+    ActionEnum:
+      enum:
+      - draft_synced
+      - imported
+      - issued
+      - payment_recorded
+      - voided
+      - notes_updated
+      - overdue
+      - draft_deleted
+      type: string
+      description: |-
+        * `draft_synced` - Draft Synced
+        * `imported` - Imported
+        * `issued` - Issued
+        * `payment_recorded` - Payment Recorded
+        * `voided` - Voided
+        * `notes_updated` - Notes Updated
+        * `overdue` - Overdue
+        * `draft_deleted` - Draft Deleted
+    AssignableRoleEnum:
+      enum:
+      - editor
+      - viewer
+      type: string
+      description: |-
+        * `editor` - editor
+        * `viewer` - viewer
+    AuthToken:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        prefix:
+          type: string
+          readOnly: true
+        label:
+          type: string
+          readOnly: true
+          description: Device label, e.g. 'Mac M1'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        last_used_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+        revoked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        current:
+          type: boolean
+          readOnly: true
+      required:
+      - created_at
+      - current
+      - expires_at
+      - id
+      - label
+      - last_used_at
+      - prefix
+      - revoked_at
+    BillingSummary:
+      type: object
+      properties:
+        workspaceId:
+          type: string
+          format: uuid
+        byCurrency:
+          type: array
+          items:
+            $ref: '#/components/schemas/CurrencyTotal'
+          description: Never summed across currencies.
+      required:
+      - byCurrency
+      - workspaceId
+    ChangePasswordRequest:
+      type: object
+      properties:
+        currentPassword:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 256
+        newPassword:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 256
+      required:
+      - currentPassword
+      - newPassword
+    CurrencyTotal:
+      type: object
+      properties:
+        currency:
+          type: string
+        count:
+          type: integer
+        total:
+          type: string
+        paid:
+          type: string
+        balance:
+          type: string
+      required:
+      - balance
+      - count
+      - currency
+      - paid
+      - total
+    EntityEnum:
+      enum:
+      - workspace
+      - client
+      - project
+      - wbs_node
+      - task
+      - dependency
+      - inbox_item
+      - requirement
+      - trace_link
+      - import_source
+      - baseline
+      - note
+      - attachment
+      - reminder
+      - time_entry
+      - event
+      - change_request
+      - risk
+      - issue
+      - retrospective
+      - decision
+      - lesson
+      - experiment
+      - project_template
+      - invoice
+      - invoice_line
+      - payment
+      type: string
+      description: |-
+        * `workspace` - workspace
+        * `client` - client
+        * `project` - project
+        * `wbs_node` - wbs_node
+        * `task` - task
+        * `dependency` - dependency
+        * `inbox_item` - inbox_item
+        * `requirement` - requirement
+        * `trace_link` - trace_link
+        * `import_source` - import_source
+        * `baseline` - baseline
+        * `note` - note
+        * `attachment` - attachment
+        * `reminder` - reminder
+        * `time_entry` - time_entry
+        * `event` - event
+        * `change_request` - change_request
+        * `risk` - risk
+        * `issue` - issue
+        * `retrospective` - retrospective
+        * `decision` - decision
+        * `lesson` - lesson
+        * `experiment` - experiment
+        * `project_template` - project_template
+        * `invoice` - invoice
+        * `invoice_line` - invoice_line
+        * `payment` - payment
+    Export:
+      type: object
+      properties:
+        format:
+          type: string
+        formatVersion:
+          type: integer
+        exportedAt:
+          type: string
+          format: date-time
+        workspace: {}
+        members:
+          type: array
+          items: {}
+        records:
+          type: array
+          items: {}
+        invoiceAudit:
+          type: array
+          items: {}
+        attachments:
+          type: array
+          items: {}
+      required:
+      - attachments
+      - exportedAt
+      - format
+      - formatVersion
+      - invoiceAudit
+      - members
+      - records
+      - workspace
+    ExportJob:
+      type: object
+      properties:
+        jobId:
+          type: integer
+        status:
+          type: string
+      required:
+      - jobId
+      - status
+    FlowReport:
+      type: object
+      properties:
+        workspaceId:
+          type: string
+          format: uuid
+        timezone:
+          type: string
+        window:
+          description: '{from, to (exclusive), days}'
+        wip:
+          description: '{count, byStatus, taskIds}'
+        throughput:
+          description: '{count, perWeek, taskIds}'
+        leadTime:
+          description: DurationStats
+        cycleTime:
+          description: DurationStats + excludedTaskIds
+        agingWip: {}
+        reopened: {}
+        definitions:
+          type: string
+      required:
+      - agingWip
+      - cycleTime
+      - definitions
+      - leadTime
+      - reopened
+      - throughput
+      - timezone
+      - window
+      - wip
+      - workspaceId
+    InviteRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+        role:
+          $ref: '#/components/schemas/AssignableRoleEnum'
+      required:
+      - email
+      - role
+    InvoiceAudit:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        action:
+          $ref: '#/components/schemas/ActionEnum'
+        actorId:
+          type: string
+          format: uuid
+          nullable: true
+        at:
+          type: string
+          format: date-time
+        details: {}
+      required:
+      - action
+      - actorId
+      - id
+    InvoiceStatusEnum:
+      enum:
+      - draft
+      - issued
+      - partially_paid
+      - paid
+      - void
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `issued` - Issued
+        * `partially_paid` - Partially Paid
+        * `paid` - Paid
+        * `void` - Void
+    InvoiceSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        clientId:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+          nullable: true
+        number:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/InvoiceStatusEnum'
+        overdue:
+          type: boolean
+        currency:
+          type: string
+        issueDate:
+          type: string
+          format: date
+          nullable: true
+        dueDate:
+          type: string
+          format: date
+          nullable: true
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,14}(?:\.\d{0,2})?$
+        paid:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,14}(?:\.\d{0,2})?$
+        balance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,14}(?:\.\d{0,2})?$
+        source:
+          type: string
+      required:
+      - balance
+      - clientId
+      - currency
+      - dueDate
+      - id
+      - issueDate
+      - number
+      - overdue
+      - paid
+      - projectId
+      - source
+      - status
+      - total
+      - workspaceId
+    InvoiceView:
+      type: object
+      properties:
+        invoice:
+          description: Authoritative `Invoice` document (types.ts).
+        version:
+          type: integer
+        overdue:
+          type: boolean
+          description: 'Derived: dueDate < today and balance > 0.'
+        payments:
+          type: array
+          items: {}
+          description: '`Payment` documents.'
+        payment:
+          description: The payment just recorded (payments endpoint).
+      required:
+      - invoice
+      - overdue
+      - payments
+      - version
+    IssueRequestRequest:
+      type: object
+      properties:
+        issueDate:
+          type: string
+          format: date
+          nullable: true
+          description: Defaults to today in the workspace timezone.
+        dueDate:
+          type: string
+          format: date
+          nullable: true
+          description: Defaults to the draft dueDate, else issueDate + payment terms.
+    Job:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        kind:
+          type: string
+          maxLength: 64
+        status:
+          $ref: '#/components/schemas/JobStatusEnum'
+        attempts:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        max_attempts:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        run_after:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_error:
+          type: string
+        downloadUrl:
+          type: string
+          nullable: true
+          readOnly: true
+      required:
+      - created_at
+      - downloadUrl
+      - id
+      - kind
+      - status
+    JobStatusEnum:
+      enum:
+      - queued
+      - running
+      - succeeded
+      - dead
+      type: string
+      description: |-
+        * `queued` - Queued
+        * `running` - Running
+        * `succeeded` - Succeeded
+        * `dead` - Dead
+    KindEnum:
+      enum:
+      - tasks
+      - wbs
+      - requirements
+      type: string
+      description: |-
+        * `tasks` - tasks
+        * `wbs` - wbs
+        * `requirements` - requirements
+    Link:
+      type: object
+      properties:
+        url:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+      - expiresAt
+      - url
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 256
+        deviceLabel:
+          type: string
+          maxLength: 100
+      required:
+      - email
+      - password
+    Membership:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - email
+      - name
+      - role
+      - userId
+    PaginatedAuthTokenList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuthToken'
+    PaginatedInvoiceAuditList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceAudit'
+    PaginatedInvoiceSummaryList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceSummary'
+    PaginatedWorkspaceList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Workspace'
+    PatchedMemberRoleRequest:
+      type: object
+      properties:
+        role:
+          $ref: '#/components/schemas/AssignableRoleEnum'
+    PatchedUpdateMeRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 150
+    PatchedWorkspaceUpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+    PaymentRequestRequest:
+      type: object
+      properties:
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Exact decimal string, e.g. "250.00". Must be > 0 and <= balance.
+        date:
+          type: string
+          format: date
+          nullable: true
+        reference:
+          type: string
+          maxLength: 200
+        id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Client-generated payment UUID.
+      required:
+      - amount
+    PullRecord:
+      type: object
+      properties:
+        entity:
+          $ref: '#/components/schemas/EntityEnum'
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+        deleted:
+          type: boolean
+        data: {}
+        seq:
+          type: integer
+      required:
+      - data
+      - deleted
+      - entity
+      - id
+      - seq
+      - version
+      - workspaceId
+    PullResponse:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: '#/components/schemas/PullRecord'
+        cursor:
+          type: integer
+        more:
+          type: boolean
+        resetRequired:
+          type: boolean
+          description: 'True when the cursor is ahead of the server (restore) or older
+            than purged tombstones: re-pull from cursor 0 and reconcile.'
+      required:
+      - cursor
+      - more
+      - records
+      - resetRequired
+    PushRequestRequest:
+      type: object
+      properties:
+        deviceId:
+          type: string
+          format: uuid
+          nullable: true
+        workspaceId:
+          type: string
+          format: uuid
+        ops:
+          type: array
+          items: {}
+          maxItems: 200
+      required:
+      - ops
+      - workspaceId
+    PushResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PushResult'
+        cursor:
+          type: integer
+      required:
+      - cursor
+      - results
+    PushResult:
+      type: object
+      properties:
+        opId:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/PushResultStatusEnum'
+        version:
+          type: integer
+        server:
+          allOf:
+          - $ref: '#/components/schemas/ServerRecord'
+          nullable: true
+        error:
+          type: string
+          nullable: true
+      required:
+      - opId
+      - status
+    PushResultStatusEnum:
+      enum:
+      - applied
+      - duplicate
+      - conflict
+      - rejected
+      type: string
+      description: |-
+        * `applied` - applied
+        * `duplicate` - duplicate
+        * `conflict` - conflict
+        * `rejected` - rejected
+    RegisterRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 256
+        name:
+          type: string
+          maxLength: 150
+        deviceLabel:
+          type: string
+          maxLength: 100
+      required:
+      - email
+      - password
+    RoleEnum:
+      enum:
+      - owner
+      - editor
+      - viewer
+      type: string
+      description: |-
+        * `owner` - Owner
+        * `editor` - Editor
+        * `viewer` - Viewer
+    ServerRecord:
+      type: object
+      properties:
+        data: {}
+        version:
+          type: integer
+        deleted:
+          type: boolean
+      required:
+      - data
+      - deleted
+      - version
+    StoredFile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        filename:
+          type: string
+        mime:
+          type: string
+        size:
+          type: integer
+        sha256:
+          type: string
+        remoteKey:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - filename
+      - id
+      - mime
+      - remoteKey
+      - sha256
+      - size
+      - workspaceId
+    SuggestRequestRequest:
+      type: object
+      properties:
+        workspaceId:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        context:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        limit:
+          type: integer
+          maximum: 50
+          minimum: 1
+          default: 10
+      required:
+      - context
+      - kind
+      - workspaceId
+    SuggestResponse:
+      type: object
+      properties:
+        proposalOnly:
+          type: boolean
+          description: 'Always true: nothing is written server-side.'
+        suggestions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Suggestion'
+      required:
+      - proposalOnly
+      - suggestions
+    Suggestion:
+      type: object
+      properties:
+        title:
+          type: string
+        detail:
+          type: string
+      required:
+      - detail
+      - title
+    TokenResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          description: Shown once. Store in Keychain/Keystore/safeStorage.
+        tokenId:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+        user:
+          $ref: '#/components/schemas/User'
+      required:
+      - expiresAt
+      - token
+      - tokenId
+      - user
+    UploadRequest:
+      type: object
+      properties:
+        file:
+          type: string
+          format: binary
+        id:
+          type: string
+          format: uuid
+          description: The client's attachment record id.
+        workspaceId:
+          type: string
+          format: uuid
+        sha256:
+          type: string
+          minLength: 1
+          description: Hex SHA-256 computed on the device.
+          pattern: ^[0-9a-fA-F]{64}$
+        mime:
+          type: string
+          minLength: 1
+          description: Declared MIME; defaults to the multipart part's Content-Type.
+          maxLength: 100
+        filename:
+          type: string
+          minLength: 1
+          maxLength: 255
+      required:
+      - file
+      - id
+      - sha256
+      - workspaceId
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        date_joined:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - date_joined
+      - email
+      - id
+      - name
+    VoidRequestRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 2000
+    Workspace:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 200
+        owner:
+          type: string
+          format: uuid
+          readOnly: true
+        role:
+          type: string
+          nullable: true
+          readOnly: true
+        cursor:
+          type: integer
+          readOnly: true
+        is_demo:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - cursor
+      - id
+      - is_demo
+      - name
+      - owner
+      - role
+      - updated_at
+    WorkspaceCreateRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Client-generated workspace UUID (keeps local identity).
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+      - id
+      - name
+  securitySchemes:
+    tokenAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: '`Token <token>` as returned by /api/auth/login'
