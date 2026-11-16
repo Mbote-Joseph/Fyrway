@@ -34,6 +34,7 @@ from .models import (
     Payment,
 )
 from .money import compute_totals, fmt
+from .self_client import is_self_client
 
 logger = logging.getLogger("fyrway.billing")
 
@@ -174,6 +175,8 @@ def _issue(workspace, invoice: Invoice, user, key: str, payload: dict) -> dict:
                                        deleted=False).first()
     if client is None:
         raise Unprocessable("The invoice's client does not exist.", code="unknown_client")
+    if is_self_client(workspace.pk, invoice.client_id, client.data):
+        raise Unprocessable('Your own work ("Me (personal)") is never invoiced.', code="self_client_billing")
 
     line_rows = list(InvoiceLine.objects.filter(invoice=invoice, deleted=False).order_by("order", "id"))
     if not line_rows:

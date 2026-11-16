@@ -122,7 +122,7 @@
         </div>
         <div class="field">
           <label for="tr-proj">Project</label>
-          <select id="tr-proj" class="select" name="proj" [(ngModel)]="tProject">
+          <select id="tr-proj" class="select" name="proj" [ngModel]="tProject" (ngModelChange)="setTriageProject($event)">
             @if (tInto === 'note') { <option value="__standalone__">No project (standalone note)</option> }
             @for (p of projects(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
             <option value="__new__">New project…</option>
@@ -136,13 +136,14 @@
             </div>
             <div class="field">
               <label for="tr-newtype">Project type</label>
-              <select id="tr-newtype" class="select" name="newtype" [(ngModel)]="tNewType">
+              <select id="tr-newtype" class="select" name="newtype" [ngModel]="tNewType" (ngModelChange)="tNewType = $event; resetTriageClient()">
                 @for (t of types; track t) { <option [value]="t">{{ typeLabels[t] }}</option> }
               </select>
             </div>
           </div>
         }
         @if (tInto === 'task') {
+          <fy-client-select inputId="tr-client" [(value)]="tClient" />
           <div class="row">
             <div class="field grow">
               <label for="tr-pri">Priority</label>
@@ -166,7 +167,7 @@
       </div>
       <div class="dialog-actions">
         <button type="button" class="btn" (click)="closeTriage()">Cancel</button>
-        <button type="submit" class="btn primary">{{ tInto === 'task' ? 'Create task' : 'Create note' }}</button>
+        <button type="submit" class="btn primary" [disabled]="tInto === 'task' && !tClient()">{{ tInto === 'task' ? 'Create task' : 'Create note' }}</button>
       </div>
     </form>
   }

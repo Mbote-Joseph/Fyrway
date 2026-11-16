@@ -3,10 +3,12 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { StoreService } from '../../core/data/store.service';
 import { nowIso } from '../../core/data/ids';
-import { PROJECT_COLORS, PROJECT_TYPE_LABELS, projectDefaults } from '../../core/data/defaults';
+import { CLIENT_KIND_LABELS, PROJECT_COLORS, PROJECT_TYPE_LABELS, projectDefaults } from '../../core/data/defaults';
+import { newId } from '../../core/data/ids';
 import { INVOICE_STATUS_LABEL } from '../../core/domain/invoice';
 import { isValidDecimal } from '../../core/domain/money';
-import { CURRENCIES, type CurrencyCode, type ProjectType } from '../../core/model/types';
+import { CURRENCIES, type ClientKind, type Contact, type CurrencyCode, type ProjectType } from '../../core/model/types';
+import { FormsModule } from '@angular/forms';
 import { ConfirmService } from '../../shared/ui/confirm.service';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon.component';
@@ -19,7 +21,7 @@ const TYPES: ProjectType[] = ['freelance', 'thesis', 'senior', 'side', 'personal
 
 @Component({
   selector: 'fy-client-detail',
-  imports: [ReactiveFormsModule, RouterLink, EmptyStateComponent, IconComponent, ClientTasksComponent],
+  imports: [ReactiveFormsModule, FormsModule, RouterLink, EmptyStateComponent, IconComponent, ClientTasksComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './client-detail.page.html',
 })
@@ -38,7 +40,14 @@ export class ClientDetailPage {
   protected readonly statusLabel = INVOICE_STATUS_LABEL;
   protected readonly saved = signal(false);
 
+  protected readonly kindLabels = CLIENT_KIND_LABELS;
   protected readonly client = computed(() => this.store.get('client', this.id()));
+  /** The built-in "Me (personal)" client: no billing, can't be deleted or archived. */
+  protected readonly isSelf = computed(() => this.client()?.kind === 'self');
+  protected readonly members = computed<Contact[]>(() => this.client()?.members ?? []);
+  protected memberName = '';
+  protected memberRole = '';
+  protected memberEmail = '';
 
   protected readonly form = this.fb.group({
     name: ['', [Validators.required, Validators.maxLength(200)]],
@@ -46,7 +55,9 @@ export class ClientDetailPage {
     phone: [''],
     address: [''],
     taxId: [''],
+    kind: ['individual' as Exclude<ClientKind, 'self'>],
     defaultCurrency: ['USD' as CurrencyCode],
+    hourlyRate: [''],
     notes: [''],
   });
 
@@ -61,9 +72,14 @@ export class ClientDetailPage {
   protected readonly projects = computed(() =>
     this.store
       .list('project')()
-      .filter((p) => p.clientId === this.id())
+      .filter((p) => p.clientId === this.id() || this.taskProjectIds().has(p.id))
       .sort((a, b) => a.name.localeCompare(b.name)),
   );
+  /** Projects holding at least one task of this client. */
+  private readonly taskProjectIds = computed(() => {
+    const id = this.id();
+    return new Set(this.store.list('task')().filter((t) => t.clientId === id).map((t) => t.projectId));
+  });
   protected readonly invoices = computed(() =>
     invoiceRows(
       this.store.list('invoice')().filter((i) => i.clientId === this.id()),
@@ -87,7 +103,9 @@ export class ClientDetailPage {
         phone: c.phone ?? '',
         address: c.address ?? '',
         taxId: c.taxId ?? '',
+        kind: c.kind === 'group' ? 'group' : 'individual',
         defaultCurrency: c.defaultCurrency,
+        hourlyRate: c.hourlyRate ?? '',
         notes: c.notes ?? '',
       });
       this.projectForm.patchValue({ currency: c.defaultCurrency });
@@ -114,6 +132,11 @@ export class ClientDetailPage {
     const c = this.client();
     if (!c || this.form.invalid) return;
     const v = this.form.getRawValue();
+    const rate = v.hourlyRate.trim();
+    if (rate && !isValidDecimal(rate)) {
+      this.toast.error('Enter the hourly rate as a number, for example 85.00.');
+      return;
+    }
     this.store.update('client', c.id, {
       name: v.name.trim(),
       email: v.email.trim() || undefined,
@@ -122,21 +145,39 @@ export class ClientDetailPage {
       taxId: v.taxId.trim() || undefined,
       defaultCurrency: v.defaultCurrency,
       notes: v.notes,
+      ...(c.kind === 'self' ? {} : { kind: v.kind, hourlyRate: rate || null }),
     });
     this.form.markAsPristine();
     this.toast.success('Client saved.');
   }
 
-  protected toggleArchive() {
+  protected addMember() {
+    const c = this.client();
+    const name = this.memberName.trim();
+    if (!c || !name) return;
+    const m: Contact = { id: newId(), name, role: this.memberRole.trim() || undefined, email: this.memberEmail.trim() || undefined };
+    this.store.update('client', c.id, { members: [...(c.members ?? []), m] });
+    this.memberName = this.memberRole = this.memberEmail = '';
+    this.toast.success(`${name} added to ${c.name}.`);
+  }
+
+  protected removeMember(m: Contact) {
     const c = this.client();
     if (!c) return;
+    this.store.update('client', c.id, { members: (c.members ?? []).filter((x) => x.id !== m.id) });
+    this.toast.success(`${m.name} removed.`, { label: 'Undo', run: () => this.store.update('client', c.id, { members: [...(this.client()?.members ?? []), m] }) });
+  }
+
+  protected toggleArchive() {
+    const c = this.client();
+    if (!c || c.kind === 'self') return;
     this.store.update('client', c.id, { archivedAt: c.archivedAt ? null : nowIso() });
     this.toast.success(c.archivedAt ? 'Client restored from archive.' : 'Client archived. Invoices stay visible.');
   }
 
   protected async remove() {
     const c = this.client();
-    if (!c) return;
+    if (!c || c.kind === 'self') return;
     if (this.invoices().length) {
       this.toast.error('This client has invoices. Archive the client instead so the invoices stay auditable.');
       return;

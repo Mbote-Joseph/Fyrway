@@ -198,9 +198,16 @@ export class DataExportService {
   apply(plan: ImportPlan): ImportCounts {
     const ws = this.store.activeWorkspaceId();
     const done: ImportCounts = { create: 0, update: 0, restore: 0, skip: 0 };
+    // A backup's "Me (personal)" client maps onto this workspace's own self client (one per workspace).
+    const selfId = this.store.selfClientId(ws);
+    const foreignSelf = new Set(
+      plan.items
+        .filter((it) => it.entity === 'client' && (it.record as unknown as { kind?: string }).kind === 'self' && it.record.id !== selfId)
+        .map((it) => it.record.id),
+    );
     this.store.transaction(() => {
       for (const it of plan.items) {
-        if (it.action === 'skip') {
+        if (it.action === 'skip' || (it.entity === 'client' && foreignSelf.has(it.record.id))) {
           done.skip++;
           continue;
         }
@@ -210,7 +217,8 @@ export class DataExportService {
           done.update++;
           continue;
         }
-        const data = { ...structuredClone(it.record), workspaceId: ws } as BaseRecord;
+        const data = { ...structuredClone(it.record), workspaceId: ws } as BaseRecord & { clientId?: string | null };
+        if (it.entity === 'task' && data.clientId && foreignSelf.has(data.clientId)) data.clientId = selfId;
         if (it.action === 'create') {
           // Never carry a stale server version into a new local record.
           this.store.create(it.entity, { ...data, version: 0 } as never);
@@ -223,6 +231,7 @@ export class DataExportService {
         done[it.action]++;
       }
     });
+    this.store.ensureClientModel(ws);
     return done;
   }
 
@@ -261,6 +270,8 @@ export class DataExportService {
         }
       }
     });
+    // The built-in "Me (personal)" client always exists.
+    this.store.ensureClientModel(ws);
     return n;
   }
 }

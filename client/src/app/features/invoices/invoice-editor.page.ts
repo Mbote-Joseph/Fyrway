@@ -8,6 +8,7 @@ import { newId } from '../../core/data/ids';
 import { PLATFORM } from '../../core/platform/platform';
 import { INVOICE_STATUS_LABEL, canBillProject, canPerform, effectiveStatus } from '../../core/domain/invoice';
 import { isValidDecimal, lineAmount } from '../../core/domain/money';
+import { taskLineRate } from '../../core/domain/task-billing';
 import { CURRENCIES, type CurrencyCode, type Invoice, type InvoiceLine, type InvoiceStatus } from '../../core/model/types';
 import { PROJECT_TYPE_LABELS } from '../../core/data/defaults';
 import { ActivityFeedComponent } from '../../shared/ui/activity-feed.component';
@@ -98,7 +99,12 @@ export class InvoiceEditorPage {
     return effectiveStatus(inv, t, localToday());
   });
 
-  protected readonly clients = computed(() => [...this.store.list('client')()].sort((a, b) => a.name.localeCompare(b.name)));
+  /** Invoice recipients: never the self ("Me (personal)") client. */
+  protected readonly clients = computed(() =>
+    [...this.store.list('client')()]
+      .filter((c) => c.kind !== 'self' && (!c.archivedAt || c.id === this.invoice()?.clientId))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  );
   protected readonly client = computed(() => {
     const inv = this.invoice();
     return inv ? this.store.get('client', inv.clientId) : undefined;
@@ -138,7 +144,7 @@ export class InvoiceEditorPage {
     const inv = this.invoice();
     const t = this.totals();
     if (!inv || !t) return { ok: false };
-    return canPerform(inv, t, 'issue', { project: this.project() ?? null, lineCount: this.liveLines().length });
+    return canPerform(inv, t, 'issue', { project: this.project() ?? null, lineCount: this.liveLines().length, client: this.client() ?? null });
   });
   protected readonly payVerdict = computed(() => {
     const inv = this.invoice();
@@ -249,11 +255,30 @@ export class InvoiceEditorPage {
   private readonly taskDlg = viewChild<ElementRef<HTMLDialogElement>>('taskDlg');
   protected readonly pickerOpen = signal(false);
   protected readonly picked = signal<Set<string>>(new Set());
-  protected readonly pickable = computed(() => (this.pickerOpen() ? this.actions.invoiceableTasks(this.invoice()?.projectId) : []));
+  /** "Only this project" (default on when the invoice has a project). */
+  protected readonly onlyProject = signal(true);
+  protected readonly pickable = computed(() => {
+    if (!this.pickerOpen()) return [];
+    const inv = this.invoice();
+    return this.actions.invoiceableTasks(inv?.clientId, inv?.projectId && this.onlyProject() ? inv.projectId : null);
+  });
+  protected projectName(id: string): string {
+    return this.store.get('project', id)?.name ?? 'Unknown project';
+  }
+  protected taskRate(projectId: string): string {
+    const inv = this.invoice();
+    if (!inv) return '0';
+    return taskLineRate(this.client(), this.store.get('project', projectId), inv.currency);
+  }
+  protected setOnlyProject(v: boolean) {
+    this.onlyProject.set(v);
+    this.picked.set(new Set(this.pickable().map((t) => t.id)));
+  }
 
   protected openTaskPicker() {
+    this.onlyProject.set(true);
     this.pickerOpen.set(true);
-    this.picked.set(new Set(this.actions.invoiceableTasks(this.invoice()?.projectId).map((t) => t.id)));
+    this.picked.set(new Set(this.pickable().map((t) => t.id)));
     this.taskDlg()?.nativeElement.showModal();
   }
   protected closeTaskPicker() {

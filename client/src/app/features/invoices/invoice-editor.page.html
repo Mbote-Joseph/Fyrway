@@ -100,11 +100,11 @@
           @if (editable()) {
             <div class="row">
               <button class="btn sm" (click)="addLine()"><fy-icon name="plus" /> Add line</button>
-              <button class="btn sm primary" (click)="openTaskPicker()" [disabled]="!inv.projectId"><fy-icon name="check" /> Add completed tasks</button>
+              <button class="btn sm primary" (click)="openTaskPicker()"><fy-icon name="check" /> Add completed tasks</button>
               <button class="btn sm" (click)="addTime()" [disabled]="!inv.projectId"><fy-icon name="clock" /> Add from billable time</button>
               <button class="btn sm" (click)="addMilestones()" [disabled]="!inv.projectId"><fy-icon name="flag" /> Add approved milestones</button>
             </div>
-            @if (!inv.projectId) { <p class="muted small" style="margin:4px 0 0;width:100%;text-align:right">Choose a project in Details to add its completed tasks, time or milestones.</p> }
+            @if (!inv.projectId) { <p class="muted small" style="margin:4px 0 0;width:100%;text-align:right">Choose a project in Details to add its billable time or milestones.</p> }
           }
         </div>
         @if (lines().length === 0) {
@@ -253,9 +253,12 @@
   @if (pickerOpen()) {
     <div class="dialog-body stack">
       <h2 id="tp-title" style="margin:0">Add completed tasks</h2>
-      <p class="muted small">Completed, billable tasks in this project that are not on an invoice yet. Hours come from logged time, or the estimate, or 1 unit. Rate: <span class="mono">{{ project()?.hourlyRate ? m(project()!.hourlyRate!, invoice()!.currency) + ' / h' : 'not set (0, edit after adding)' }}</span>.</p>
+      <p class="muted small">Completed, billable tasks for {{ client()?.name ?? 'this client' }} that are not on an invoice yet, across all projects. Hours come from logged time, or the estimate, or 1 unit. Rate: the client's hourly rate, else the project's rate in {{ invoice()!.currency }}.</p>
+      @if (invoice()?.projectId) {
+        <label class="checkbox"><input type="checkbox" [checked]="onlyProject()" (change)="setOnlyProject($any($event.target).checked)" /> Only this project ({{ project()?.name }})</label>
+      }
       @if (pickable().length === 0) {
-        <p class="banner info" role="status">No completed tasks are waiting to be invoiced. Mark tasks Done to bill them.</p>
+        <p class="banner info" role="status">No completed tasks for this client are waiting to be invoiced. Mark tasks Done to bill them.</p>
       } @else {
         <label class="checkbox"><input type="checkbox" [checked]="picked().size === pickable().length" (change)="toggleAllPicked()" /> Select all ({{ pickable().length }})</label>
         <ul class="list" aria-label="Completed tasks">
@@ -263,7 +266,8 @@
             <li><label class="list-item">
               <input type="checkbox" [checked]="picked().has(t.id)" (change)="togglePicked(t.id)" />
               <span class="grow"><span class="title">{{ t.title }}</span>
-                <span class="meta" style="display:block">Completed {{ date(t.completedAt?.slice(0, 10)) }}{{ t.estimateMinutes ? ' · estimate ' + (t.estimateMinutes / 60) + ' h' : '' }}</span></span>
+                <span class="meta" style="display:block">{{ projectName(t.projectId) }} · Completed {{ date(t.completedAt?.slice(0, 10)) }}{{ t.estimateMinutes ? ' · estimate ' + (t.estimateMinutes / 60) + ' h' : '' }} ·
+                  <span class="mono">{{ taskRate(t.projectId) !== '0' ? m(taskRate(t.projectId), invoice()!.currency) + ' / h' : 'rate not set' }}</span></span></span>
             </label></li>
           }
         </ul>

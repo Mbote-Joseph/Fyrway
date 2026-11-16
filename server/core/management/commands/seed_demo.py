@@ -18,6 +18,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from accounts.models import User
+from billing.self_client import self_client_id
 from billing.services import issue_invoice, record_payment
 from sync.services import apply_op
 from workspaces.models import Membership, Workspace
@@ -66,9 +67,16 @@ class Seeder:
             "privacyMode": False, "traceabilityExpected": True,
         }))
 
-    def client(self, name, currency):
-        return self.put("client", self.base(name=name, email=f"accounts@{name.split()[0].lower()}.example.com",
-                                            defaultCurrency=currency, notes="Synthetic client"))
+    def client(self, name, currency, kind="individual", **extra):
+        email = f"accounts@{name.split()[0].lower()}.example.com"
+        return self.put("client", self.base(name=name, kind=kind, email=email, defaultCurrency=currency,
+                                            notes="Synthetic client", **extra))
+
+    def self_client(self):
+        """The built-in "Me (personal)" client (deterministic id, never billed)."""
+        return self.put("client", self.base(self_client_id(self.ws.pk), name="Me (personal)", kind="self",
+                                            defaultCurrency="USD", hourlyRate=None, members=[],
+                                            notes="Your own work. Never billed."))
 
     def project(self, name, type_, client=None, currency="USD", color="#E8572A"):
         billing = type_ == "freelance"
@@ -79,8 +87,11 @@ class Seeder:
             owners=["Demo Owner"], contacts=[], plannedStart=self.day(-21), plannedEnd=self.day(40), wipLimit=0,
             tags=["demo"], customFields=[]))
 
-    def task(self, project, title, status, due, **extra):
-        doc = self.base(projectId=project["id"], title=title, description="", status=status, priority="medium",
+    def task(self, project, title, status, due, client=None, **extra):
+        # Every task belongs to a client: the given one, else the project's default client, else "Me".
+        client_id = client["id"] if client else project.get("clientId") or str(self_client_id(self.ws.pk))
+        doc = self.base(projectId=project["id"], clientId=client_id, title=title, description="", status=status,
+                        priority="medium",
                         workType="planned", dueDate=self.day(due), constraint="asap", commitment="committed",
                         milestone=False, blocked=False, checklist=[], acceptance=[], tags=["demo"], progress=0,
                         order=1, billable=project["billingEnabled"], customFields=[], origin="template", **extra)
@@ -94,9 +105,13 @@ class Seeder:
 
     def run(self):
         self.workspace_record()
-        acme = self.client("Acme Synthetic Ltd", "USD")
-        dunes = self.client("Dunes Example LLC", "AED")
-        savanna = self.client("Savanna Sample Co", "KES")
+        self.self_client()
+        acme = self.client("Acme Synthetic Ltd", "USD", kind="group", members=[
+            {"id": str(uuid.uuid4()), "name": "Dana Example", "role": "Product owner", "email": "dana@example.com"},
+        ])
+        dunes = self.client("Dunes Example LLC", "AED", kind="group")
+        savanna = self.client("Savanna Sample Co", "KES", kind="group")
+        lina = self.client("Lina Sample", "USD", hourlyRate="95.00")
 
         projects = {
             "freelance": self.project("Website rebuild", "freelance", acme),
@@ -116,6 +131,9 @@ class Seeder:
             t2 = self.task(project, f"{kind}: build", "in_progress", 5, wbsNodeId=phase["id"])
             t3 = self.task(project, f"{kind}: review", "backlog", 12, wbsNodeId=phase["id"])
             self.task(project, f"{kind}: overdue follow-up", "ready", -2)
+            if kind == "freelance":
+                # One project, tasks for two clients (Acme is the default; Lina gets her own task).
+                self.task(project, "Portfolio page for Lina", "done", -4, client=lina)
             self.put("dependency", self.base(projectId=project["id"], predecessorId=t2["id"],
                                              successorId=t3["id"], type="FS", lagDays=0))
             self.event(t1, self.now - timedelta(days=14), "ready", "in_progress")

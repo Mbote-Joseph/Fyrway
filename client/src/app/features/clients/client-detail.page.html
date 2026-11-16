@@ -3,16 +3,21 @@
     <header class="page-header">
       <div>
         <p class="eyebrow"><a routerLink="/clients">Clients</a></p>
-        <h1>{{ c.name }} @if (c.archivedAt) { <span class="chip planned">Archived</span> }</h1>
+        <h1>{{ c.name }} <span class="chip planned">{{ kindLabels[c.kind ?? 'individual'] }}</span> @if (c.archivedAt) { <span class="chip planned">Archived</span> }</h1>
       </div>
+      @if (!isSelf()) {
       <div class="row">
         <a class="btn primary" routerLink="/invoices/new" [queryParams]="{ client: c.id }"><fy-icon name="plus" /> New invoice</a>
         <button class="btn" (click)="toggleArchive()"><fy-icon name="archive" /> {{ c.archivedAt ? 'Unarchive' : 'Archive' }}</button>
         <button class="btn danger" (click)="remove()"><fy-icon name="trash" /> Delete</button>
       </div>
+      }
     </header>
 
     <div class="stack-lg">
+      @if (isSelf()) {
+        <p class="banner info" role="note"><fy-icon name="info" /> Your own work (thesis, personal, side work nobody pays for). Tasks for "Me" are never billed. This client can’t be deleted or archived.</p>
+      } @else {
       <section class="card" aria-labelledby="bal-h">
         <h2 id="bal-h">Balances</h2>
         @if (balances().length === 0) {
@@ -29,6 +34,7 @@
           </div>
         }
       </section>
+      }
 
       <fy-client-tasks [clientId]="id()" />
 
@@ -66,10 +72,49 @@
                 @for (cur of currencies; track cur) { <option [value]="cur">{{ cur }}</option> }
               </select>
             </div>
+            @if (!isSelf()) {
+              <div class="field">
+                <label for="cd-kind">Client type</label>
+                <select id="cd-kind" class="select" formControlName="kind">
+                  <option value="individual">Individual</option>
+                  <option value="group">Group (organisation or team)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cd-rate">Client hourly rate</label>
+                <input id="cd-rate" class="input mono" inputmode="decimal" formControlName="hourlyRate" placeholder="e.g. 85.00" />
+                <span class="hint">Used for this client’s task lines on invoices; else the project rate.</span>
+              </div>
+            }
           </div>
           <div class="row"><button class="btn primary" type="submit" [disabled]="form.invalid || form.pristine">Save client</button></div>
         </form>
       </section>
+
+      @if (c.kind === 'group') {
+        <section class="card stack" aria-labelledby="mem-h">
+          <h2 id="mem-h">Members</h2>
+          @if (members().length === 0) {
+            <p class="muted">No members yet. Add the people you work with at {{ c.name }}.</p>
+          } @else {
+            <ul class="list" aria-label="Group members">
+              @for (m of members(); track m.id) {
+                <li class="list-item">
+                  <div class="grow"><div class="title">{{ m.name }}</div>
+                    <div class="meta">{{ m.role || 'Member' }}@if (m.email) { · {{ m.email }} }</div></div>
+                  <button type="button" class="btn sm ghost" (click)="removeMember(m)" [attr.aria-label]="'Remove ' + m.name">Remove</button>
+                </li>
+              }
+            </ul>
+          }
+          <form class="row" style="align-items: flex-end" (submit)="$event.preventDefault(); addMember()" aria-label="Add member">
+            <div class="field grow"><label for="mem-name">Member name</label><input id="mem-name" class="input" name="mname" [(ngModel)]="memberName" /></div>
+            <div class="field"><label for="mem-role">Role</label><input id="mem-role" class="input" name="mrole" [(ngModel)]="memberRole" /></div>
+            <div class="field"><label for="mem-email">Member email</label><input id="mem-email" class="input" type="email" name="memail" [(ngModel)]="memberEmail" /></div>
+            <button class="btn" type="submit" [disabled]="!memberName.trim()"><fy-icon name="plus" /> Add member</button>
+          </form>
+        </section>
+      }
 
       <section class="card" aria-labelledby="proj-h">
         <h2 id="proj-h">Projects</h2>
@@ -84,7 +129,8 @@
                   <div class="title">{{ p.name }}</div>
                   <div class="meta">{{ typeLabels[p.type] }} · <span class="mono">{{ p.currency }}</span>@if (p.hourlyRate) { · <span class="mono">{{ m(p.hourlyRate, p.currency) }}</span>/h } · {{ p.billingEnabled ? 'Billing enabled' : 'Not billed' }}@if (p.archivedAt) { · Archived }</div>
                 </div>
-                <a class="btn sm" [routerLink]="['/clients', c.id, 'projects', p.id]" [attr.aria-label]="'Billing for ' + p.name">Billing</a>
+                @if (!isSelf()) { <a class="btn sm" [routerLink]="['/clients', c.id, 'projects', p.id]" [attr.aria-label]="'Billing for ' + p.name">Billing</a> }
+                @else { <a class="btn sm" [routerLink]="['/projects', p.id]">Open</a> }
               </li>
             }
           </ul>
@@ -118,6 +164,7 @@
         }
       </section>
 
+      @if (!isSelf()) {
       <section class="card" aria-labelledby="inv-h">
         <h2 id="inv-h">Invoices</h2>
         @if (invoices().length === 0) {
@@ -141,6 +188,7 @@
           </div>
         }
       </section>
+      }
     </div>
   </div>
 } @else {

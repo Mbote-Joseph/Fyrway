@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSign
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { StoreService } from '../../core/data/store.service';
-import { defaultSettings, taskDefaults } from '../../core/data/defaults';
+import { defaultSettings, defaultTaskClientId, taskDefaults } from '../../core/data/defaults';
+import { ClientSelectComponent, taskClientOptions } from '../../shared/ui/client-select.component';
 import type { Priority, Task, TaskStatus } from '../../core/model/types';
 import { StatusChipComponent } from '../../shared/ui/status-chip.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
@@ -37,7 +38,7 @@ interface CalDay {
  */
 @Component({
   selector: 'fy-task-views',
-  imports: [FormsModule, RouterLink, StatusChipComponent, EmptyStateComponent, IconComponent],
+  imports: [FormsModule, RouterLink, StatusChipComponent, EmptyStateComponent, IconComponent, ClientSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './task-views.component.html',
   styleUrl: './task-views.component.scss',
@@ -67,10 +68,14 @@ export class TaskViewsComponent {
   protected newTitle = '';
   protected newDue = '';
   protected newPriority: Task['priority'] = 'medium';
+  /** Client for the add row: defaults to the project's default client (else "Me" for own-work projects). */
+  protected readonly newClient = linkedSignal(() => defaultTaskClientId(this.store.get('project', this.projectId()), this.store.activeWorkspaceId()) ?? '');
 
   private readonly settings = computed(() => this.store.workspace()?.settings ?? defaultSettings());
   protected readonly projects = computed(() => this.store.list('project')().sort((a, b) => a.name.localeCompare(b.name)));
   private readonly projectMap = computed(() => new Map(this.projects().map((p) => [p.id, p])));
+  protected readonly clients = computed(() => taskClientOptions(this.store.list('client')()));
+  private readonly clientMap = computed(() => new Map(this.store.list('client')().map((c) => [c.id, c])));
 
   protected readonly scoped = computed(() => {
     const pid = this.projectId();
@@ -80,11 +85,11 @@ export class TaskViewsComponent {
   protected readonly tags = computed(() => [...new Set(this.scoped().flatMap((t) => t.tags))].sort());
   protected readonly filtered = computed(() => filterTasks(this.scoped(), this.filter()));
   protected readonly sorted = computed(() =>
-    sortTasks(this.filtered(), this.sortKey(), this.sortDir(), (id) => this.projectMap().get(id)?.name ?? ''),
+    sortTasks(this.filtered(), this.sortKey(), this.sortDir(), (id) => this.projectMap().get(id)?.name ?? '', (id) => this.clientName(id)),
   );
   protected readonly hasFilter = computed(() => {
     const f = this.filter();
-    return !!(f.q || f.status || f.priority || f.projectId || f.assignee || f.tag || f.workType || f.blocked || f.ids);
+    return !!(f.q || f.status || f.priority || f.projectId || f.clientId || f.assignee || f.tag || f.workType || f.blocked || f.ids);
   });
 
   protected readonly columns = computed(() => {
@@ -137,6 +142,9 @@ export class TaskViewsComponent {
   protected projectName(id: string) {
     return this.projectMap().get(id)?.name ?? 'Unknown project';
   }
+  protected clientName(id: string | null | undefined) {
+    return (id && this.clientMap().get(id)?.name) || 'No client';
+  }
   protected due(t: Task) {
     return formatDue(t.dueDate, t.dueTime, this.today);
   }
@@ -167,9 +175,9 @@ export class TaskViewsComponent {
   protected addTask() {
     const pid = this.projectId();
     const title = this.newTitle.trim();
-    if (!pid || !title) return;
+    if (!pid || !title || !this.newClient()) return;
     this.store.create('task', {
-      ...taskDefaults(pid), title, dueDate: this.newDue || null, priority: this.newPriority,
+      ...taskDefaults(pid, this.newClient()), title, dueDate: this.newDue || null, priority: this.newPriority,
       status: this.view() === 'board' ? 'backlog' : 'ready',
     });
     this.newTitle = '';

@@ -10,6 +10,7 @@
       <input id="td-title" class="title-input" [ngModel]="t.title" (change)="saveTitle($any($event.target).value)" />
       <div class="row chips">
         <fy-status-chip [task]="t" />
+        <span class="chip no-dot planned">For {{ client()?.name ?? 'no client' }}</span>
         <span class="chip no-dot planned">{{ priorityLabels[t.priority] }} priority</span>
         <span class="chip no-dot" [class.due-soon]="t.workType === 'unplanned'" [class.planned]="t.workType === 'planned'">{{ t.workType === 'unplanned' ? 'Unplanned' : 'Planned' }}</span>
         @if (t.dueDate) { <span class="mono small">Due {{ fmtDue(t) }}</span> }
@@ -275,6 +276,8 @@
       <aside class="side stack-lg">
         <section class="card stack" aria-labelledby="h-details">
           <h2 id="h-details">Details</h2>
+          <fy-client-select inputId="td-client" [value]="t.clientId ?? ''" (valueChange)="setClient($event)" />
+          @if (client(); as c) { <a class="small" [routerLink]="['/clients', c.id]">Open {{ c.name }}</a> }
           <div class="field">
             <label for="td-status">Status</label>
             <select id="td-status" class="select" [ngModel]="t.status" (ngModelChange)="setStatus($event)">
@@ -339,6 +342,7 @@
             <input id="td-tags" class="input" [(ngModel)]="tagsText" (change)="saveTags()" />
           </div>
           <label class="checkbox"><input type="checkbox" [checked]="t.billable" (change)="save({ billable: $any($event.target).checked })" /> Billable</label>
+          @if (client()?.kind === 'self') { <p class="small muted">Your own work ("Me (personal)") is never billed.</p> }
           @if (t.startedAt) { <p class="small muted">Started <span class="mono">{{ fmtDT(t.startedAt) }}</span></p> }
           @if (t.completedAt) { <p class="small muted">Completed <span class="mono">{{ fmtDT(t.completedAt) }}</span></p> }
         </section>

@@ -78,13 +78,30 @@ export interface Workspace extends BaseRecord {
 
 // ---------------------------------------------------------------- clients
 
+/**
+ * Who the work is for. Every task belongs to exactly one client.
+ * - individual: a person you work for.
+ * - group: an organisation/team; `members` lists its contacts.
+ * - self: the built-in "Me (personal)" client of a workspace (own work: thesis,
+ *   personal, side work nobody pays for). Exactly one per workspace, with the
+ *   deterministic id `selfClientId(workspaceId)`; never billable, never an
+ *   invoice recipient, cannot be deleted or archived.
+ */
+export type ClientKind = 'individual' | 'group' | 'self';
+
 export interface Client extends BaseRecord {
   name: string;
+  /** Missing on records created before client kinds existed → 'individual'. */
+  kind?: ClientKind;
   email?: string;
   phone?: string;
   address?: string;
   taxId?: string;
   defaultCurrency: CurrencyCode;
+  /** Client hourly rate; takes precedence over the project rate on invoices. */
+  hourlyRate?: DecimalString | null;
+  /** Member contacts of a group client. */
+  members?: Contact[];
   notes?: string;
   archivedAt?: ISODateTime | null;
 }
@@ -111,6 +128,7 @@ export interface Project extends BaseRecord {
   name: string;
   type: ProjectType;
   status: ProjectStatus;
+  /** Default client for new tasks (optional). A project can hold tasks of many clients. */
   clientId?: UUID | null;
   /** Never true for personal projects (enforced client + server). */
   billingEnabled: boolean;
@@ -199,6 +217,11 @@ export interface RecurrenceRule {
 
 export interface Task extends BaseRecord {
   projectId: UUID;
+  /**
+   * The client this task is for (required by the UI and by store-level task creation;
+   * older records are backfilled to the project's default client, else the self client).
+   */
+  clientId?: UUID | null;
   wbsNodeId?: UUID | null;
   parentTaskId?: UUID | null;
   title: string;

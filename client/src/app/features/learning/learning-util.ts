@@ -1,5 +1,5 @@
 import type { StoreService } from '../../core/data/store.service';
-import { taskDefaults } from '../../core/data/defaults';
+import { taskDefaults, fallbackTaskClientId } from '../../core/data/defaults';
 import type { Retrospective, Task } from '../../core/model/types';
 
 export const RETRO_TEMPLATES: Record<Retrospective['template'], { label: string; sections: { key: string; label: string; hint: string }[] }> = {
@@ -31,10 +31,13 @@ export const RETRO_TEMPLATES: Record<Retrospective['template'], { label: string;
 
 export const REPEAT_SECTION = { key: 'repeat', label: 'What should you repeat on the next project?', hint: 'Practices worth making a habit or a template' };
 
-/** Create a task from a learning artifact (retro action, experiment follow-up). */
+/**
+ * Create a task from a learning artifact (retro action, experiment follow-up).
+ * Client: the project's default client, else "Me (personal)" (improvement work is your own).
+ */
 export function createLearningTask(store: StoreService, projectId: string, title: string, description: string): Task {
   return store.create('task', {
-    ...taskDefaults(projectId),
+    ...taskDefaults(projectId, fallbackTaskClientId(store.get('project', projectId), store.activeWorkspaceId())),
     title,
     description,
     status: 'ready',

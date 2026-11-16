@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { StoreService } from '../../core/data/store.service';
 import { RouterLink } from '@angular/router';
 import type { Task } from '../../core/model/types';
 import { IconComponent } from '../../shared/ui/icon.component';
@@ -17,6 +18,7 @@ import { TaskActionsService } from '../tasks/task-actions.service';
       <a [routerLink]="['/tasks', task().id]" class="t-title">{{ task().title }}</a>
       <div class="meta small">
         <span>{{ projectName() }}</span>
+        @if (clientName()) { · <span class="client">For {{ clientName() }}</span> }
         @if (task().dueDate) { · <span class="mono">Due {{ due() }}</span> }
         · {{ priority() }}
         @if (task().workType === 'unplanned') { · <span class="unplanned">Unplanned</span> }
@@ -40,13 +42,16 @@ import { TaskActionsService } from '../tasks/task-actions.service';
     .t-title { font-weight: 700; color: var(--fyr-text); text-decoration: none; }
     .t-title:hover { text-decoration: underline; }
     .meta { color: var(--fyr-text-muted); }
+    .client { font-weight: 600; }
     .unplanned { color: var(--fyr-due-soon); font-weight: 600; }
     .acts { gap: 6px; flex-wrap: nowrap; }
   `],
 })
 export class TodayTaskRowComponent {
   protected readonly actions = inject(TaskActionsService);
+  private readonly store = inject(StoreService);
   readonly task = input.required<Task>();
+  protected readonly clientName = computed(() => this.store.get('client', this.task().clientId)?.name ?? '');
   readonly projectName = input('');
   readonly detail = input('');
   protected due() {

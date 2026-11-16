@@ -294,6 +294,8 @@ export class SyncEngine {
       await this.store.kvSet(`cursor:${workspaceId}`, String(res.cursor ?? cursor));
       if (!res.more) break;
     }
+    // Records from older clients may lack task clients; the self client is per-workspace and deterministic.
+    if (total) this.store.ensureClientModel(workspaceId);
     return total;
   }
 

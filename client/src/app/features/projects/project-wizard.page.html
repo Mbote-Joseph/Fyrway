@@ -35,14 +35,15 @@
 
       @if (projectType() !== 'personal') {
         <div class="grid-2">
-          <div class="field"><label for="wz-client">Client</label>
-            <select id="wz-client" class="select" formControlName="clientId"><option value="">No client</option>
+          <div class="field"><label for="wz-client">Default client</label>
+            <select id="wz-client" class="select" formControlName="clientId"><option value="">No default client</option>
               @for (c of clients(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></div>
           @if (!form.controls.clientId.value) {
             <div class="field"><label for="wz-newclient">Or add a new client</label>
               <input id="wz-newclient" class="input" formControlName="newClient" placeholder="Client name" /></div>
           }
         </div>
+        <p class="muted small" style="margin:0">New tasks in this project are for the default client unless you choose another. A project can hold tasks for several clients.</p>
         <label class="checkbox"><input type="checkbox" formControlName="billingEnabled" /> Enable billing for this project</label>
         <div class="grid-2">
           <div class="field"><label for="wz-cur">Currency</label>
@@ -52,7 +53,7 @@
             @if (form.controls.hourlyRate.invalid) { <span class="error">Use a number like 85 or 85.50.</span> }</div>
         </div>
       } @else {
-        <p class="banner info" role="note">Personal projects have no client and are never billed.</p>
+        <p class="banner info" role="note">Personal projects are never billed. Their tasks are for “Me (personal)” by default.</p>
       }
 
       <div class="grid-2">
@@ -66,7 +67,7 @@
 
     <section class="card step stack" aria-labelledby="wz-3t">
       <h2 id="wz-3t">3. Tasks</h2>
-      <p class="muted small">Add only what you need: a name, a due date and how urgent it is. Every task goes into this project, and you can add details later.</p>
+      <p class="muted small">Add only what you need: a name, a due date, how urgent it is and who it is for. Every task goes into this project, and you can add details later.</p>
       @for (r of taskRows(); track r.key; let i = $index) {
         <div class="task-row" role="group" [attr.aria-label]="'Task ' + (i + 1)">
           <div class="field name"><label [for]="'wz-task-' + r.key.slice(1)">Task name</label>
@@ -78,8 +79,17 @@
             <select [id]="'wz-pri-' + r.key" class="select" [ngModel]="r.priority" (ngModelChange)="updateRow(r.key, { priority: $event })" [ngModelOptions]="{ standalone: true }">
               @for (p of priorities; track p.value) { <option [value]="p.value">{{ p.label }}</option> }
             </select></div>
+          <div class="field"><label [for]="'wz-client-' + r.key">Client</label>
+            <select [id]="'wz-client-' + r.key" class="select" [ngModel]="r.clientId" (ngModelChange)="updateRow(r.key, { clientId: $event })" [ngModelOptions]="{ standalone: true }"
+                    [attr.aria-invalid]="!r.clientId && !defaultRowClient().id && r.title.trim() ? 'true' : null">
+              <option value="">{{ defaultRowClient().id ? 'Default: ' + defaultRowClient().label : 'Choose a client' }}</option>
+              @for (c of taskClients(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+            </select></div>
           <button type="button" class="btn ghost icon" (click)="removeRow(r.key)" [attr.aria-label]="'Remove task ' + (r.title || (i + 1))"><fy-icon name="close" /></button>
         </div>
+      }
+      @if (rowsMissingClient().length) {
+        <p class="banner info small" role="status">Choose a client for each task, or set a default client in Details.</p>
       }
       <div><button type="button" class="btn" (click)="addRow()"><fy-icon name="plus" /> Add task</button></div>
       @if (suggestions().length) {
@@ -106,7 +116,7 @@
       @if (error()) { <p class="banner danger" role="alert">{{ error() }}</p> }
       <span class="spacer"></span>
       <a class="btn" routerLink="/projects">Cancel</a>
-      <button class="btn primary" type="submit">Create project</button>
+      <button class="btn primary" type="submit" [disabled]="rowsMissingClient().length > 0">Create project</button>
     </div>
   </form>
 </div>

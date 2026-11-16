@@ -65,7 +65,7 @@ test('creates one project of each template type and keeps them after reload', as
   for (const [i, tpl] of TEMPLATE_NAMES.entries()) {
     await createProject(page, tpl, `Project ${i + 1} ${tpl}`, async (p) => {
       if (tpl === 'Personal project') {
-        await expect(p.getByText('Personal projects have no client and are never billed.')).toBeVisible();
+        await expect(p.getByText('Personal projects are never billed. Their tasks are for “Me (personal)” by default.')).toBeVisible();
         await expect(p.getByLabel('Enable billing for this project')).toHaveCount(0);
       }
     });

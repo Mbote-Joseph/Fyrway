@@ -21,11 +21,13 @@ import { TaskActionsService } from './task-actions.service';
 import { MAX_ATTACHMENT_BYTES, ageDays, customFieldKey, detectMissedHandoff, isAging, safeFilename } from './task-util';
 import { CommentBoxComponent } from './comment-box.component';
 import { TimeLogComponent } from './time-log.component';
+import { ClientSelectComponent } from '../../shared/ui/client-select.component';
 
 /** /tasks/:id — full task details next to the work (Flow + Feedback). */
 @Component({
   selector: 'fy-task-detail',
   imports: [
+    ClientSelectComponent,
     FormsModule, RouterLink, IconComponent, StatusChipComponent, ActivityFeedComponent, ChecklistEditorComponent,
     RecurrenceEditorComponent, TimeLogComponent, NotebookComponent, ReminderEditorComponent, CommentBoxComponent,
   ],
@@ -56,6 +58,7 @@ export class TaskDetailPage {
   });
   protected readonly trashed = computed(() => !!this.store.get('task', this.id())?.deletedAt);
   protected readonly project = computed(() => this.store.get('project', this.task()?.projectId));
+  protected readonly client = computed(() => this.store.get('client', this.task()?.clientId));
   protected readonly parent = computed(() => this.store.get('task', this.task()?.parentTaskId));
   private readonly settings = computed(() => this.store.workspace()?.settings ?? defaultSettings());
   private readonly allTasks = this.store.list('task');
@@ -159,6 +162,21 @@ export class TaskDetailPage {
     const t = this.task();
     if (t) this.store.update('task', t.id, patch);
   }
+  /** Every task keeps a client; an invoiced task keeps its client until its invoice line is removed. */
+  protected setClient(id: string) {
+    const t = this.task();
+    if (!t || id === t.clientId) return;
+    if (!id) {
+      this.toast.error('A task must belong to a client. Choose "Me (personal)" for your own work.');
+      return;
+    }
+    if (t.invoiceLineId) {
+      this.toast.error('This task is on an invoice. Remove it from the invoice before changing its client.');
+      return;
+    }
+    this.save({ clientId: id });
+    this.toast.success(`Task is now for ${this.store.get('client', id)?.name ?? 'the client'}.`);
+  }
   protected saveTitle(v: string) {
     const title = v.trim();
     if (title && title !== this.task()?.title) this.save({ title });
@@ -241,7 +259,7 @@ export class TaskDetailPage {
     const t = this.task();
     const title = this.subtaskTitle.trim();
     if (!t || !title) return;
-    this.store.create('task', { ...taskDefaults(t.projectId), title, parentTaskId: t.id, status: 'ready', wbsNodeId: t.wbsNodeId ?? null });
+    this.store.create('task', { ...taskDefaults(t.projectId, t.clientId ?? null), title, parentTaskId: t.id, status: 'ready', wbsNodeId: t.wbsNodeId ?? null });
     this.subtaskTitle = '';
   }
   protected toggleSubtask(s: Task) {

@@ -18,6 +18,7 @@ from sync.schemas import DocumentInvalid, validate_fields
 
 from .models import AuditAction, Client, Invoice, InvoiceLine, InvoiceSource, InvoiceStatus, Payment
 from .money import compute_totals, fmt
+from .self_client import is_self_client
 from .services import audit, locked_series, parse_number
 
 IMMUTABLE_AFTER_ISSUE = (
@@ -36,7 +37,23 @@ def _norm(value):
 # ---------------------------------------------------------------- client
 
 def validate_client(ctx: RuleContext) -> None:
-    return None
+    """The self ("Me (personal)") client always exists: no tombstone, no archive, no billing rate."""
+    current = ctx.current.data if ctx.current is not None and not ctx.current.deleted else None
+    # Identity comes from the deterministic id (or a stored self record), never from the pushed kind alone.
+    is_self = is_self_client(ctx.workspace.pk, ctx.record_id) or (current is not None and current.get("kind") == "self")
+    if not is_self:
+        if not ctx.deleted and ctx.data.get("kind") == "self":
+            raise RecordRejected("only the workspace's built-in client can have kind 'self'")
+        return
+    if ctx.deleted or (ctx.data or {}).get("deletedAt"):
+        raise RecordRejected("the built-in \"Me (personal)\" client cannot be deleted")
+    d = ctx.data
+    if d.get("kind") != "self":
+        raise RecordRejected("the built-in \"Me (personal)\" client must keep kind 'self'")
+    if d.get("archivedAt"):
+        raise RecordRejected("the built-in \"Me (personal)\" client cannot be archived")
+    if d.get("hourlyRate"):
+        raise RecordRejected("the built-in \"Me (personal)\" client is never billable (hourlyRate must be empty)")
 
 
 def project_client(ctx: RuleContext, record) -> None:
@@ -68,7 +85,10 @@ def _ensure_client_row(workspace, client_id) -> Client:
 
 def _check_invoice_refs(ctx: RuleContext) -> None:
     d = ctx.data
-    if live_record(ctx.workspace, "client", d["clientId"]) is None:
+    client = live_record(ctx.workspace, "client", d["clientId"])
+    if is_self_client(ctx.workspace.pk, d["clientId"], client.data if client is not None else None):
+        raise RecordRejected("the \"Me (personal)\" client is never invoiced; choose a client")
+    if client is None:
         raise RecordRejected("client does not exist in this workspace")
     if d.get("projectId"):
         project = live_record(ctx.workspace, "project", d["projectId"])

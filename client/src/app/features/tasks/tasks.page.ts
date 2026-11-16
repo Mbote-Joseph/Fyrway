@@ -7,7 +7,7 @@ import type { TaskFilter } from './task-util';
 
 type View = 'list' | 'board' | 'calendar';
 
-/** /tasks — all tasks with a view switcher and URL filters (?ids=&status=&project=&blocked=1&q=&view=). */
+/** /tasks — all tasks with a view switcher and URL filters (?ids=&status=&project=&client=&blocked=1&q=&view=). */
 @Component({
   selector: 'fy-tasks-page',
   imports: [TaskViewsComponent, IconComponent],
@@ -38,6 +38,7 @@ export class TasksPage {
   readonly ids = input<string>();
   readonly status = input<string>();
   readonly project = input<string>();
+  readonly client = input<string>();
   readonly blocked = input<string>();
   readonly q = input<string>();
   readonly view = input<string>();
@@ -58,6 +59,7 @@ export class TasksPage {
     const st = this.status();
     if (st) f.status = st as TaskFilter['status'];
     if (this.project()) f.projectId = this.project() as string;
+    if (this.client()) f.clientId = this.client() as string;
     const b = this.blocked();
     if (b === '1' || b === 'true' || b === 'yes') f.blocked = 'yes';
     if (this.q()) f.q = this.q() as string;

@@ -1,9 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal, OnInit } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { StoreService } from '../../core/data/store.service';
 import { newId, nowIso } from '../../core/data/ids';
-import { PROJECT_COLORS, PROJECT_TYPE_LABELS, projectDefaults } from '../../core/data/defaults';
+import { PROJECT_COLORS, PROJECT_TYPE_LABELS, SELF_PROJECT_TYPES, projectDefaults } from '../../core/data/defaults';
+import { taskClientOptions } from '../../shared/ui/client-select.component';
 import { CURRENCIES, CurrencyCode, Priority, ProjectTemplate, ProjectType, TemplatePhase } from '../../core/model/types';
 import { taskDefaults } from '../../core/data/defaults';
 import { FormsModule } from '@angular/forms';
@@ -15,6 +17,8 @@ export interface SimpleTaskRow {
   title: string;
   dueDate: string;
   priority: Priority;
+  /** '' = the project's default client (else "Me" for own-work projects). */
+  clientId: string;
   /** Set when picked from a template phase: the task is filed under that phase in the WBS. */
   phaseKey?: string;
 }
@@ -35,7 +39,7 @@ import { PhaseEditorComponent } from './phase-editor.component';
      .tpl:has(input:checked) { border-color: var(--fyr-brand-accent); box-shadow: 0 0 0 1px var(--fyr-brand-accent); }
      .tpl input { margin-top: 4px; accent-color: var(--fyr-action); } .tpl .meta { color: var(--fyr-text-muted); font-size: 0.8125rem; }
      .step { margin-bottom: 16px; }
-     .task-row { display: grid; grid-template-columns: minmax(0, 1fr) 160px 130px auto; gap: 8px; align-items: end; }
+     .task-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px 120px 170px auto; gap: 8px; align-items: end; }
      @media (max-width: 700px) { .task-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .task-row .name { grid-column: 1 / -1; } }
      .suggest { display: flex; flex-wrap: wrap; gap: 6px; }
      details > summary { cursor: pointer; font-weight: 700; } .footer { position: sticky; bottom: 0; background: var(--fyr-background); padding: 12px 0; }`,
@@ -67,7 +71,12 @@ export class ProjectWizardPage implements OnInit {
     ...this.userTemplates(),
   ]);
   protected readonly isBlank = computed(() => this.templateId() === BLANK_TEMPLATE_ID);
-  protected readonly clients = computed(() => this.store.list('client')().filter((c) => !c.archivedAt).sort((a, b) => a.name.localeCompare(b.name)));
+  /** Default-client choices (the self client is implied for own-work projects, so it is not listed). */
+  protected readonly clients = computed(() =>
+    this.store.list('client')().filter((c) => !c.archivedAt && c.kind !== 'self').sort((a, b) => a.name.localeCompare(b.name)),
+  );
+  /** Client choices for task rows: "Me (personal)" first, then clients. */
+  protected readonly taskClients = computed(() => taskClientOptions(this.store.list('client')()));
 
   protected readonly templateId = signal<string>('');
   protected readonly phases = signal<TemplatePhase[]>([]);
@@ -111,6 +120,20 @@ export class ProjectWizardPage implements OnInit {
     scope: this.fb.control(''),
   });
   protected readonly error = signal<string | null>(null);
+  private readonly formValue = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
+
+  /** What an empty row client resolves to: the default client (or the new one typed), else "Me" for own-work types, else nothing. */
+  protected readonly defaultRowClient = computed<{ id: string | null; label: string }>(() => {
+    const v = { ...this.form.getRawValue(), ...this.formValue() };
+    if (v.clientId) return { id: v.clientId, label: this.store.get('client', v.clientId)?.name ?? 'Client' };
+    if (v.newClient?.trim() && v.type !== 'personal') return { id: '__new__', label: v.newClient.trim() };
+    if (SELF_PROJECT_TYPES.includes(v.type ?? 'freelance')) return { id: this.store.selfClientId(), label: 'Me (personal)' };
+    return { id: null, label: '' };
+  });
+  /** Rows that would be created without a client. */
+  protected readonly rowsMissingClient = computed(() =>
+    this.taskRows().filter((r) => r.title.trim() && !r.clientId && !this.defaultRowClient().id),
+  );
 
   ngOnInit() {
     const byId = this.template() ? this.allTemplates().find((t) => t.id === this.template()) : undefined;
@@ -129,7 +152,7 @@ export class ProjectWizardPage implements OnInit {
   }
 
   protected addRow(title = '', phaseKey?: string) {
-    this.taskRows.update((rows) => [...rows, { key: `r${++this.rowSeq}`, title, dueDate: '', priority: 'medium', phaseKey }]);
+    this.taskRows.update((rows) => [...rows, { key: `r${++this.rowSeq}`, title, dueDate: '', priority: 'medium', clientId: '', phaseKey }]);
     if (!title) setTimeout(() => (document.getElementById(`wz-task-${this.rowSeq}`) as HTMLInputElement | null)?.focus());
   }
 
@@ -167,6 +190,11 @@ export class ProjectWizardPage implements OnInit {
       return;
     }
     const rows = this.taskRows().filter((r) => r.title.trim());
+    const missing = this.rowsMissingClient();
+    if (missing.length) {
+      this.error.set(`Choose a client for “${missing[0].title.trim()}”, or set a default client for the project.`);
+      return;
+    }
     const base = this.allTemplates().find((t) => t.id === this.templateId());
     if (!base) return;
     const type = v.type;
@@ -191,14 +219,17 @@ export class ProjectWizardPage implements OnInit {
     this.store.transaction(() => {
       let clientId: string | null = v.clientId || null;
       if (!clientId && v.newClient.trim() && type !== 'personal') {
-        clientId = this.store.create('client', { name: v.newClient.trim(), defaultCurrency: v.currency }).id;
+        clientId = this.store.create('client', { name: v.newClient.trim(), kind: 'individual', members: [], defaultCurrency: v.currency }).id;
       }
+      const projectClient = type === 'personal' ? null : clientId;
+      // Template tasks and empty rows: the project's default client, else "Me" (own work).
+      const fallbackClient = projectClient ?? this.store.selfClientId(workspaceId);
       this.store.create('project', {
         ...projectDefaults(type),
         id: projectId,
         name: v.name.trim(),
         status: v.plannedStart && v.plannedStart > now.slice(0, 10) ? 'planning' : 'active',
-        clientId: type === 'personal' ? null : clientId,
+        clientId: projectClient,
         billingEnabled: billing,
         currency: v.currency,
         hourlyRate: v.hourlyRate ? toDecimalString(parseDecimal(v.hourlyRate)) : null,
@@ -210,12 +241,12 @@ export class ProjectWizardPage implements OnInit {
         templateId: base.id,
       });
       for (const n of nodes) this.store.create('wbs_node', n);
-      for (const t of tasks) this.store.create('task', { ...t, billable: billing });
+      for (const t of tasks) this.store.create('task', { ...t, clientId: fallbackClient, billable: billing });
       const phaseNodes = nodes.filter((n) => !n.parentId).sort((a, b) => a.order - b.order);
       const phaseKeys = this.phases().map((p) => p.key);
       rows.forEach((r, i) =>
         this.store.create('task', {
-          ...taskDefaults(projectId),
+          ...taskDefaults(projectId, r.clientId || fallbackClient),
           wbsNodeId: r.phaseKey ? phaseNodes[phaseKeys.indexOf(r.phaseKey)]?.id ?? null : null,
           title: r.title.trim(),
           dueDate: r.dueDate || null,

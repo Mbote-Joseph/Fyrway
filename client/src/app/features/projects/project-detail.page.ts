@@ -46,7 +46,7 @@ export class ProjectDetailPage {
   protected readonly healthUi = HEALTH_UI;
 
   protected readonly client = computed(() => this.store.get('client', this.ctx.project()?.clientId));
-  protected readonly clients = computed(() => this.store.list('client')().filter((c) => !c.archivedAt));
+  protected readonly clients = computed(() => this.store.list('client')().filter((c) => !c.archivedAt && c.kind !== 'self'));
   protected readonly showBilling = computed(() => {
     const p = this.ctx.project();
     return !!p && p.type !== 'personal' && p.billingEnabled;

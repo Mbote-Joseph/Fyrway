@@ -70,7 +70,10 @@ test('demo data can be loaded and removed', async ({ page }) => {
   await page.getByRole('button', { name: 'Remove demo data' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Remove demo data' }).click();
   await expect(page.getByText(/Demo data removed/)).toBeVisible();
-  await expect(page.getByRole('table', { name: 'Records on this device' }).getByRole('row', { name: /^(Project|Task|Client|Invoice) \d/ })).toHaveCount(0);
+  const records = page.getByRole('table', { name: 'Records on this device' });
+  await expect(records.getByRole('row', { name: /^(Project|Task|Invoice) \d/ })).toHaveCount(0);
+  // Only the built-in "Me (personal)" client remains.
+  await expect(records.getByRole('row', { name: /^Client 1\b/ })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Remove demo data' })).toBeDisabled();
 });
 

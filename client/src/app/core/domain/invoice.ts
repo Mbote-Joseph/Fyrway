@@ -47,6 +47,7 @@ export interface Verdict {
 
 export type BillingErrorCode =
   | 'personal_project'
+  | 'self_client'
   | 'billing_disabled'
   | 'no_lines'
   | 'currency_mismatch'
@@ -88,6 +89,8 @@ export interface CanPerformOptions {
   project?: Pick<Project, 'type' | 'billingEnabled'> | null;
   /** For issue: number of (non-deleted) lines. */
   lineCount?: number;
+  /** For issue: the invoice's client (the self client is never invoiced). */
+  client?: Pick<Client, 'kind'> | null;
 }
 
 /** Decide whether an action is allowed on an invoice. Pure; no side effects. */
@@ -110,6 +113,7 @@ export function canPerform(
       if (st !== 'draft') return no('Only drafts can be issued.');
       const bill = canBillProject(opts.project);
       if (!bill.ok) return bill;
+      if (opts.client?.kind === 'self') return no('Your own work ("Me (personal)") is never invoiced.');
       if (opts.lineCount !== undefined && opts.lineCount <= 0) return no('Add at least one line.');
       if (parseDecimal(totals.total) < 0n) return no('Invoice total cannot be negative.');
       return OK;
@@ -206,7 +210,7 @@ export function addDays(date: ISODate, days: number): ISODate {
 export interface IssueLocallyInput {
   invoice: Invoice;
   lines: readonly InvoiceLine[];
-  client: Pick<Client, 'name' | 'email' | 'address' | 'taxId'>;
+  client: Pick<Client, 'name' | 'email' | 'address' | 'taxId'> & Partial<Pick<Client, 'kind'>>;
   workspace: Workspace;
   project?: Project | null;
   today: ISODate;
@@ -240,6 +244,8 @@ export function issueLocally(input: IssueLocallyInput): IssueResult {
   }
   if (workspace.mode !== 'local')
     throw new BillingError('not_local_workspace', 'Synced workspaces issue through the server.');
+  if (input.client.kind === 'self')
+    throw new BillingError('self_client', 'Your own work ("Me (personal)") is never invoiced.');
   if (project) {
     if (project.type === 'personal')
       throw new BillingError('personal_project', 'Personal projects cannot be billed.');
@@ -250,7 +256,9 @@ export function issueLocally(input: IssueLocallyInput): IssueResult {
     .filter((l) => !l.deletedAt && l.invoiceId === invoice.id)
     .sort((a, b) => a.order - b.order);
   if (lines.length === 0) throw new BillingError('no_lines', 'Add at least one line before issuing.');
-  const linked = lines.some((l) => l.sourceType !== 'manual');
+  // Task lines are priced per client (client rate) and may span projects; time and
+  // milestone lines are priced in the project's currency.
+  const linked = lines.some((l) => l.sourceType === 'time' || l.sourceType === 'milestone');
   if (linked && project && project.currency !== invoice.currency)
     throw new BillingError(
       'currency_mismatch',

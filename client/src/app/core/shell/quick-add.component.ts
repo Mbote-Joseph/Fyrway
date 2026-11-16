@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, injec
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { StoreService } from '../data/store.service';
-import { taskDefaults } from '../data/defaults';
+import { defaultTaskClientId, taskDefaults } from '../data/defaults';
+import { ClientSelectComponent } from '../../shared/ui/client-select.component';
 import { CommandsService } from '../services/commands.service';
 import { ToastService } from '../../shared/ui/toast.service';
 import type { InboxItem, Priority, WorkType } from '../model/types';
@@ -10,7 +11,7 @@ import type { InboxItem, Priority, WorkType } from '../model/types';
 /** Fast add: capture to Inbox (task/idea/note) or create a task directly in a project. */
 @Component({
   selector: 'fy-quick-add',
-  imports: [FormsModule],
+  imports: [FormsModule, ClientSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
   <dialog #dlg class="fy-dialog" aria-labelledby="qa-title" (close)="onClose()" (cancel)="onClose()">
@@ -47,11 +48,12 @@ import type { InboxItem, Priority, WorkType } from '../model/types';
         } @else {
           <div class="field">
             <label for="qa-project">Project</label>
-            <select id="qa-project" class="select" name="project" [(ngModel)]="projectId" required>
+            <select id="qa-project" class="select" name="project" [ngModel]="projectId" (ngModelChange)="setProject($event)" required>
               @for (p of projects(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
             </select>
             @if (projects().length === 0) { <span class="hint">Create a project first, or capture to the Inbox.</span> }
           </div>
+          <fy-client-select inputId="qa-client" [(value)]="clientId" />
           <div class="row">
             <div class="field" style="flex:1">
               <label for="qa-due">Due date</label>
@@ -68,7 +70,7 @@ import type { InboxItem, Priority, WorkType } from '../model/types';
       </div>
       <div class="dialog-actions">
         <button type="button" class="btn" (click)="close()">Cancel</button>
-        <button type="submit" class="btn primary" [disabled]="!textValue.trim() || (mode()==='task' && !projectId)">
+        <button type="submit" class="btn primary" [disabled]="!textValue.trim() || (mode()==='task' && (!projectId || !clientId()))">
           {{ mode() === 'task' ? 'Add task' : 'Add to Inbox' }}
         </button>
       </div>
@@ -94,6 +96,7 @@ export class QuickAddComponent {
   protected kind: InboxItem['kind'] = 'task';
   protected workType: WorkType = 'unplanned';
   protected projectId = '';
+  protected readonly clientId = signal('');
   protected due = '';
   protected priority: Priority = 'medium';
 
@@ -105,7 +108,7 @@ export class QuickAddComponent {
         this.mode.set(m);
         this.textValue = '';
         this.due = '';
-        this.projectId = this.projectId || this.projects()[0]?.id || '';
+        this.setProject(this.projectId || this.projects()[0]?.id || '');
         this.isOpen.set(true);
         d.showModal();
         setTimeout(() => this.textEl()?.nativeElement.focus());
@@ -123,13 +126,19 @@ export class QuickAddComponent {
       this.store.create('inbox_item', { text, kind: this.kind, workType: this.workType, capturedAt: new Date().toISOString(), state: 'open' });
       this.toast.success('Captured to Inbox.');
     } else {
-      if (!this.projectId) return;
+      if (!this.projectId || !this.clientId()) return;
       const t = this.store.create('task', {
-        ...taskDefaults(this.projectId), title: text, dueDate: this.due || null, priority: this.priority, status: 'ready',
+        ...taskDefaults(this.projectId, this.clientId()), title: text, dueDate: this.due || null, priority: this.priority, status: 'ready',
       });
       this.toast.success('Task added.', { label: 'Open', run: () => void this.router.navigate(['/tasks', t.id]) });
     }
     this.close();
+  }
+
+  /** Changing the project resets the client to the project's default (else "Me" for own-work projects, else none). */
+  protected setProject(id: string) {
+    this.projectId = id;
+    this.clientId.set(defaultTaskClientId(this.store.get('project', id), this.store.activeWorkspaceId()) ?? '');
   }
 
   protected close() {

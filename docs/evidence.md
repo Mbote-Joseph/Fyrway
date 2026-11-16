@@ -10,9 +10,9 @@
 
 | Suite | Result |
 | --- | --- |
-| Client unit (`client`, `npx vitest run`) | 389 passed in 30 files |
-| Client E2E (`npx playwright test`) | 51 passed, 2 opt-in screenshot tests skipped; desktop plus the iPhone 14 Pro Max viewport (430×932) |
-| Server (`make -C server check`) | ruff clean; migration and OpenAPI drift checks pass; 134 pytest passed on PostgreSQL 17 |
+| Client unit (`client`, `npx vitest run`) | 416 passed in 33 files |
+| Client E2E (`npx playwright test`) | 72 passed, 2 opt-in screenshot tests skipped; desktop plus the iPhone 14 Pro Max viewport (430×932) |
+| Server (`make -C server check`) | ruff clean; migration and OpenAPI drift checks pass; 158 pytest passed on PostgreSQL 17 |
 | Desktop (`desktop`) | 7 unit; 11 packaged-app E2E passed, 1 opt-in |
 | Lint (`client`, `npm run lint`) | 0 problems, with the Angular template accessibility rules on |
 
@@ -88,6 +88,7 @@
 | --- | --- |
 | USD, AED and KES invoices issued; rounding; partial and full payment; overdue; PDF; no double billing; personal project rejected; per-currency subtotals | Auto: `client/e2e/billing.spec.ts`; `money.spec.ts` and `test_billing_money.py` against the shared `docs/billing-fixtures.json` (19 cases, both implementations) |
 | Atomic numbering; concurrent issue; idempotent retries | Auto: `test_billing_concurrency.py`, `test_billing_commands.py`; `client/e2e/sync.spec.ts` (two devices get FYR-0002 and FYR-0003) |
+| Every task belongs to a client (individual, group or the built-in "Me (personal)"); the client is required when a task is created; invoices are per client across projects; "Me" tasks and personal projects are never billed; "Me" can't be deleted, archived or invoiced | Auto: `client/e2e/client-tasks-model.spec.ts`; `task-billing.spec.ts` (self never billable, client rate precedence, cross-project per-client picking); `defaults.spec.ts` (deterministic self-client id, same vector as the server); `store.spec.ts` (self client + task backfill migration is idempotent); `server/tests/test_client_kinds.py` (schema, self-client tombstone/archive/spoof rejected, invoices and issue to "Me" refused); `test_seed.py` |
 | Issued snapshot locked; audit kept after archive or type change | Auto: `invoice.spec.ts`, `test_billing_commands.py` |
 
 ## 9. Data, privacy, sync

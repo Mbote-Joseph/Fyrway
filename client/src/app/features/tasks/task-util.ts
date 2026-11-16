@@ -11,6 +11,7 @@ export interface TaskFilter {
   status: TaskStatus | '' | 'open';
   priority: Priority | '';
   projectId: string;
+  clientId: string;
   assignee: string;
   tag: string;
   workType: WorkType | '';
@@ -19,10 +20,10 @@ export interface TaskFilter {
 }
 
 export function emptyFilter(): TaskFilter {
-  return { q: '', status: '', priority: '', projectId: '', assignee: '', tag: '', workType: '', blocked: '', ids: null };
+  return { q: '', status: '', priority: '', projectId: '', clientId: '', assignee: '', tag: '', workType: '', blocked: '', ids: null };
 }
 
-export type TaskSortKey = 'due' | 'priority' | 'title' | 'status' | 'project' | 'updated' | 'order';
+export type TaskSortKey = 'due' | 'priority' | 'title' | 'status' | 'project' | 'client' | 'updated' | 'order';
 
 export function filterTasks(tasks: readonly Task[], f: TaskFilter): Task[] {
   const q = f.q.trim().toLowerCase();
@@ -34,6 +35,7 @@ export function filterTasks(tasks: readonly Task[], f: TaskFilter): Task[] {
     if (f.status && f.status !== 'open' && t.status !== f.status) return false;
     if (f.priority && t.priority !== f.priority) return false;
     if (f.projectId && t.projectId !== f.projectId) return false;
+    if (f.clientId && t.clientId !== f.clientId) return false;
     if (f.assignee && (t.assignee ?? '') !== f.assignee) return false;
     if (f.tag && !t.tags.includes(f.tag)) return false;
     if (f.workType && t.workType !== f.workType) return false;
@@ -46,7 +48,13 @@ export function filterTasks(tasks: readonly Task[], f: TaskFilter): Task[] {
 
 const STATUS_ORDER: Record<TaskStatus, number> = { backlog: 0, ready: 1, in_progress: 2, in_review: 3, done: 4, cancelled: 5 };
 
-export function sortTasks(tasks: Task[], key: TaskSortKey, dir: 1 | -1, projectName: (id: string) => string = () => ''): Task[] {
+export function sortTasks(
+  tasks: Task[],
+  key: TaskSortKey,
+  dir: 1 | -1,
+  projectName: (id: string) => string = () => '',
+  clientName: (id: string | null | undefined) => string = () => '',
+): Task[] {
   const cmp = (a: Task, b: Task): number => {
     switch (key) {
       case 'due':
@@ -59,6 +67,8 @@ export function sortTasks(tasks: Task[], key: TaskSortKey, dir: 1 | -1, projectN
         return STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
       case 'project':
         return projectName(a.projectId).localeCompare(projectName(b.projectId));
+      case 'client':
+        return clientName(a.clientId).localeCompare(clientName(b.clientId));
       case 'updated':
         return a.updatedAt.localeCompare(b.updatedAt);
       case 'order':

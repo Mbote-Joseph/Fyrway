@@ -6,7 +6,7 @@ import { PLATFORM, PlatformBridge } from '../platform/platform';
 import { MIGRATIONS, SCHEMA_VERSION, currentSchemaVersion, migrate } from './migrations';
 import { MemoryImageStore, SqlJsAdapter } from './sqljs-adapter';
 import { StoreService } from './store.service';
-import { taskDefaults, projectDefaults } from './defaults';
+import { taskDefaults, projectDefaults, selfClientId } from './defaults';
 
 function adapter(store = new MemoryImageStore()) {
   return new SqlJsAdapter(() => initSqlJs(), store);
@@ -129,5 +129,63 @@ describe('StoreService', () => {
     await s.flush();
     const n = await s.sql<{ n: number }>(`SELECT COUNT(*) n FROM records WHERE entity='inbox_item'`);
     expect(Number(n[0].n)).toBe(50);
+  });
+
+  it('creates the "Me (personal)" client per workspace and backfills task clients idempotently', async () => {
+    const image = new MemoryImageStore();
+    const db = adapter(image);
+    await db.open();
+    await migrate(db);
+    const ws = '0b6c8e2a-1f3d-4a5b-9c7e-123456789abc';
+    const now = '2026-11-01T10:00:00.000Z';
+    const base = { workspaceId: ws, createdAt: now, updatedAt: now, version: 3, deletedAt: null };
+    const wsRec = { ...base, id: ws, name: 'Old', mode: 'local', localInvoiceSeq: 0, settings: {}, issuer: { defaultCurrency: 'KES' } };
+    const client = { ...base, id: 'c-acme', name: 'Acme', defaultCurrency: 'USD' };
+    const pClient = { ...base, ...projectDefaults('freelance'), id: 'p1', name: 'Site', clientId: 'c-acme' };
+    const pNone = { ...base, ...projectDefaults('thesis'), id: 'p2', name: 'Thesis' };
+    const t1 = { ...base, ...taskDefaults('p1'), id: 't1', title: 'Old site task' };
+    const t2 = { ...base, ...taskDefaults('p2'), id: 't2', title: 'Old thesis task' };
+    delete (t1 as { clientId?: unknown }).clientId;
+    delete (t2 as { clientId?: unknown }).clientId;
+    const rows = [['workspace', wsRec], ['client', client], ['project', pClient], ['project', pNone], ['task', t1], ['task', t2]] as const;
+    await db.batch(rows.map(([e, r]) => ({ sql: 'INSERT INTO records VALUES (?,?,?,?,?,?,?)', params: [e, r.id, ws, 3, now, 0, JSON.stringify(r)] })));
+    await db.close();
+
+    const s1 = makeStore();
+    await s1.init(adapter(image));
+    const selfId = selfClientId(ws);
+    const self = s1.get('client', selfId)!;
+    expect(self.kind).toBe('self');
+    expect(self.defaultCurrency).toBe('KES');
+    expect(s1.get('client', 'c-acme')!.kind).toBe('individual');
+    expect(s1.get('task', 't1')!.clientId).toBe('c-acme');
+    expect(s1.get('task', 't2')!.clientId).toBe(selfId);
+    // Second run changes nothing; restart keeps the result and still has exactly one "Me" client.
+    expect(s1.ensureClientModel(ws)).toBe(0);
+    await s1.flush();
+    const s2 = makeStore();
+    await s2.init(adapter(image));
+    expect(s2.ensureClientModel(ws)).toBe(0);
+    expect(s2.snapshot('client').filter((c) => c.kind === 'self')).toHaveLength(1);
+    expect(s2.get('task', 't2')!.clientId).toBe(selfId);
+    // Migration writes are local-only: no sync ops.
+    expect(s2.pendingOps()).toBe(0);
+  });
+
+  it('protects the self client and fills a missing task client on create', async () => {
+    const s = makeStore();
+    await s.init(adapter());
+    const selfId = s.selfClientId();
+    expect(() => s.remove('client', selfId)).toThrow();
+    s.update('client', selfId, { archivedAt: '2026-11-01T00:00:00.000Z', name: 'Me' });
+    expect(s.get('client', selfId)!.archivedAt).toBeNull();
+    const c = s.create('client', { name: 'Acme', kind: 'group', defaultCurrency: 'USD' });
+    const p = s.create('project', { ...projectDefaults('freelance'), name: 'P', clientId: c.id });
+    const p2 = s.create('project', { ...projectDefaults('freelance'), name: 'P2' });
+    expect(s.create('task', { ...taskDefaults(p.id), title: 'a' }).clientId).toBe(c.id);
+    expect(s.create('task', { ...taskDefaults(p2.id), title: 'b' }).clientId).toBe(selfId);
+    const t = s.create('task', { ...taskDefaults(p2.id, c.id), title: 'c' });
+    expect(t.clientId).toBe(c.id);
+    expect(() => s.update('task', t.id, { clientId: null })).toThrow();
   });
 });

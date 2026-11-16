@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openApp } from './helpers';
+import { openApp, waitForPersisted } from './helpers';
 
 /** Audited gaps: milestone billing, project/milestone reminders, dependency edits, needs attention, custom fields, note export, comments. */
 
@@ -246,6 +246,7 @@ test('custom fields on a task: add, edit, remove with undo', async ({ page }) =>
   await expect(sec.getByLabel('Field', { exact: true })).toHaveValue('Client ticket');
   await sec.getByLabel('Value', { exact: true }).first().fill('PX-14');
   await sec.getByLabel('Value', { exact: true }).first().press('Tab');
+  await waitForPersisted(page, 'PX-14');
   await page.reload();
   await expect(sec.getByLabel('Value', { exact: true }).first()).toHaveValue('PX-14');
   await sec.getByRole('button', { name: 'Remove field Client ticket' }).click();

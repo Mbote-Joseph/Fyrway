@@ -55,6 +55,11 @@ export class ProjectsListPage {
 
   private readonly settings = computed(() => this.store.workspace()?.settings ?? defaultSettings());
   protected readonly today = computed(() => todayISO(this.settings().timezone));
+  /** Projects holding tasks of the filtered client (a project can hold tasks of many clients). */
+  private readonly clientProjects = computed(() => {
+    const c = this.fClient();
+    return new Set(c ? this.store.list('task')().filter((t) => t.clientId === c).map((t) => t.projectId) : []);
+  });
   protected readonly clients = computed(() => this.store.list('client')().slice().sort((a, b) => a.name.localeCompare(b.name)));
   private readonly clientName = computed(() => new Map(this.store.list('client')().map((c) => [c.id, c.name])));
   protected readonly allProjects = computed(() => this.store.list('project')());
@@ -93,7 +98,7 @@ export class ProjectsListPage {
         (this.showArchived() ? true : p.status !== 'archived') &&
         (!this.fType() || p.type === this.fType()) &&
         (!this.fStatus() || p.status === this.fStatus()) &&
-        (!this.fClient() || p.clientId === this.fClient()) &&
+        (!this.fClient() || p.clientId === this.fClient() || this.clientProjects().has(p.id)) &&
         (!this.fTag() || p.tags.includes(this.fTag())) &&
         (!q || `${p.name} ${p.objective} ${names.get(p.clientId ?? '') ?? ''} ${p.tags.join(' ')}`.toLowerCase().includes(q)),
     );

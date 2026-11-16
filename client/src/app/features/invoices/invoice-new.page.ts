@@ -68,12 +68,11 @@ export class InvoiceNewPage {
   protected readonly error = signal<string | null>(null);
 
   protected readonly clients = computed(() =>
-    this.store.list('client')().filter((c) => !c.archivedAt).sort((a, b) => a.name.localeCompare(b.name)),
+    // The self ("Me (personal)") client is never an invoice recipient.
+    this.store.list('client')().filter((c) => !c.archivedAt && c.kind !== 'self').sort((a, b) => a.name.localeCompare(b.name)),
   );
-  protected readonly projects = computed(() => {
-    const cid = this.clientId();
-    return this.actions.billableProjects().filter((p) => !p.archivedAt && (!cid || !p.clientId || p.clientId === cid));
-  });
+  /** A project can hold tasks of many clients, so every billable project is offered. */
+  protected readonly projects = computed(() => this.actions.billableProjects().filter((p) => !p.archivedAt));
 
   /** Rejection for a project passed by link that cannot be billed (e.g. personal). */
   protected readonly rejection = computed(() => {
@@ -92,10 +91,10 @@ export class InvoiceNewPage {
       const p = pid ? this.store.get('project', pid) : undefined;
       if (p && canBillProject(p).ok) {
         this.projectId.set(p.id);
-        if (p.clientId) this.clientId.set(p.clientId);
+        if (p.clientId && this.clients().some((c) => c.id === p.clientId)) this.clientId.set(p.clientId);
       }
       const cid = this.client();
-      if (cid && !this.clientId()) this.clientId.set(cid);
+      if (cid && !this.clientId() && this.clients().some((c) => c.id === cid)) this.clientId.set(cid);
     });
     // A client with exactly one billable project: pre-select it so completed tasks can be added straight away.
     effect(() => {

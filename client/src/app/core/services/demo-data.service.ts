@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { StoreService, type NewRecord } from '../data/store.service';
-import { projectDefaults, taskDefaults, PROJECT_COLORS } from '../data/defaults';
+import { fallbackTaskClientId, projectDefaults, taskDefaults, PROJECT_COLORS } from '../data/defaults';
 import { newId } from '../data/ids';
 import { buildReminders } from '../domain/reminders';
 import { issueLocally } from '../domain/invoice';
@@ -60,13 +60,23 @@ interface DemoProjectSpec {
   /** WBS phase the tasks belong to, with a milestone `milestoneDue` days from today. */
   phase: string;
   milestoneDue: number;
-  tasks: { title: string; status: TaskStatus; due: number; est: number; blocked?: string; workType?: 'planned' | 'unplanned' }[];
+  /** `client` = index into CLIENTS for a task that is for another client than the project's default. */
+  tasks: { title: string; status: TaskStatus; due: number; est: number; blocked?: string; workType?: 'planned' | 'unplanned'; client?: number }[];
 }
 
-const CLIENTS = [
-  { name: 'Northwind Studio (demo)', email: 'billing@northwind.example', currency: 'USD' as CurrencyCode, address: '12 Harbour Road, Portland' },
+const CLIENTS: {
+  name: string; email: string; currency: CurrencyCode; address: string; kind?: 'individual' | 'group'; rate?: string; members?: { name: string; role: string; email: string }[];
+}[] = [
+  {
+    name: 'Northwind Studio (demo)', email: 'billing@northwind.example', currency: 'USD' as CurrencyCode, address: '12 Harbour Road, Portland', kind: 'group',
+    members: [
+      { name: 'Dana Reyes', role: 'Product owner', email: 'dana@northwind.example' },
+      { name: 'Sam Okafor', role: 'Marketing lead', email: 'sam@northwind.example' },
+    ],
+  },
   { name: 'Desert Bloom Trading (demo)', email: 'accounts@desertbloom.example', currency: 'AED' as CurrencyCode, address: 'Office 4, Business Bay, Dubai' },
-  { name: 'Savanna Analytics (demo)', email: 'finance@savanna.example', currency: 'KES' as CurrencyCode, address: 'Westlands, Nairobi' },
+  { name: 'Savanna Analytics (demo)', email: 'finance@savanna.example', currency: 'KES' as CurrencyCode, address: 'Westlands, Nairobi', kind: 'group' },
+  { name: 'Leila Haddad (demo)', email: 'leila@haddad.example', currency: 'USD' as CurrencyCode, address: 'Remote', kind: 'individual', rate: '95.00' },
 ];
 
 const PROJECTS: DemoProjectSpec[] = [
@@ -80,6 +90,7 @@ const PROJECTS: DemoProjectSpec[] = [
       { title: 'Build booking flow', status: 'ready', due: 10, est: 900 },
       { title: 'Content migration', status: 'backlog', due: 14, est: 300, blocked: 'Waiting for copy from the client' },
       { title: 'Fix contact form outage', status: 'in_review', due: 1, est: 60, workType: 'unplanned' },
+      { title: 'Portfolio page for Leila', status: 'done', due: -2, est: 180, client: 3 },
     ],
   },
   {
@@ -166,7 +177,10 @@ export class DemoDataService {
 
     this.store.transaction(() => {
       const clients = CLIENTS.map((c) =>
-        mk('client', { name: c.name, email: c.email, address: c.address, defaultCurrency: c.currency, notes: 'Synthetic demo client.', phone: '', taxId: '' }),
+        mk('client', {
+          name: c.name, kind: c.kind ?? 'individual', email: c.email, address: c.address, defaultCurrency: c.currency, hourlyRate: c.rate ?? null,
+          members: (c.members ?? []).map((m) => ({ ...m, id: newId() })), notes: 'Synthetic demo client.', phone: '', taxId: '',
+        }),
       );
       PROJECTS.forEach((spec, pi) => {
         const project = mk('project', {
@@ -198,7 +212,8 @@ export class DemoDataService {
         });
         const tasks: Task[] = spec.tasks.map((t, ti) =>
           mk('task', {
-            ...taskDefaults(project.id),
+            // Tasks are for the project's default client unless the spec names another; own-work projects → "Me".
+            ...taskDefaults(project.id, t.client !== undefined ? clients[t.client]!.id : fallbackTaskClientId(project, project.workspaceId)),
             wbsNodeId: phase.id,
             title: t.title,
             status: t.status,

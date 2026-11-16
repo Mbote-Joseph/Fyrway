@@ -48,6 +48,34 @@ requirement, trace_link, import_source, baseline, note, attachment, reminder, ti
 change_request, risk, issue, retrospective, decision, lesson, experiment, project_template,
 invoice, invoice_line, payment.
 
+### Clients, tasks and billing
+
+- **Every task belongs to a client** (`Task.clientId`). A `Client` has `kind: 'individual' | 'group' | 'self'`
+  (records without a kind are individuals), an optional `hourlyRate` and, for groups (organisations, teams),
+  `members: Contact[]`.
+- **"Me (personal)"** is the built-in `kind: 'self'` client of each workspace, for your own work (thesis,
+  personal, side work nobody pays for). Its id is deterministic — UUID v5 of the lowercase workspace id in
+  the namespace `5f1c0a3e-7b2d-4c8e-9a41-2d6f0e9b7c15` (`selfClientId()` in `core/data/defaults.ts`,
+  `billing/self_client.py` on the server) — so synced devices never create two. It always exists, cannot be
+  deleted or archived, is never billable and is never an invoice recipient.
+- **Projects keep their name** and can hold tasks for many clients. `Project.clientId` is only the
+  project's *default* client for new tasks. Default client for a new task: the project's default client,
+  else "Me" for personal/thesis/senior/side projects, else none (the UI requires a choice).
+- **Billable** = `task.billable` AND the task's client is not `self` AND the project is not `personal` AND
+  `project.billingEnabled` (`isTaskBillable` in `core/domain/task-billing.ts`). Invoices are per client and
+  may span projects; a task line's rate is the client's `hourlyRate`, else the project's rate when the
+  project currency equals the invoice currency, else 0 (editable). `invoice.projectId` is set only when all
+  task lines come from one project. Time and milestone lines stay project-based.
+- **Migration** (`StoreService.ensureClientModel`, idempotent; run after load, when a workspace is opened,
+  after a sync pull, after an import or data reset): creates the self client if missing, gives clients
+  without a kind `individual`, and backfills each task without `clientId` to its project's client, else
+  "Me". These writes are deterministic on every device, so they stay local (no outbox ops, no conflicts);
+  the next real edit syncs the full record. `store.create('task')` fills a missing client the same way.
+- **Server rules**: `task.clientId` is `uuid?`; `client.kind` enum, `hourlyRate` decimal?, `members` list?;
+  invoice drafts addressed to the self client, tombstones/archiving/rates/kind changes of the self client,
+  and `kind: 'self'` on any other id are rejected; the issue command refuses a self client
+  (`self_client_billing`).
+
 ### Client storage (SQLite, schema-versioned migrations in `core/data/migrations.ts`)
 
 ```sql

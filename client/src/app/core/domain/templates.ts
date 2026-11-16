@@ -90,6 +90,8 @@ export interface InstantiateContext {
   calendar?: WorkCalendar;
   /** Working days per template task when laying out tentative dates (default 2). */
   daysPerTask?: number;
+  /** Client of the generated tasks: the project's default client, else the self client. */
+  clientId?: UUID | null;
 }
 
 /**
@@ -130,7 +132,7 @@ export function instantiateTemplate(tpl: ProjectTemplate, ctx: InstantiateContex
       }
       tasks.push(
         buildTask(
-          { projectId: ctx.projectId, workspaceId: ctx.workspaceId, title, wbsNodeId: phaseNode.id, origin: 'template', order: taskOrder++, commitment: 'tentative', ...extra },
+          { projectId: ctx.projectId, workspaceId: ctx.workspaceId, clientId: ctx.clientId ?? null, title, wbsNodeId: phaseNode.id, origin: 'template', order: taskOrder++, commitment: 'tentative', ...extra },
           { id: ctx.newId(), now: ctx.now },
         ),
       );

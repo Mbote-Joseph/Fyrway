@@ -29,6 +29,13 @@
       </div>
     }
     <div class="field">
+      <label for="tv-client">Client</label>
+      <select id="tv-client" class="select" [ngModel]="filter().clientId" (ngModelChange)="setFilter('clientId', $event)">
+        <option value="">All clients</option>
+        @for (c of clients(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+      </select>
+    </div>
+    <div class="field">
       <label for="tv-wt">Work type</label>
       <select id="tv-wt" class="select" [ngModel]="filter().workType" (ngModelChange)="setFilter('workType', $event)">
         <option value="">Planned and unplanned</option>
@@ -81,7 +88,8 @@
     <select id="tv-new-pri" class="select pri" name="newPriority" [(ngModel)]="newPriority" title="Urgency">
       <option value="urgent">Urgent</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
     </select>
-    <button type="submit" class="btn primary" [disabled]="!newTitle.trim()"><fy-icon name="plus" /> Add task</button>
+    <fy-client-select class="client-pick" inputId="tv-new-client" label="Client for new task" [hideLabel]="true" [(value)]="newClient" />
+    <button type="submit" class="btn primary" [disabled]="!newTitle.trim() || !newClient()"><fy-icon name="plus" /> Add task</button>
   </form>
 }
 
@@ -102,6 +110,7 @@
               @if (!projectId()) {
                 <th scope="col" [attr.aria-sort]="ariaSort('project')"><button type="button" class="sort" (click)="sortBy('project')">Project</button></th>
               }
+              <th scope="col" [attr.aria-sort]="ariaSort('client')"><button type="button" class="sort" (click)="sortBy('client')">Client</button></th>
               <th scope="col" [attr.aria-sort]="ariaSort('due')"><button type="button" class="sort" (click)="sortBy('due')">Due</button></th>
               <th scope="col">Assignee</th>
               <th scope="col">Tags</th>
@@ -122,6 +131,7 @@
                 <td><fy-status-chip [task]="t" /></td>
                 <td>{{ priorityLabels[t.priority] }}</td>
                 @if (!projectId()) { <td><a [routerLink]="['/projects', t.projectId]">{{ projectName(t.projectId) }}</a></td> }
+                <td>@if (t.clientId) { <a [routerLink]="['/clients', t.clientId]">{{ clientName(t.clientId) }}</a> } @else { <span class="muted">No client</span> }</td>
                 <td class="mono nowrap">{{ due(t) }}</td>
                 <td>{{ t.assignee || '—' }}</td>
                 <td>@for (tag of t.tags; track tag) { <span class="tag">{{ tag }}</span> }</td>
@@ -156,7 +166,7 @@
                   @if (t.workType === 'unplanned') { <span class="chip no-dot due-soon">Unplanned</span> }
                   @if (aging(t)) { <span class="chip warning" [attr.title]="'Open for ' + age(t) + ' days'">Aging {{ age(t) }}d</span> }
                 </div>
-                @if (!projectId()) { <div class="small muted truncate">{{ projectName(t.projectId) }}</div> }
+                <div class="small muted truncate">@if (!projectId()) { {{ projectName(t.projectId) }} · }<span class="client-chip">{{ clientName(t.clientId) }}</span></div>
                 @if (t.dueDate) { <div class="small mono">Due {{ due(t) }}</div> }
                 @if (t.blocked) { <div class="small blocked-text">Blocked: {{ t.blockedReason || 'no reason given' }}@if (t.blockedBy) { · waiting on {{ t.blockedBy }} }</div> }
                 <div class="card-actions">
@@ -203,7 +213,7 @@
             <span class="num mono">{{ d.day }}</span>
             @for (t of d.tasks; track t.id) {
               <a [routerLink]="['/tasks', t.id]" class="pill" [class.tentative]="t.commitment === 'tentative'" [class.committed]="t.commitment === 'committed'"
-                 [class.isdone]="t.status === 'done'" [attr.title]="t.title + (t.commitment === 'tentative' ? ' (tentative)' : ' (committed)')">{{ t.title }}</a>
+                 [class.isdone]="t.status === 'done'" [attr.title]="t.title + ' · ' + clientName(t.clientId) + (t.commitment === 'tentative' ? ' (tentative)' : ' (committed)')">{{ t.title }}</a>
             }
           </div>
         }
@@ -225,6 +235,7 @@
             @for (t of d.tasks; track t.id) {
               <div class="row week-task">
                 <a [routerLink]="['/tasks', t.id]" class="grow">{{ t.title }}</a>
+                <span class="small muted">{{ clientName(t.clientId) }}</span>
                 <span class="small muted">{{ t.commitment === 'tentative' ? 'Tentative' : 'Committed' }}</span>
                 <fy-status-chip [task]="t" />
                 <label class="sr-only" [for]="'mv-' + t.id">Move {{ t.title }} to date</label>

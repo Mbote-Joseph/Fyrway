@@ -8,6 +8,8 @@ import { CURRENCIES, type CurrencyCode } from '../../core/model/types';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { ToastService } from '../../shared/ui/toast.service';
 import { formatDate, formatMinutes, localToday } from '../../shared/util/format';
+import { taskInvoiceBlocker } from '../../core/domain/task-billing';
+import { InvoiceActionsService } from './invoice-actions.service';
 import { invoiceLabel, invoiceRows, money, statusChipClass, subtotalsByCurrency } from './billing-util';
 
 /** Billing panel for a project (embedded in project detail). */
@@ -47,6 +49,23 @@ import { invoiceLabel, invoiceRows, money, statusChipClass, subtotalsByCurrency 
         </section>
 
         @if (p.type !== 'personal') {
+          <section class="card" aria-labelledby="pb-tasks-h">
+            <h3 id="pb-tasks-h">Unbilled completed tasks by client</h3>
+            @if (tasksByClient().length === 0) {
+              <p class="muted">No completed, billable tasks are waiting to be invoiced.</p>
+            } @else {
+              <ul class="list" aria-label="Unbilled completed tasks by client">
+                @for (g of tasksByClient(); track g.clientId) {
+                  <li class="list-item">
+                    <span class="grow"><span class="title">{{ g.clientName }}</span>
+                      <span class="meta" style="display:block">{{ g.count }} {{ g.count === 1 ? 'task' : 'tasks' }}: {{ g.titles }}</span></span>
+                    <a class="btn sm" [routerLink]="['/clients', g.clientId]" [attr.aria-label]="'Invoice tasks for ' + g.clientName">Invoice</a>
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+
           <section class="card" aria-labelledby="pb-time-h">
             <h3 id="pb-time-h">Unbilled billable time</h3>
             <p><span class="mono">{{ unbilledHours() }} h</span> in {{ unbilled().length }} {{ unbilled().length === 1 ? 'entry' : 'entries' }}@if (p.hourlyRate) { · about <span class="mono">{{ unbilledValue() }}</span> at <span class="mono">{{ m(p.hourlyRate, p.currency) }}</span>/h }</p>
@@ -120,6 +139,7 @@ import { invoiceLabel, invoiceRows, money, statusChipClass, subtotalsByCurrency 
 export class ProjectBillingComponent {
   private readonly store = inject(StoreService);
   private readonly toast = inject(ToastService);
+  private readonly actions = inject(InvoiceActionsService);
   readonly projectId = input.required<string>();
 
   protected readonly currencies = CURRENCIES;
@@ -132,6 +152,25 @@ export class ProjectBillingComponent {
       .filter((e) => e.projectId === this.projectId() && e.billable && !!e.endedAt && !e.invoiceLineId && e.minutes > 0)
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
   );
+  /** Completed, billable, not-yet-invoiced tasks of this project, grouped by client (invoices are per client). */
+  protected readonly tasksByClient = computed(() => {
+    const pid = this.projectId();
+    const idx = this.actions.billingIndex();
+    const ctx = this.actions.billingContext();
+    const groups = new Map<string, string[]>();
+    for (const t of this.store.list('task')()) {
+      if (t.projectId !== pid || !t.clientId || taskInvoiceBlocker(t, idx, ctx)) continue;
+      const g = groups.get(t.clientId) ?? [];
+      g.push(t.title);
+      groups.set(t.clientId, g);
+    }
+    return [...groups].map(([clientId, titles]) => ({
+      clientId,
+      clientName: this.store.get('client', clientId)?.name ?? 'Unknown client',
+      count: titles.length,
+      titles: titles.slice(0, 3).join(', ') + (titles.length > 3 ? ` and ${titles.length - 3} more` : ''),
+    })).sort((a, b) => a.clientName.localeCompare(b.clientName));
+  });
   protected readonly unbilledHours = computed(() => minutesToHours(this.unbilled().reduce((s, e) => s + e.minutes, 0)));
   protected readonly unbilledValue = computed(() => {
     const p = this.project();

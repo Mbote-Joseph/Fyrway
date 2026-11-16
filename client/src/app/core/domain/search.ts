@@ -297,10 +297,13 @@ export function docsFromRecords(r: SearchableRecords, opts: { includeTranscripti
       id: t.id,
       workspaceId: t.workspaceId,
       title: t.title,
-      text: [t.description, t.nextAction ?? '', ...t.checklist.map((c) => c.text), ...t.acceptance.map((c) => c.text)].filter(Boolean).join('\n'),
+      // The client name is indexed so searching for a client finds its tasks.
+      text: [t.description, t.nextAction ?? '', ...t.checklist.map((c) => c.text), ...t.acceptance.map((c) => c.text), clientNames.get(t.clientId ?? '') ?? '']
+        .filter(Boolean)
+        .join('\n'),
       tags: t.tags,
       projectId: t.projectId,
-      meta: { status: t.status, dueDate: t.dueDate ?? null },
+      meta: { status: t.status, dueDate: t.dueDate ?? null, clientName: clientNames.get(t.clientId ?? '') ?? null },
     });
   for (const q of live(r.requirements))
     out.push({

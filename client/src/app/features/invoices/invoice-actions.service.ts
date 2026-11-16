@@ -14,7 +14,13 @@ import {
   voidInvoice,
 } from '../../core/domain/invoice';
 import type { Invoice, InvoiceLine, Payment, Project, Task } from '../../core/model/types';
-import { buildBillingIndex, buildLinesFromTasks, isProjectBillable, taskInvoiceBlocker } from '../../core/domain/task-billing';
+import {
+  TaskBillingContext,
+  buildBillingIndex,
+  buildLinesFromTasks,
+  invoiceableTasksForClient,
+  taskLineRate,
+} from '../../core/domain/task-billing';
 import { SyncService } from '../../core/services/sync.service';
 import { localToday } from '../../shared/util/format';
 import { safeTotals } from './billing-util';
@@ -61,6 +67,7 @@ export class InvoiceActionsService {
     if (!ws) throw new BillingActionError('Workspace is not ready.');
     const client = this.store.get('client', opts.clientId);
     if (!client || client.deletedAt) throw new BillingActionError('Choose a client for this invoice.');
+    if (client.kind === 'self') throw new BillingActionError('Your own work ("Me (personal)") is never invoiced. Choose a client.');
     const project = opts.projectId ? this.store.get('project', opts.projectId) : null;
     if (opts.projectId && (!project || project.deletedAt)) throw new BillingActionError('That project no longer exists.');
     const verdict = canBillProject(project);
@@ -70,7 +77,8 @@ export class InvoiceActionsService {
       clientId: client.id,
       projectId: project?.id ?? null,
       number: null,
-      currency: project?.currency ?? client.defaultCurrency ?? ws.issuer.defaultCurrency,
+      // Invoices are per client: currency defaults to the client's currency.
+      currency: client.defaultCurrency ?? project?.currency ?? ws.issuer.defaultCurrency,
       status: 'draft',
       issueDate: today,
       dueDate: addDays(today, ws.issuer.defaultPaymentTermsDays ?? 14),
@@ -203,27 +211,47 @@ export class InvoiceActionsService {
     return buildBillingIndex(this.store.list('invoice_line')(), this.store.list('invoice')());
   }
 
-  /** Completed tasks of the invoice's project that can still be invoiced. */
-  invoiceableTasks(projectId: string | null | undefined): Task[] {
-    if (!projectId) return [];
-    const idx = this.billingIndex();
-    return this.store
-      .list('task')()
-      .filter((t) => t.projectId === projectId && !taskInvoiceBlocker(t, idx))
-      .sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''));
+  /** Client + project lookups used by the task billing rules. */
+  billingContext(): TaskBillingContext {
+    return {
+      clientOf: (t) => this.store.get('client', t.clientId),
+      projectOf: (t) => this.store.get('project', t.projectId),
+    };
   }
 
-  /** Completed tasks → lines (hours from logged time, else estimate, else 1). Task + its time marked billed atomically. */
+  /**
+   * Completed, billable, not-yet-invoiced tasks of a client across all projects
+   * (`projectId` → only that project). Self-client tasks are never returned.
+   */
+  invoiceableTasks(clientId: string | null | undefined, projectId?: string | null): Task[] {
+    if (!clientId) return [];
+    return invoiceableTasksForClient({
+      tasks: this.store.list('task')(),
+      clientId,
+      projectId: projectId ?? null,
+      index: this.billingIndex(),
+      context: this.billingContext(),
+    });
+  }
+
+  /**
+   * Completed tasks of the invoice's client → lines (hours from logged time, else estimate, else 1).
+   * Rate: client rate, else the project rate when currencies match, else 0. Task + its time marked billed atomically.
+   */
   addFromTasks(inv: Invoice, taskIds: string[]): number {
     this.assertEditable(inv);
-    const project = this.projectFor(inv);
+    const client = this.store.get('client', inv.clientId);
+    if (!client || client.deletedAt) throw new BillingActionError('The invoice client no longer exists.');
+    if (client.kind === 'self') throw new BillingActionError('Your own work ("Me (personal)") is never invoiced.');
     const wanted = new Set(taskIds);
-    const tasks = this.store.list('task')().filter((t) => t.projectId === project.id && wanted.has(t.id));
+    const tasks = this.store.list('task')().filter((t) => wanted.has(t.id) && t.clientId === client.id);
+    const projectIds = new Set(tasks.map((t) => t.projectId));
     return this.store.transaction(() => {
       const built = buildLinesFromTasks({
         tasks,
-        entries: this.store.list('time_entry')().filter((e) => e.projectId === project.id),
-        rate: project.hourlyRate,
+        entries: this.store.list('time_entry')().filter((e) => projectIds.has(e.projectId)),
+        rateFor: (t) => taskLineRate(client, this.store.get('project', t.projectId), inv.currency),
+        context: this.billingContext(),
         invoiceId: inv.id,
         workspaceId: inv.workspaceId,
         existingLines: this.linesOf(inv.id),
@@ -239,29 +267,22 @@ export class InvoiceActionsService {
   }
 
   /**
-   * From a client's task list: one draft invoice per project (currency and rate are per project).
-   * Returns the created invoices.
+   * From a client's task list: ONE draft invoice for that client, across projects.
+   * `projectId` is set only when every task shares one project.
    */
-  createFromTasks(clientId: string, taskIds: string[]): Invoice[] {
-    const byProject = new Map<string, string[]>();
-    for (const id of taskIds) {
-      const t = this.store.get('task', id);
-      if (!t) continue;
-      const list = byProject.get(t.projectId) ?? [];
-      list.push(id);
-      byProject.set(t.projectId, list);
-    }
-    const created: Invoice[] = [];
-    this.store.transaction(() => {
-      for (const [projectId, ids] of byProject) {
-        const project = this.store.get('project', projectId);
-        if (!isProjectBillable(project)) continue;
-        const inv = this.createDraft({ clientId, projectId });
-        if (this.addFromTasks(inv, ids) > 0) created.push(inv);
-        else this.store.remove('invoice', inv.id);
-      }
+  createFromTasks(clientId: string, taskIds: string[]): Invoice {
+    const eligible = new Set(this.invoiceableTasks(clientId).map((t) => t.id));
+    const ids = taskIds.filter((id) => eligible.has(id));
+    if (!ids.length) throw new BillingActionError('None of the selected tasks can be invoiced (they must be completed, billable and not already invoiced).');
+    const projects = new Set(ids.map((id) => this.store.get('task', id)!.projectId));
+    const projectId = projects.size === 1 ? [...projects][0] : null;
+    const created = this.store.transaction(() => {
+      const inv = this.createDraft({ clientId, projectId });
+      if (this.addFromTasks(inv, ids) > 0) return inv;
+      this.store.remove('invoice', inv.id);
+      return null;
     });
-    if (!created.length) throw new BillingActionError('None of the selected tasks can be invoiced (they must be completed, billable and not already invoiced).');
+    if (!created) throw new BillingActionError('None of the selected tasks can be invoiced.');
     return created;
   }
 
@@ -290,7 +311,11 @@ export class InvoiceActionsService {
     if (!inv) throw new BillingActionError('Invoice not found.');
     const project = inv.projectId ? this.store.get('project', inv.projectId) : null;
     const lines = this.linesOf(inv.id);
-    const pre = canPerform(inv, safeTotals(inv, lines, []), 'issue', { project, lineCount: lines.length });
+    const pre = canPerform(inv, safeTotals(inv, lines, []), 'issue', {
+      project,
+      lineCount: lines.length,
+      client: this.store.get('client', inv.clientId),
+    });
     if (!pre.ok) throw new BillingActionError(pre.reason ?? 'Cannot issue this invoice.');
     const issueKey = inv.issueKey ?? newId();
     if (this.isSynced()) {

@@ -5,7 +5,9 @@
 .add-row { margin-bottom: var(--fyr-space-16); flex-wrap: nowrap; }
 .add-row .due { width: 160px; }
 .add-row .pri { width: 120px; }
-@media (max-width: 700px) { .add-row { flex-wrap: wrap; } .add-row .grow { flex-basis: 100%; } .add-row .due, .add-row .pri { flex: 1; width: auto; } }
+.add-row .client-pick { width: 180px; }
+.client-chip { font-weight: 600; }
+@media (max-width: 700px) { .add-row { flex-wrap: wrap; } .add-row .grow { flex-basis: 100%; } .add-row .due, .add-row .pri, .add-row .client-pick { flex: 1; width: auto; } }
 .add-row .grow { flex: 1; min-width: 0; }
 .sort { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .sort:hover { text-decoration: underline; }

@@ -3,6 +3,7 @@ from django.core.management import call_command
 
 from accounts.models import User
 from billing.models import Invoice
+from billing.self_client import self_client_id
 from sync.models import SyncRecord
 from workspaces.models import Workspace
 
@@ -26,6 +27,15 @@ def test_seed_demo_creates_flagged_synthetic_data_and_deletes_it(capsys):
     assert {i.currency for i in invoices} == {"USD", "AED", "KES"}
     assert sorted(i.status for i in invoices) == ["draft", "issued", "paid", "partially_paid"]
     assert any(i.is_overdue for i in invoices)
+    # Every task belongs to a client; the "Me" client exists; one project has tasks for two clients.
+    clients = {str(r.record_id): r.data for r in records.filter(entity="client")}
+    assert str(self_client_id(ws.pk)) in clients and clients[str(self_client_id(ws.pk))]["kind"] == "self"
+    tasks = [r.data for r in records.filter(entity="task")]
+    assert all(t.get("clientId") in clients for t in tasks)
+    per_project: dict[str, set] = {}
+    for t in tasks:
+        per_project.setdefault(t["projectId"], set()).add(t["clientId"])
+    assert any(len(c) >= 2 for c in per_project.values())
     assert set(invoices.exclude(number=None).values_list("number", flat=True)) == {"DEMO-0001", "DEMO-0002",
                                                                                    "DEMO-0003"}
 

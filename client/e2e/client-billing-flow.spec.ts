@@ -108,5 +108,5 @@ test('invoice editor: add completed tasks picker bills each task once', async ({
   await expect(page.getByText('Added 2 completed tasks.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Add completed tasks' }).click();
-  await expect(page.getByText('No completed tasks are waiting to be invoiced.')).toBeVisible();
+  await expect(page.getByText('No completed tasks for this client are waiting to be invoiced.')).toBeVisible();
 });

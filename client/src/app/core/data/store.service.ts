@@ -2,6 +2,7 @@ import { Injectable, Signal, WritableSignal, computed, inject, signal } from '@a
 import {
   ActivityEvent,
   BaseRecord,
+  Client,
   ENTITY_TYPES,
   EntityMap,
   EntityType,
@@ -13,7 +14,7 @@ import {
 import { PLATFORM, SqlStatement, StorageAdapter } from '../platform/platform';
 import { migrate } from './migrations';
 import { newId, nowIso } from './ids';
-import { defaultWorkspace } from './defaults';
+import { defaultWorkspace, fallbackTaskClientId, selfClientId, selfClientRecord } from './defaults';
 
 /** Fields the store fills in when creating a record. */
 export type NewRecord<E extends EntityType> = Omit<EntityMap[E], keyof BaseRecord> & Partial<BaseRecord>;
@@ -88,8 +89,64 @@ export class StoreService {
       }
       await this.kvSet('activeWorkspaceId', active);
     }
+    for (const ws of this.workspaces()) this.ensureClientModel(ws.id);
     this.activeWorkspaceId.set(active);
     this.ready.set(true);
+  }
+
+  /** Id of the active workspace's built-in "Me (personal)" client. */
+  selfClientId(workspaceId = this.activeWorkspaceId()): string {
+    return selfClientId(workspaceId);
+  }
+
+  /**
+   * Idempotent client-model migration for one workspace (run after load, when a
+   * workspace is opened, after a sync pull and after an import):
+   * - creates the built-in "Me (personal)" client if missing (restores it if trashed);
+   * - gives clients without a kind `kind: 'individual'`;
+   * - backfills every task without `clientId` → its project's default client, else "Me".
+   *
+   * These writes are deterministic (every device computes the same result: the self
+   * client id derives from the workspace id), so they are stored locally only and do
+   * not enqueue sync ops — no cross-device conflicts. Later real edits sync the
+   * full record. Returns the number of records written.
+   */
+  ensureClientModel(workspaceId: string): number {
+    const ws = this.tables.workspace().get(workspaceId);
+    if (!ws || ws.deletedAt) return 0;
+    const now = nowIso();
+    const stmts: SqlStatement[] = [];
+    const selfId = selfClientId(workspaceId);
+    const existing = this.tables.client().get(selfId);
+    if (!existing) {
+      const rec = selfClientRecord(workspaceId, now, ws.issuer?.defaultCurrency ?? 'USD');
+      this.tables.client().set(rec.id, rec);
+      stmts.push(this.upsertStmt('client', rec));
+    } else if (existing.deletedAt || existing.archivedAt || existing.kind !== 'self') {
+      const rec: Client = { ...existing, kind: 'self', deletedAt: null, archivedAt: null, updatedAt: now };
+      this.tables.client().set(rec.id, rec);
+      stmts.push(this.upsertStmt('client', rec));
+    }
+    for (const c of this.tables.client().values()) {
+      if (c.workspaceId !== workspaceId || c.kind) continue;
+      const rec: Client = { ...c, kind: 'individual' };
+      this.tables.client().set(rec.id, rec);
+      stmts.push(this.upsertStmt('client', rec));
+    }
+    let tasksChanged = false;
+    for (const t of this.tables.task().values()) {
+      if (t.workspaceId !== workspaceId || t.clientId) continue;
+      const rec: Task = { ...t, clientId: fallbackTaskClientId(this.tables.project().get(t.projectId), workspaceId) };
+      this.tables.task().set(rec.id, rec);
+      stmts.push(this.upsertStmt('task', rec));
+      tasksChanged = true;
+    }
+    if (stmts.length) {
+      this.touch('client');
+      if (tasksChanged) this.touch('task');
+      this.persist(stmts);
+    }
+    return stmts.length;
   }
 
   /** Wait until all queued writes are durable. */
@@ -98,6 +155,7 @@ export class StoreService {
   }
 
   async setActiveWorkspace(id: string) {
+    this.ensureClientModel(id);
     this.activeWorkspaceId.set(id);
     await this.kvSet('activeWorkspaceId', id);
   }
@@ -153,6 +211,7 @@ export class StoreService {
 
   create<E extends EntityType>(entity: E, data: NewRecord<E>): EntityMap[E] {
     const now = nowIso();
+    if (entity === 'task') data = this.withTaskClient(data as unknown as NewRecord<'task'>) as unknown as NewRecord<E>;
     const rec = {
       ...data,
       id: data.id ?? newId(),
@@ -173,6 +232,13 @@ export class StoreService {
   update<E extends EntityType>(entity: E, id: string, patch: Partial<EntityMap[E]>): EntityMap[E] {
     const prev = this.tables[entity]().get(id);
     if (!prev) throw new Error(`${entity} ${id} not found`);
+    if (entity === 'client' && (prev as unknown as Client).kind === 'self') {
+      // The built-in "Me" client keeps its kind and can't be archived or deleted.
+      patch = { ...patch, kind: 'self', archivedAt: null, deletedAt: null, hourlyRate: null } as Partial<EntityMap[E]>;
+    }
+    if (entity === 'task' && 'clientId' in patch && !(patch as Partial<Task>).clientId) {
+      throw new Error('A task must belong to a client.');
+    }
     let next = { ...prev, ...patch, id: prev.id, workspaceId: prev.workspaceId, updatedAt: nowIso() } as EntityMap[E];
     const stmts: SqlStatement[] = [];
     if (entity === 'task') {
@@ -194,6 +260,7 @@ export class StoreService {
   remove(entity: EntityType, id: string): void {
     const prev = this.tables[entity]().get(id);
     if (!prev || prev.deletedAt) return;
+    if (entity === 'client' && (prev as unknown as Client).kind === 'self') throw new Error('The "Me (personal)" client cannot be deleted.');
     const next = { ...prev, deletedAt: nowIso(), updatedAt: nowIso() };
     const stmts = this.writeStatements(entity, next as never);
     if (entity !== 'event') stmts.push(...this.eventStatements(entity, id, 'deleted', { message: titleOf(prev) }));
@@ -299,6 +366,13 @@ export class StoreService {
   }
 
   // ------------------------------------------------------------------ internals
+
+  /** Every task belongs to a client: fill a missing clientId (project default, else "Me"). */
+  private withTaskClient(data: NewRecord<'task'>): NewRecord<'task'> {
+    if (data.clientId) return data;
+    const ws = data.workspaceId ?? this.activeWorkspaceId();
+    return { ...data, clientId: fallbackTaskClientId(this.tables.project().get(data.projectId), ws) };
+  }
 
   /** Notify dependents after an in-place map mutation. */
   private touch(entity: EntityType) {

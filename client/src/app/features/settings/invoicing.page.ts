@@ -18,6 +18,9 @@ function toDataUrl(mime: string, data: Uint8Array): string {
 }
 
 /** Settings → Invoicing: issuer details, branding, defaults, numbering. */
+
+/** Fyrway brand Ember — the default invoice accent colour. */
+const DEFAULT_ACCENT = '#FF755F';
 @Component({
   selector: 'fy-invoicing-settings',
   imports: [ReactiveFormsModule],
@@ -57,7 +60,12 @@ function toDataUrl(mime: string, data: Uint8Array): string {
           </div>
           <div class="field">
             <label for="is-ac">Accent color</label>
-            <input id="is-ac" type="color" class="input" style="width:80px;padding:2px" formControlName="accentColor" />
+            <div class="row">
+              <input id="is-ac" type="color" class="input" style="width:80px;padding:2px" formControlName="accentColor" />
+              <span class="mono small" aria-live="polite">{{ form.controls.accentColor.value.toUpperCase() }}</span>
+              <button type="button" class="btn sm" (click)="resetAccent()" [disabled]="form.controls.accentColor.value.toUpperCase() === defaultAccent">Reset to default</button>
+            </div>
+            <span class="hint muted small">Default is Fyrway Ember ({{ defaultAccent }}). Save to apply.</span>
           </div>
         </div>
       </section>
@@ -126,7 +134,7 @@ export class InvoicingSettingsPage {
     address: [''],
     taxId: [''],
     paymentInstructions: [''],
-    accentColor: ['#FF755F'],
+    accentColor: [DEFAULT_ACCENT],
     invoicePrefix: ['FYR', [Validators.required, Validators.pattern(/^[A-Za-z0-9-]{1,10}$/)]],
     defaultCurrency: ['USD' as CurrencyCode],
     defaultTaxRate: ['0', [(c: { value: string }) => (c.value === '' || (isValidDecimal(c.value) && Number(c.value) >= 0) ? null : { decimal: true })]],
@@ -149,7 +157,7 @@ export class InvoicingSettingsPage {
         address: i.address ?? '',
         taxId: i.taxId ?? '',
         paymentInstructions: i.paymentInstructions ?? '',
-        accentColor: i.accentColor ?? '#FF755F',
+        accentColor: i.accentColor ?? DEFAULT_ACCENT,
         invoicePrefix: i.invoicePrefix,
         defaultCurrency: i.defaultCurrency,
         defaultTaxRate: i.defaultTaxRate ?? '0',
@@ -173,6 +181,14 @@ export class InvoicingSettingsPage {
       return;
     }
     this.logo.set(toDataUrl(f.mime, f.data));
+  }
+
+  protected readonly defaultAccent = DEFAULT_ACCENT;
+
+  /** Back to the brand default (Ember). Marks the form dirty so Save applies it. */
+  protected resetAccent() {
+    this.form.controls.accentColor.setValue(DEFAULT_ACCENT);
+    this.form.controls.accentColor.markAsDirty();
   }
 
   protected save() {

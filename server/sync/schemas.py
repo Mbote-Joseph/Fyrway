@@ -21,6 +21,8 @@ class DocumentInvalid(Exception):
 
 
 CURRENCIES = ("USD", "AED", "KES")
+# "self" = the built-in "Me (personal)" client of a workspace (never billable).
+CLIENT_KINDS = ("individual", "group", "self")
 PROJECT_TYPES = ("freelance", "thesis", "senior", "side", "personal")
 PROJECT_STATUSES = ("planning", "active", "on_hold", "completed", "archived")
 TASK_STATUSES = ("backlog", "ready", "in_progress", "in_review", "done", "cancelled")
@@ -190,8 +192,9 @@ SCHEMAS: dict[str, dict] = {
         "localInvoiceSeq": F("int", lo=0), "demo": "bool?",
     },
     "client": {
-        "name": "str", "email": "str?", "phone": "str?", "address": "str?", "taxId": "str?",
-        "defaultCurrency": E(*CURRENCIES), "notes": "str?", "archivedAt": "datetime?",
+        "name": "str", "kind": Eo(*CLIENT_KINDS), "email": "str?", "phone": "str?", "address": "str?",
+        "taxId": "str?", "defaultCurrency": E(*CURRENCIES), "hourlyRate": F("decimal", optional=True),
+        "members": "list?", "notes": "str?", "archivedAt": "datetime?",
     },
     "project": {
         "name": "str", "type": E(*PROJECT_TYPES), "status": E(*PROJECT_STATUSES), "clientId": "uuid?",
@@ -209,8 +212,8 @@ SCHEMAS: dict[str, dict] = {
         "missing": "list?", "billingAmount": F("decimal", optional=True), "invoiceLineId": "uuid?",
     },
     "task": {
-        "projectId": "uuid", "wbsNodeId": "uuid?", "parentTaskId": "uuid?", "title": "str", "description": "str",
-        "invoiceLineId": "uuid?",
+        "projectId": "uuid", "clientId": "uuid?", "wbsNodeId": "uuid?", "parentTaskId": "uuid?", "title": "str",
+        "description": "str", "invoiceLineId": "uuid?",
         "status": E(*TASK_STATUSES), "priority": E("urgent", "high", "medium", "low"),
         "workType": E("planned", "unplanned"), "assignee": "str?", "startDate": "date?", "dueDate": "date?",
         "dueTime": F("hhmm", optional=True), "durationDays": F("num", optional=True, lo=0),
@@ -381,3 +384,9 @@ def validate_document(entity: str, doc, record_id: str, workspace_id: str) -> No
         _uuid_list(doc, "sourceIds")
     elif entity == "change_request":
         _uuid_list(doc, "requirementIds")
+    elif entity == "client":
+        members = doc.get("members") or []
+        for i, m in enumerate(members):
+            if not isinstance(m, dict):
+                raise DocumentInvalid(f"members[{i}] must be an object")
+            validate_fields(m, {"id": "str", "name": "str", "role": "str?", "email": "str?"}, f"members[{i}].")

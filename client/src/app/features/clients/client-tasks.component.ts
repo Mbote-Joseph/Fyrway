@@ -39,10 +39,11 @@ const BILLING_CHIP: Record<TaskBillingStatus, string> = {
 };
 
 /**
- * All tasks in a client's projects with their billing status.
+ * All tasks of a client (`task.clientId`, across projects) with their billing status.
  * Default view: tasks not paid yet (not invoiced, on a draft, or invoiced and unpaid).
  * Completed, billable, not-yet-invoiced tasks can be selected and invoiced directly
- * (one draft per project, since currency and rate are per project).
+ * (one draft for the client, across projects). The self ("Me") client shows its
+ * tasks without any billing controls.
  */
 @Component({
   selector: 'fy-client-tasks',
@@ -56,6 +57,7 @@ const BILLING_CHIP: Record<TaskBillingStatus, string> = {
     </div>
 
     <div class="filters" role="group" aria-label="Filter client tasks">
+      @if (!isSelf()) {
       <div class="field"><label for="ct-bill">Payment</label>
         <select id="ct-bill" class="select" [ngModel]="billing()" (ngModelChange)="billing.set($event)">
           <option value="unpaid">Not paid (default)</option>
@@ -65,6 +67,7 @@ const BILLING_CHIP: Record<TaskBillingStatus, string> = {
           <option value="paid">Paid</option>
           <option value="all">All tasks</option>
         </select></div>
+      }
       <div class="field"><label for="ct-status">Task status</label>
         <select id="ct-status" class="select" [ngModel]="status()" (ngModelChange)="status.set($event)">
           <option value="all">Any status</option><option value="done">Completed</option><option value="open">Not completed</option>
@@ -90,32 +93,36 @@ const BILLING_CHIP: Record<TaskBillingStatus, string> = {
 
     @if (rows().length === 0) {
       <fy-empty icon="listView" [title]="allRows().length ? 'No tasks match these filters' : 'No tasks for this client yet'"
-                [message]="allRows().length ? 'Change a filter to see more tasks.' : 'Tasks in this client’s projects appear here.'" />
+                [message]="allRows().length ? 'Change a filter to see more tasks.' : 'Tasks assigned to this client appear here.'" />
     } @else {
       <div class="table-wrap">
         <table class="table" aria-label="Client tasks">
           <thead><tr>
-            <th scope="col"><input type="checkbox" aria-label="Select all tasks that can be invoiced" [checked]="allSelected()" [disabled]="!selectableIds().length" (change)="toggleAll()" /></th>
+            @if (!isSelf()) { <th scope="col"><input type="checkbox" aria-label="Select all tasks that can be invoiced" [checked]="allSelected()" [disabled]="!selectableIds().length" (change)="toggleAll()" /></th> }
             <th scope="col">Task</th><th scope="col">Project</th><th scope="col">Status</th><th scope="col">Due</th>
-            <th scope="col">Urgency</th><th scope="col">Payment</th>
+            <th scope="col">Urgency</th>@if (!isSelf()) { <th scope="col">Payment</th> }
           </tr></thead>
           <tbody>
             @for (r of rows(); track r.task.id) {
               <tr>
+                @if (!isSelf()) {
                 <td>
                   @if (r.invoiceable) {
                     <input type="checkbox" [attr.aria-label]="'Select ' + r.task.title + ' for invoicing'" [checked]="selected().has(r.task.id)" (change)="toggle(r.task.id)" />
                   }
                 </td>
+                }
                 <td><a [routerLink]="['/tasks', r.task.id]">{{ r.task.title }}</a></td>
                 <td class="muted">{{ r.projectName }}</td>
                 <td><fy-status-chip [task]="r.task" /></td>
                 <td class="mono">{{ r.task.dueDate ? due(r.task.dueDate) : '—' }}</td>
                 <td>{{ priorityLabels[r.task.priority] }}</td>
+                @if (!isSelf()) {
                 <td>
                   <span class="chip" [class]="'chip ' + chip[r.billing]">{{ billingLabel[r.billing] }}</span>
                   @if (r.invoice) { <a class="small mono" style="margin-left:6px" [routerLink]="['/invoices', r.invoice.id]">{{ r.invoice.number || 'Draft' }}</a> }
                 </td>
+                }
               </tr>
             }
           </tbody>
@@ -123,6 +130,7 @@ const BILLING_CHIP: Record<TaskBillingStatus, string> = {
       </div>
     }
 
+    @if (!isSelf()) {
     <div class="row">
       <span class="muted small">Only completed, billable tasks that are not invoiced yet can be selected.</span>
       <span class="spacer"></span>
@@ -130,6 +138,9 @@ const BILLING_CHIP: Record<TaskBillingStatus, string> = {
         <fy-icon name="invoices" /> Create invoice from {{ selected().size }} {{ selected().size === 1 ? 'task' : 'tasks' }}
       </button>
     </div>
+    } @else {
+      <p class="muted small">Your own work is never billed.</p>
+    }
   </section>`,
   styles: [`
     .filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
@@ -152,7 +163,11 @@ export class ClientTasksComponent {
   protected readonly billingLabel = TASK_BILLING_LABEL;
   protected readonly chip = BILLING_CHIP;
 
+  protected readonly client = computed(() => this.store.get('client', this.clientId()));
+  protected readonly isSelf = computed(() => this.client()?.kind === 'self');
   protected readonly billing = signal<BillingFilter | 'unpaid_only'>('unpaid');
+  /** The billing filter in effect (the self client has no billing: show every task). */
+  private readonly billingFilter = computed(() => (this.isSelf() ? 'all' : this.billing()));
   protected readonly status = signal<StatusFilter>('all');
   protected readonly projectId = signal('');
   protected readonly priority = signal<Priority | ''>('');
@@ -161,12 +176,19 @@ export class ClientTasksComponent {
   protected readonly query = signal('');
   protected readonly selected = signal<Set<string>>(new Set());
 
-  protected readonly projects = computed(() =>
-    this.store.list('project')().filter((p) => p.clientId === this.clientId()).sort((a, b) => a.name.localeCompare(b.name)),
-  );
+  /** The client's tasks, from any project. */
+  private readonly clientTasks = computed(() => this.store.list('task')().filter((t) => t.clientId === this.clientId() && t.status !== 'cancelled'));
+
+  /** Projects that hold at least one task of this client (Project filter). */
+  protected readonly projects = computed(() => {
+    const ids = new Set(this.clientTasks().map((t) => t.projectId));
+    return this.store.list('project')().filter((p) => ids.has(p.id)).sort((a, b) => a.name.localeCompare(b.name));
+  });
 
   protected readonly allRows = computed<Row[]>(() => {
-    const projects = new Map(this.projects().map((p) => [p.id, p]));
+    const projects = new Map(this.store.list('project')().map((p) => [p.id, p]));
+    const client = this.client();
+    const ctx = this.actions.billingContext();
     const idx = buildBillingIndex(this.store.list('invoice_line')(), this.store.list('invoice')());
     const entriesByTask = new Map<string, TimeEntry[]>();
     for (const e of this.store.list('time_entry')()) {
@@ -176,25 +198,25 @@ export class ClientTasksComponent {
       entriesByTask.set(e.taskId, l);
     }
     const rows: Row[] = [];
-    for (const task of this.store.list('task')()) {
+    for (const task of this.clientTasks()) {
       const project = projects.get(task.projectId);
-      if (!project || task.status === 'cancelled') continue;
+      if (!project) continue;
       const entries = entriesByTask.get(task.id) ?? [];
-      const billing = taskBillingStatus(task, project, entries, idx);
+      const billing = taskBillingStatus(task, project, entries, idx, client);
       const invoice = activeInvoiceFor(task.invoiceLineId, idx) ?? entries.map((e) => activeInvoiceFor(e.invoiceLineId, idx)).find((i) => !!i) ?? null;
       rows.push({
         task,
         projectName: project.name,
         billing,
         invoice,
-        invoiceable: billing === 'not_invoiced' && !taskInvoiceBlocker(task, idx) && project.type !== 'personal' && project.billingEnabled,
+        invoiceable: billing === 'not_invoiced' && !taskInvoiceBlocker(task, idx, ctx),
       });
     }
     return rows;
   });
 
   protected readonly rows = computed<Row[]>(() => {
-    const b = this.billing();
+    const b = this.billingFilter();
     const st = this.status();
     const pid = this.projectId();
     const pr = this.priority();
@@ -263,9 +285,8 @@ export class ClientTasksComponent {
     try {
       const created = this.actions.createFromTasks(this.clientId(), [...this.selected()]);
       this.selected.set(new Set());
-      const n = created.length;
-      this.toast.success(n === 1 ? 'Draft invoice created.' : `${n} draft invoices created (one per project).`);
-      void this.router.navigate(['/invoices', created[0].id]);
+      this.toast.success('Draft invoice created.');
+      void this.router.navigate(['/invoices', created.id]);
     } catch (e) {
       this.toast.error((e as Error).message);
     }

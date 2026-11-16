@@ -45,7 +45,7 @@ export class SearchService {
         let dirty = changed.length > 0;
         if (changed.length) {
           const recs: SearchableRecords = { [RECORD_KEY[entity]]: changed };
-          if (entity === 'invoice') recs.clients = this.store.list('client')();
+          if (entity === 'invoice' || entity === 'task') recs.clients = untracked(() => this.store.list('client')());
           for (const d of docsFromRecords(recs)) if (d.entity === entity) this.index.upsert(d);
         }
         for (const id of [...seen.keys()]) {
@@ -69,7 +69,8 @@ export class SearchService {
       .map((h) => {
         const meta = h.meta ?? {};
         let label: string | undefined;
-        if (h.entity === 'task' || h.entity === 'requirement') label = h.projectId ? names.get(h.projectId) : undefined;
+        if (h.entity === 'task') label = [h.projectId ? names.get(h.projectId) : null, meta['clientName'] ? `For ${String(meta['clientName'])}` : null].filter(Boolean).join(' · ') || undefined;
+        else if (h.entity === 'requirement') label = h.projectId ? names.get(h.projectId) : undefined;
         else if (h.entity === 'note') label = [NOTE_KIND[String(meta['kind'])], h.projectId ? names.get(h.projectId) : null].filter(Boolean).join(' · ');
         return {
           key: `${h.entity}:${h.id}`,

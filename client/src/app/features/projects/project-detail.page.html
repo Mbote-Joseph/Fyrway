@@ -18,7 +18,7 @@
           @if (p.status === 'archived') { <span class="chip blocked">Archived</span> }
         </div>
         <div class="muted small row">
-          @if (client(); as c) { <span>Client: <a [routerLink]="['/clients', c.id]">{{ c.name }}</a></span> }
+          @if (client(); as c) { <span>Default client: <a [routerLink]="['/clients', c.id]">{{ c.name }}</a></span> }
           @if (p.billingEnabled && p.type !== 'personal') { <span>Billing on · <span class="mono">{{ p.currency }}</span>@if (p.hourlyRate) { <span class="mono"> {{ p.hourlyRate }}/h</span> }</span> }
           <span>{{ health()?.progress ?? 0 }}% complete</span>
         </div>
@@ -63,8 +63,8 @@
         <div class="field"><label for="pe-type">Type</label>
           <select id="pe-type" class="select" formControlName="type" (change)="typeChanged()">
             @for (t of types; track t) { <option [value]="t">{{ typeLabels[t] }}</option> }</select></div>
-        <div class="field"><label for="pe-client">Client</label>
-          <select id="pe-client" class="select" formControlName="clientId"><option value="">No client</option>
+        <div class="field"><label for="pe-client">Default client</label>
+          <select id="pe-client" class="select" formControlName="clientId"><option value="">No default client</option>
             @for (c of clients(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></div>
       </div>
       @if (formType() === 'personal') {

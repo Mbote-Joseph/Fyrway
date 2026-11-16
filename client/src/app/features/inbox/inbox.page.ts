@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signa
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { StoreService } from '../../core/data/store.service';
-import { PROJECT_TYPE_LABELS, projectDefaults, taskDefaults } from '../../core/data/defaults';
+import { PROJECT_TYPE_LABELS, SELF_PROJECT_TYPES, defaultTaskClientId, projectDefaults, taskDefaults } from '../../core/data/defaults';
+import { ClientSelectComponent } from '../../shared/ui/client-select.component';
 import type { InboxItem, Priority, ProjectType, WorkType } from '../../core/model/types';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon.component';
@@ -15,7 +16,7 @@ const KIND_LABEL: Record<InboxItem['kind'], string> = { task: 'Task', idea: 'Ide
 /** Inbox: capture fast, triage into a project task or a note, or archive. */
 @Component({
   selector: 'fy-inbox',
-  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent],
+  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent, ClientSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './inbox.page.html',
   styleUrl: './inbox.page.scss',
@@ -64,6 +65,7 @@ export class InboxPage {
   protected tProject = '';
   protected tNewName = '';
   protected tNewType: ProjectType = 'side';
+  protected readonly tClient = signal('');
   protected tTitle = '';
   protected tPriority: Priority = 'medium';
   protected tStart = '';
@@ -126,6 +128,7 @@ export class InboxPage {
     this.triaging.set(i);
     this.tInto = i.kind === 'note' || i.kind === 'idea' ? (i.kind === 'note' ? 'note' : 'task') : 'task';
     this.tProject = this.projects()[0]?.id ?? '__new__';
+    this.resetTriageClient();
     this.tNewName = '';
     this.tTitle = i.text;
     this.tPriority = i.workType === 'unplanned' ? 'high' : 'medium';
@@ -140,6 +143,18 @@ export class InboxPage {
     this.triaging.set(null);
   }
 
+  protected setTriageProject(id: string) {
+    this.tProject = id;
+    this.resetTriageClient();
+  }
+
+  /** Default client: the project's default client, else "Me" for own-work projects, else none. */
+  protected resetTriageClient() {
+    const ws = this.store.activeWorkspaceId();
+    if (this.tProject === '__new__') this.tClient.set(SELF_PROJECT_TYPES.includes(this.tNewType) ? this.store.selfClientId() : '');
+    else this.tClient.set(defaultTaskClientId(this.store.get('project', this.tProject), ws) ?? '');
+  }
+
   protected triage() {
     const item = this.triaging();
     if (!item) return;
@@ -147,18 +162,24 @@ export class InboxPage {
     if (!title) return this.tError.set('Give it a title.');
     if (this.tInto === 'task' && (!this.tProject || this.tProject === '__standalone__')) return this.tError.set('Choose a project.');
     if (this.tProject === '__new__' && !this.tNewName.trim()) return this.tError.set('Name the new project.');
+    if (this.tInto === 'task' && !this.tClient()) return this.tError.set('Choose a client for this task.');
     if (this.tStart && this.tDue && this.tStart > this.tDue) return this.tError.set('The start date is after the due date.');
 
     let targetId = '';
     this.store.transaction(() => {
       let projectId: string | null = this.tProject && this.tProject !== '__standalone__' ? this.tProject : null;
       if (projectId === '__new__') {
-        const p = this.store.create('project', { ...projectDefaults(this.tNewType), name: this.tNewName.trim() });
+        const chosen = this.store.get('client', this.tClient());
+        const p = this.store.create('project', {
+          ...projectDefaults(this.tNewType),
+          name: this.tNewName.trim(),
+          clientId: this.tInto === 'task' && chosen && chosen.kind !== 'self' ? chosen.id : null,
+        });
         projectId = p.id;
       }
       if (this.tInto === 'task') {
         const t = this.store.create('task', {
-          ...taskDefaults(projectId as string),
+          ...taskDefaults(projectId as string, this.tClient()),
           title,
           description: title !== item.text ? item.text : '',
           priority: this.tPriority,
