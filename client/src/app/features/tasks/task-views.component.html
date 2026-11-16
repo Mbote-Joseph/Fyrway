@@ -1,0 +1,247 @@
+@if (showFilters()) {
+  <div class="filters" role="group" aria-label="Task filters">
+    <div class="field grow-2">
+      <label for="tv-q">Filter tasks</label>
+      <input id="tv-q" class="input" type="search" [ngModel]="filter().q" (ngModelChange)="setFilter('q', $event)" placeholder="Title, description or tag" />
+    </div>
+    <div class="field">
+      <label for="tv-status">Status</label>
+      <select id="tv-status" class="select" [ngModel]="filter().status" (ngModelChange)="setFilter('status', $event)">
+        <option value="">Any</option>
+        <option value="open">Open (not done)</option>
+        @for (s of allStatuses; track s) { <option [value]="s">{{ statusLabels[s] }}</option> }
+      </select>
+    </div>
+    <div class="field">
+      <label for="tv-pri">Priority</label>
+      <select id="tv-pri" class="select" [ngModel]="filter().priority" (ngModelChange)="setFilter('priority', $event)">
+        <option value="">Any</option>
+        @for (p of priorities; track p) { <option [value]="p">{{ priorityLabels[p] }}</option> }
+      </select>
+    </div>
+    @if (!projectId()) {
+      <div class="field">
+        <label for="tv-proj">Project</label>
+        <select id="tv-proj" class="select" [ngModel]="filter().projectId" (ngModelChange)="setFilter('projectId', $event)">
+          <option value="">All projects</option>
+          @for (p of projects(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+        </select>
+      </div>
+    }
+    <div class="field">
+      <label for="tv-wt">Work type</label>
+      <select id="tv-wt" class="select" [ngModel]="filter().workType" (ngModelChange)="setFilter('workType', $event)">
+        <option value="">Planned and unplanned</option>
+        <option value="planned">Planned</option>
+        <option value="unplanned">Unplanned</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="tv-blk">Blocked</label>
+      <select id="tv-blk" class="select" [ngModel]="filter().blocked" (ngModelChange)="setFilter('blocked', $event)">
+        <option value="">Any</option>
+        <option value="yes">Blocked only</option>
+        <option value="no">Not blocked</option>
+      </select>
+    </div>
+    @if (assignees().length) {
+      <div class="field">
+        <label for="tv-asg">Assignee</label>
+        <select id="tv-asg" class="select" [ngModel]="filter().assignee" (ngModelChange)="setFilter('assignee', $event)">
+          <option value="">Anyone</option>
+          @for (a of assignees(); track a) { <option [value]="a">{{ a }}</option> }
+        </select>
+      </div>
+    }
+    @if (tags().length) {
+      <div class="field">
+        <label for="tv-tag">Tag</label>
+        <select id="tv-tag" class="select" [ngModel]="filter().tag" (ngModelChange)="setFilter('tag', $event)">
+          <option value="">Any tag</option>
+          @for (t of tags(); track t) { <option [value]="t">{{ t }}</option> }
+        </select>
+      </div>
+    }
+    @if (hasFilter()) {
+      <button type="button" class="btn ghost sm" (click)="clearFilters()">Clear filters</button>
+    }
+  </div>
+  @if (filter().ids; as ids) {
+    <p class="banner info small" role="status">Showing {{ ids.length }} linked {{ ids.length === 1 ? 'task' : 'tasks' }} from a report.</p>
+  }
+}
+
+@if (projectId()) {
+  <form class="row add-row" (submit)="$event.preventDefault(); addTask()">
+    <label class="sr-only" for="tv-new">New task title</label>
+    <input id="tv-new" class="input grow" name="newTitle" [(ngModel)]="newTitle" placeholder="Add a task to this project" autocomplete="off" />
+    <button type="submit" class="btn primary" [disabled]="!newTitle.trim()"><fy-icon name="plus" /> Add task</button>
+  </form>
+}
+
+@switch (view()) {
+  @case ('list') {
+    @if (sorted().length === 0) {
+      <fy-empty icon="listView" [title]="hasFilter() ? 'No tasks match these filters' : 'No tasks yet'"
+                [message]="hasFilter() ? 'Clear a filter to see more work.' : 'Add a task or triage your Inbox to start.'" />
+    } @else {
+      <div class="table-wrap">
+        <table class="table" aria-label="Tasks">
+          <thead>
+            <tr>
+              <th scope="col"><span class="sr-only">Done</span></th>
+              <th scope="col" [attr.aria-sort]="ariaSort('title')"><button type="button" class="sort" (click)="sortBy('title')">Task</button></th>
+              <th scope="col" [attr.aria-sort]="ariaSort('status')"><button type="button" class="sort" (click)="sortBy('status')">Status</button></th>
+              <th scope="col" [attr.aria-sort]="ariaSort('priority')"><button type="button" class="sort" (click)="sortBy('priority')">Priority</button></th>
+              @if (!projectId()) {
+                <th scope="col" [attr.aria-sort]="ariaSort('project')"><button type="button" class="sort" (click)="sortBy('project')">Project</button></th>
+              }
+              <th scope="col" [attr.aria-sort]="ariaSort('due')"><button type="button" class="sort" (click)="sortBy('due')">Due</button></th>
+              <th scope="col">Assignee</th>
+              <th scope="col">Tags</th>
+              <th scope="col">Type</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (t of sorted(); track t.id) {
+              <tr [class.done]="t.status === 'done'">
+                <td>
+                  <input type="checkbox" class="cb" [checked]="t.status === 'done'" (change)="toggleDone(t)"
+                         [attr.aria-label]="(t.status === 'done' ? 'Reopen ' : 'Mark done ') + t.title" />
+                </td>
+                <td class="title-cell">
+                  <a [routerLink]="['/tasks', t.id]" class="task-link">{{ t.title }}</a>
+                  @if (t.blocked) { <div class="small blocked-text">Blocked: {{ t.blockedReason || 'no reason given' }}</div> }
+                </td>
+                <td><fy-status-chip [task]="t" /></td>
+                <td>{{ priorityLabels[t.priority] }}</td>
+                @if (!projectId()) { <td><a [routerLink]="['/projects', t.projectId]">{{ projectName(t.projectId) }}</a></td> }
+                <td class="mono nowrap">{{ due(t) }}</td>
+                <td>{{ t.assignee || '—' }}</td>
+                <td>@for (tag of t.tags; track tag) { <span class="tag">{{ tag }}</span> }</td>
+                <td><span class="chip no-dot" [class.due-soon]="t.workType === 'unplanned'" [class.planned]="t.workType === 'planned'">{{ t.workType === 'unplanned' ? 'Unplanned' : 'Planned' }}</span></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small">{{ sorted().length }} {{ sorted().length === 1 ? 'task' : 'tasks' }}</p>
+    }
+  }
+
+  @case ('board') {
+    <div class="board" role="list" aria-label="Task board">
+      @for (col of columns(); track col.status; let ci = $index) {
+        <section class="column" role="listitem" [attr.aria-label]="statusLabels[col.status] + ' column'"
+                 (dragover)="$event.preventDefault()" (drop)="onDrop($event, col.status)">
+          <header class="col-head">
+            <h3>{{ statusLabels[col.status] }}</h3>
+            <span class="mono small" [class.over]="col.limit > 0 && col.tasks.length > col.limit">
+              {{ col.tasks.length }}@if (col.limit > 0) { / {{ col.limit }} }
+            </span>
+          </header>
+          <ol class="cards">
+            @for (t of col.tasks; track t.id; let first = $first; let last = $last) {
+              <li class="card task-card" draggable="true" (dragstart)="onDragStart($event, t)" [attr.data-task]="t.title">
+                <a [routerLink]="['/tasks', t.id]" class="task-link">{{ t.title }}</a>
+                <div class="row chips">
+                  <fy-status-chip [task]="t" />
+                  <span class="chip no-dot planned">{{ priorityLabels[t.priority] }}</span>
+                  @if (t.workType === 'unplanned') { <span class="chip no-dot due-soon">Unplanned</span> }
+                  @if (aging(t)) { <span class="chip warning" [attr.title]="'Open for ' + age(t) + ' days'">Aging {{ age(t) }}d</span> }
+                </div>
+                @if (!projectId()) { <div class="small muted truncate">{{ projectName(t.projectId) }}</div> }
+                @if (t.dueDate) { <div class="small mono">Due {{ due(t) }}</div> }
+                @if (t.blocked) { <div class="small blocked-text">Blocked: {{ t.blockedReason || 'no reason given' }}@if (t.blockedBy) { · waiting on {{ t.blockedBy }} }</div> }
+                <div class="card-actions">
+                  <label class="sr-only" [for]="'st-' + t.id">Status for {{ t.title }}</label>
+                  <select class="select sm" [id]="'st-' + t.id" [ngModel]="t.status" (ngModelChange)="setStatus(t, $event)">
+                    @for (s of allStatuses; track s) { <option [value]="s">{{ statusLabels[s] }}</option> }
+                  </select>
+                  <div class="row nowrap">
+                    <button type="button" class="btn icon sm ghost" [disabled]="ci === 0" (click)="move(t, -1)" [attr.aria-label]="'Move ' + t.title + ' left'" title="Move left"><fy-icon name="chevronLeft" /></button>
+                    <button type="button" class="btn icon sm ghost" [disabled]="ci === statuses.length - 1" (click)="move(t, 1)" [attr.aria-label]="'Move ' + t.title + ' right'" title="Move right"><fy-icon name="chevronRight" /></button>
+                    <button type="button" class="btn icon sm ghost" [disabled]="first" (click)="reorder(t, -1)" [attr.aria-label]="'Move ' + t.title + ' up'" title="Move up"><fy-icon name="arrowUp" /></button>
+                    <button type="button" class="btn icon sm ghost" [disabled]="last" (click)="reorder(t, 1)" [attr.aria-label]="'Move ' + t.title + ' down'" title="Move down"><fy-icon name="arrowDown" /></button>
+                  </div>
+                </div>
+              </li>
+            } @empty {
+              <li class="muted small empty-col">No tasks</li>
+            }
+          </ol>
+        </section>
+      }
+    </div>
+  }
+
+  @case ('calendar') {
+    <div class="row between cal-head">
+      <div class="row">
+        <button type="button" class="btn sm" (click)="shiftMonth(-1)" aria-label="Previous month"><fy-icon name="chevronLeft" /></button>
+        <h3 class="month-label" aria-live="polite">{{ monthLabel() }}</h3>
+        <button type="button" class="btn sm" (click)="shiftMonth(1)" aria-label="Next month"><fy-icon name="chevronRight" /></button>
+        <button type="button" class="btn sm ghost" (click)="goToday()">Today</button>
+      </div>
+      <div class="row small legend">
+        <span class="pill committed">Committed</span><span class="pill tentative">Tentative</span>
+      </div>
+    </div>
+    <div class="month" role="grid" [attr.aria-label]="'Tasks due in ' + monthLabel()">
+      <div class="dow" role="row">
+        @for (d of ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']; track d) { <div role="columnheader">{{ d }}</div> }
+      </div>
+      <div class="days">
+        @for (d of calDays(); track d.date) {
+          <div class="day" role="gridcell" [class.out]="!d.inMonth" [class.today]="d.today" [attr.aria-label]="d.date + ', ' + d.tasks.length + ' due'">
+            <span class="num mono">{{ d.day }}</span>
+            @for (t of d.tasks; track t.id) {
+              <a [routerLink]="['/tasks', t.id]" class="pill" [class.tentative]="t.commitment === 'tentative'" [class.committed]="t.commitment === 'committed'"
+                 [class.isdone]="t.status === 'done'" [attr.title]="t.title + (t.commitment === 'tentative' ? ' (tentative)' : ' (committed)')">{{ t.title }}</a>
+            }
+          </div>
+        }
+      </div>
+    </div>
+
+    <section class="week card" aria-labelledby="wk-h">
+      <div class="row between">
+        <h3 id="wk-h" style="margin:0">Week of {{ weekDays()[0].label }}</h3>
+        <div class="row">
+          <button type="button" class="btn sm" (click)="shiftWeek(-1)" aria-label="Previous week"><fy-icon name="chevronLeft" /></button>
+          <button type="button" class="btn sm" (click)="shiftWeek(1)" aria-label="Next week"><fy-icon name="chevronRight" /></button>
+        </div>
+      </div>
+      <ul class="list">
+        @for (d of weekDays(); track d.date) {
+          <li class="week-day">
+            <div class="eyebrow">{{ d.label }} · <span class="mono">{{ d.date }}</span></div>
+            @for (t of d.tasks; track t.id) {
+              <div class="row week-task">
+                <a [routerLink]="['/tasks', t.id]" class="grow">{{ t.title }}</a>
+                <span class="small muted">{{ t.commitment === 'tentative' ? 'Tentative' : 'Committed' }}</span>
+                <fy-status-chip [task]="t" />
+                <label class="sr-only" [for]="'mv-' + t.id">Move {{ t.title }} to date</label>
+                <input type="date" class="input sm-date" [id]="'mv-' + t.id" [value]="t.dueDate" (change)="moveToDate(t, $any($event.target).value)" />
+              </div>
+            } @empty { <div class="muted small">Nothing due.</div> }
+          </li>
+        }
+      </ul>
+    </section>
+    @if (undated().length) {
+      <details class="card">
+        <summary>{{ undated().length }} open {{ undated().length === 1 ? 'task has' : 'tasks have' }} no due date</summary>
+        <ul class="list">
+          @for (t of undated(); track t.id) {
+            <li class="row week-task">
+              <a [routerLink]="['/tasks', t.id]" class="grow">{{ t.title }}</a>
+              <label class="sr-only" [for]="'mvu-' + t.id">Move {{ t.title }} to date</label>
+              <input type="date" class="input sm-date" [id]="'mvu-' + t.id" (change)="moveToDate(t, $any($event.target).value)" />
+            </li>
+          }
+        </ul>
+      </details>
+    }
+  }
+}

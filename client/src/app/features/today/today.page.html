@@ -1,0 +1,210 @@
+<div class="page">
+  <div class="page-header">
+    <div>
+      <p class="eyebrow mono">{{ date(today) }}</p>
+      <h1>Today</h1>
+    </div>
+    <a routerLink="/tasks" [queryParams]="{ view: 'board' }" class="btn ghost"><fy-icon name="board" /> Board</a>
+  </div>
+
+  <section class="answers" aria-label="At a glance">
+    <div class="card kpi"><span class="label">Due next</span><span class="answer">{{ headline().dueNext }}</span></div>
+    <div class="card kpi"><span class="value">{{ inProgress().length }}</span><span class="label">In progress</span></div>
+    <div class="card kpi"><span class="value" [class.bad]="blocked().length > 0">{{ blocked().length }}</span><span class="label">Blocked</span></div>
+    <div class="card kpi">
+      <span class="label">Do now</span>
+      @if (headline().doNow; as t) { <a class="answer" [routerLink]="['/tasks', t.id]">{{ t.title }}</a> } @else { <span class="answer muted">Nothing ready. Triage your Inbox.</span> }
+    </div>
+  </section>
+
+  <details class="filters card" [open]="filtersActive()">
+    <summary><fy-icon name="filter" [size]="16" /> Filter and sort @if (filtersActive()) { <span class="chip no-dot active">On</span> }</summary>
+    <div class="filter-row">
+      <div class="field"><label for="f-pri">Priority</label>
+        <select id="f-pri" class="select" [ngModel]="fPriority()" (ngModelChange)="fPriority.set($event)">
+          <option value="">Any</option>
+          @for (p of priorities; track p) { <option [value]="p">{{ priorityLabels[p] }}</option> }
+        </select></div>
+      <div class="field"><label for="f-proj">Project</label>
+        <select id="f-proj" class="select" [ngModel]="fProject()" (ngModelChange)="fProject.set($event)">
+          <option value="">All projects</option>
+          @for (p of projectOptions(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+        </select></div>
+      <div class="field"><label for="f-win">Time window</label>
+        <select id="f-win" class="select" [ngModel]="fWindow()" (ngModelChange)="fWindow.set(+$event)">
+          <option [ngValue]="3">Next 3 days</option><option [ngValue]="7">Next 7 days</option>
+          <option [ngValue]="14">Next 14 days</option><option [ngValue]="30">Next 30 days</option>
+        </select></div>
+      <div class="field"><label for="f-type">Project type</label>
+        <select id="f-type" class="select" [ngModel]="fType()" (ngModelChange)="fType.set($event)">
+          <option value="">All types</option>
+          @for (t of types; track t) { <option [value]="t">{{ typeLabels[t] }}</option> }
+        </select></div>
+      <div class="field"><label for="f-st">Status</label>
+        <select id="f-st" class="select" [ngModel]="fStatus()" (ngModelChange)="fStatus.set($event)">
+          <option value="">Any open status</option>
+          @for (s of openStatuses; track s) { <option [value]="s">{{ statusLabels[s] }}</option> }
+        </select></div>
+      <div class="field"><label for="f-sort">Sort by</label>
+        <select id="f-sort" class="select" [ngModel]="sort()" (ngModelChange)="sort.set($event)">
+          <option value="due">Due date</option><option value="priority">Priority</option><option value="project">Project</option>
+        </select></div>
+      @if (filtersActive()) { <button type="button" class="btn ghost sm" (click)="clearFilters()">Clear filters</button> }
+    </div>
+  </details>
+
+  <div class="cols">
+    <div class="col stack-lg">
+      <section class="card" aria-labelledby="h-overdue">
+        <div class="card-header"><h2 id="h-overdue">Overdue</h2><span class="count mono" [class.bad]="overdue().length">{{ overdue().length }}</span></div>
+        @for (t of overdue(); track t.id) {
+          <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)" [detail]="overdueBy(t)" />
+        } @empty { <p class="muted small">Nothing overdue.</p> }
+      </section>
+
+      <section class="card" aria-labelledby="h-due">
+        <div class="card-header"><h2 id="h-due">Due today</h2><span class="count mono">{{ dueToday().length }}</span></div>
+        @for (t of dueToday(); track t.id) {
+          <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)" />
+        } @empty { <p class="muted small">Nothing due today.</p> }
+      </section>
+
+      <section class="card" aria-labelledby="h-next">
+        <div class="card-header"><h2 id="h-next">Do next</h2></div>
+        @for (r of doNext(); track r.task.id) {
+          <fy-today-task-row [task]="r.task" [projectName]="projectName(r.task.projectId)">
+            <ul class="why small" [attr.aria-label]="'Why ' + r.task.title + ' is next'">
+              @for (why of r.reasons; track why) { <li>{{ why }}</li> }
+            </ul>
+          </fy-today-task-row>
+        } @empty {
+          <fy-empty icon="today" title="Nothing ready to start" message="Unblock something, or triage your Inbox into a project." />
+        }
+        @if (heldBack().length) {
+          <details class="held">
+            <summary>{{ heldBackCount() }} {{ heldBackCount() === 1 ? 'item is' : 'items are' }} held back</summary>
+            <p class="small muted">Starting more work while WIP or capacity is full slows everything down. These wait until a slot opens.</p>
+            <ul class="list">
+              @for (r of heldBack(); track r.task.id) {
+                <li class="row held-item"><a [routerLink]="['/tasks', r.task.id]" class="grow">{{ r.task.title }}</a><span class="small muted">{{ r.heldBackReason }}</span></li>
+              }
+            </ul>
+          </details>
+        }
+      </section>
+
+      <section class="card" aria-labelledby="h-wip">
+        <div class="card-header"><h2 id="h-wip">In progress</h2><span class="count mono">{{ inProgress().length }}</span></div>
+        @for (t of inProgress(); track t.id) {
+          <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)" [detail]="aging(t) ? 'Aging: ' + age(t) + ' days in progress' : age(t) + ' days in progress'" />
+        } @empty { <p class="muted small">Nothing in progress.</p> }
+      </section>
+
+      <section class="card" aria-labelledby="h-blocked">
+        <div class="card-header"><h2 id="h-blocked">Blocked</h2><span class="count mono" [class.bad]="blocked().length">{{ blocked().length }}</span></div>
+        @for (t of blocked(); track t.id) {
+          <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)">
+            <p class="blocked-why small">Blocked: {{ t.blockedReason || 'no reason given' }}@if (t.blockedBy) { · waiting on <strong>{{ t.blockedBy }}</strong> } · since <span class="mono">{{ since(t.blockedSince) }}</span></p>
+          </fy-today-task-row>
+        } @empty { <p class="muted small">Nothing is blocked.</p> }
+      </section>
+
+      <section class="card" aria-labelledby="h-up">
+        <div class="card-header"><h2 id="h-up">Upcoming</h2><span class="small muted">Next {{ fWindow() }} days</span></div>
+        @for (t of upcoming(); track t.id) {
+          <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)" />
+        } @empty { <p class="muted small">Nothing due in the next {{ fWindow() }} days.</p> }
+      </section>
+
+      <section class="card" aria-labelledby="h-review">
+        <div class="card-header"><h2 id="h-review">Pending review and feedback</h2><span class="count mono">{{ review().length }}</span></div>
+        @for (t of review(); track t.id) {
+          <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)" [detail]="reviewDetail(t)" />
+        } @empty { <p class="muted small">Nothing waiting for review.</p> }
+      </section>
+    </div>
+
+    <aside class="col stack-lg">
+      @if (invoiceSummary(); as inv) {
+        <section class="card" aria-labelledby="h-inv">
+          <div class="card-header"><h2 id="h-inv">Unpaid invoices</h2><a routerLink="/invoices" class="small">All invoices</a></div>
+          @if (inv.unpaidCount === 0) {
+            <p class="muted small">No unpaid invoices.</p>
+          } @else {
+            <p class="small">{{ inv.unpaidCount }} unpaid · {{ inv.overdueCount }} overdue</p>
+            <table class="table compact" aria-label="Outstanding by currency">
+              <thead><tr><th scope="col">Currency</th><th scope="col" class="num">Outstanding</th></tr></thead>
+              <tbody>
+                @for (u of inv.unpaid; track u.currency) { <tr><td class="mono">{{ u.currency }}</td><td class="num mono">{{ u.text }}</td></tr> }
+              </tbody>
+            </table>
+            @if (inv.overdue.length) {
+              <p class="small bad" style="margin-top:8px">Overdue: @for (o of inv.overdue; track o.currency; let last = $last) { <span class="mono">{{ o.text }}</span>@if (!last) { · } }</p>
+              <ul class="list">
+                @for (o of inv.overdueList; track o.inv.id) {
+                  <li class="row inv-item"><a [routerLink]="['/invoices', o.inv.id]" class="mono">{{ o.inv.number || 'Draft' }}</a>
+                    <span class="grow small muted truncate">{{ o.client }} · due {{ date(o.inv.dueDate) }}</span><span class="mono small">{{ o.balance }}</span></li>
+                }
+              </ul>
+            }
+          }
+        </section>
+      }
+
+      <section class="card" aria-labelledby="h-ms">
+        <div class="card-header"><h2 id="h-ms">Next milestones</h2></div>
+        <ul class="list">
+          @for (m of milestones(); track m.id) {
+            <li class="row ms"><fy-icon name="flag" [size]="16" />
+              <a [routerLink]="['/projects', m.projectId]" class="grow">{{ m.title }}</a>
+              <span class="mono small" [class.bad]="(m.milestoneDate ?? '') < today && !m.approved">{{ due(m.milestoneDate) }}</span></li>
+          } @empty { <li class="muted small">No dated milestones. Add milestone dates in a project's WBS.</li> }
+        </ul>
+      </section>
+
+      <section class="card" aria-labelledby="h-rem">
+        <div class="card-header"><h2 id="h-rem">Upcoming reminders</h2></div>
+        <fy-upcoming-reminders [limit]="5" />
+      </section>
+
+      <section class="card" aria-labelledby="h-proj">
+        <div class="card-header"><h2 id="h-proj">Ongoing projects</h2><a routerLink="/projects" class="small">All projects</a></div>
+        <ul class="list">
+          @for (o of ongoing(); track o.p.id) {
+            <li class="proj">
+              <div class="row"><span class="dot" [style.background]="o.p.color" aria-hidden="true"></span>
+                <a [routerLink]="['/projects', o.p.id]" class="grow">{{ o.p.name }}</a>
+                <span class="small muted">{{ typeLabels[o.p.type] }}</span></div>
+              <div class="progress" role="progressbar" [attr.aria-valuenow]="o.pct" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="o.p.name + ' progress'"><span [style.width.%]="o.pct"></span></div>
+              <div class="small muted">{{ o.pct }}% · {{ o.done }} of {{ o.total }} tasks done@if (o.blocked) { · <span class="bad">{{ o.blocked }} blocked</span> }</div>
+            </li>
+          } @empty { <li><fy-empty icon="projects" title="No active projects" message="Start one from a template."><a class="btn primary" routerLink="/projects/new">New project</a></fy-empty></li> }
+        </ul>
+      </section>
+
+      <section class="card" aria-labelledby="h-notes">
+        <div class="card-header"><h2 id="h-notes">Recent notes</h2><a routerLink="/notes" class="small">All notes</a></div>
+        <form class="capture" (submit)="$event.preventDefault(); capture()">
+          <label for="today-capture">Quick capture</label>
+          <div class="row nowrap">
+            <input id="today-capture" class="input grow" name="cap" [(ngModel)]="captureText" placeholder="Jot a note, idea or task" autocomplete="off" />
+            <label class="sr-only" for="today-capture-kind">Capture type</label>
+            <select id="today-capture-kind" class="select kind" name="kind" [(ngModel)]="captureKind">
+              <option value="note">Note</option><option value="idea">Idea</option><option value="task">Task</option>
+            </select>
+            <button type="submit" class="btn" [disabled]="!captureText.trim()">Capture</button>
+          </div>
+          @if (inboxOpen().length) {
+            <a routerLink="/inbox" class="small">{{ inboxOpen().length }} in Inbox@if (inboxUnplanned()) { · {{ inboxUnplanned() }} unplanned }</a>
+          }
+        </form>
+        <ul class="list">
+          @for (n of recentNotes(); track n.id) {
+            <li class="row note"><fy-icon [name]="n.kind === 'sketch' ? 'sketch' : n.kind === 'sticky' ? 'sticky' : 'notes'" [size]="16" />
+              <a [routerLink]="['/notes', n.id]" class="grow truncate">{{ noteTitle(n) }}</a><span class="small muted">{{ rel(n.updatedAt) }}</span></li>
+          } @empty { <li class="muted small">No notes yet.</li> }
+        </ul>
+      </section>
+    </aside>
+  </div>
+</div>

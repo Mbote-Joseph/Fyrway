@@ -1,0 +1,137 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">All projects</p>
+      <h1>Calendar</h1>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Calendar view" style="margin:0">
+      <button type="button" role="tab" [attr.aria-selected]="view() === 'month'" (click)="view.set('month')">Month</button>
+      <button type="button" role="tab" [attr.aria-selected]="view() === 'week'" (click)="view.set('week')">Week</button>
+      <button type="button" role="tab" [attr.aria-selected]="view() === 'agenda'" (click)="view.set('agenda')">Agenda</button>
+    </div>
+  </header>
+
+  <div class="row toolbar">
+    <button type="button" class="btn icon" (click)="step(-1)" aria-label="Previous">‹</button>
+    <button type="button" class="btn" (click)="goToday()">Today</button>
+    <button type="button" class="btn icon" (click)="step(1)" aria-label="Next">›</button>
+    <h2 class="range" aria-live="polite">
+      @switch (view()) {
+        @case ('month') { {{ monthLabel() }} }
+        @case ('week') { {{ weekLabel() }} }
+        @default { Next 30 days from {{ shortDay(cursor()) }} }
+      }
+    </h2>
+    <span class="spacer"></span>
+    <div class="field">
+      <label for="cal-project">Project</label>
+      <select id="cal-project" class="select" [ngModel]="projectFilter()" (ngModelChange)="projectFilter.set($event)">
+        <option value="">All projects</option>
+        @for (p of projects(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+      </select>
+    </div>
+    <div class="field">
+      <label for="cal-type">Project type</label>
+      <select id="cal-type" class="select" [ngModel]="typeFilter()" (ngModelChange)="typeFilter.set($event)">
+        <option value="">All types</option>
+        @for (t of types; track t) { <option [value]="t">{{ typeLabels[t] }}</option> }
+      </select>
+    </div>
+  </div>
+  <fieldset class="row kinds">
+    <legend class="sr-only">Show</legend>
+    @for (k of kinds; track k) {
+      <label class="checkbox"><input type="checkbox" [checked]="kindFilter().has(k)" (change)="toggleKind(k)" />
+        <span class="kind-swatch" [class]="'kind-swatch k-' + k" aria-hidden="true"></span>{{ pluralLabels[k] }}</label>
+    }
+    @if (overdueCount() > 0) { <span class="chip overdue">{{ overdueCount() }} overdue</span> }
+  </fieldset>
+
+  @switch (view()) {
+    @case ('month') {
+      <div class="month" role="grid" tabindex="-1" [attr.aria-label]="monthLabel()" (keydown)="onGridKey($event)">
+        <div role="row" class="month-row head">
+          @for (w of weekdays; track w) { <div role="columnheader" class="wd">{{ w }}</div> }
+        </div>
+        @for (week of monthWeeks(); track week[0].date) {
+          <div role="row" class="month-row">
+            @for (cell of week; track cell.date) {
+              <div role="gridcell" class="cell" [attr.data-date]="cell.date" [class.out]="!cell.inMonth"
+                   [class.today]="cell.date === today" [class.has]="cell.items.length > 0" [class.selected]="cell.date === cursor()"
+                   [attr.tabindex]="cell.date === cursor() ? 0 : -1" [attr.aria-selected]="cell.date === cursor()"
+                   [attr.aria-label]="cellLabel(cell)" (click)="selectDay(cell.date)" (keydown.enter)="selectDay(cell.date)">
+                <span class="num mono" aria-hidden="true">{{ cell.day }}</span>
+                <div class="cell-items" aria-hidden="true">
+                  @for (i of cell.items.slice(0, 3); track i.key) {
+                    <a class="ev" [class]="'ev k-' + i.kind" [class.tentative]="i.tentative" [class.done]="i.done" [class.overdue]="i.overdue"
+                       [routerLink]="i.link" tabindex="-1" (click)="$event.stopPropagation()" [title]="itemLabel(i)">{{ i.title }}</a>
+                  }
+                  @if (cell.items.length > 3) { <span class="more muted small">+{{ cell.items.length - 3 }} more</span> }
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+      <p class="muted small hint-keys">Use arrow keys to move between days, Page Up/Down for months, Enter to see the day’s items.</p>
+
+      <section id="cal-day-details" class="card day-details" tabindex="-1" aria-labelledby="cal-day-h">
+        <h3 id="cal-day-h">{{ dayLabel(cursor()) }}</h3>
+        <ng-container *ngTemplateOutlet="itemList; context: { $implicit: selectedItems() }" />
+      </section>
+    }
+    @case ('week') {
+      <div class="week">
+        @for (d of weekDays(); track d.date) {
+          <section class="card week-day" [class.today]="d.date === today" [attr.aria-labelledby]="'wk-' + d.date">
+            <h3 [id]="'wk-' + d.date" class="eyebrow">{{ shortDay(d.date) }}{{ d.date === today ? ' · Today' : '' }}</h3>
+            <ng-container *ngTemplateOutlet="itemList; context: { $implicit: d.items }" />
+          </section>
+        }
+      </div>
+    }
+    @default {
+      @if (agendaDays().length === 0) {
+        <p class="empty">Nothing scheduled in the next 30 days.</p>
+      } @else {
+        <ol class="list agenda" aria-label="Agenda">
+          @for (d of agendaDays(); track d.date) {
+            <li>
+              <h3 class="eyebrow" [class.today-text]="d.date === today">{{ dayLabel(d.date) }}{{ d.date === today ? ' · Today' : '' }}</h3>
+              <ng-container *ngTemplateOutlet="itemList; context: { $implicit: d.items }" />
+            </li>
+          }
+        </ol>
+      }
+    }
+  }
+</div>
+
+<ng-template #itemList let-items>
+  @if (items.length === 0) {
+    <p class="muted small">Nothing scheduled.</p>
+  } @else {
+    <ul class="list">
+      @for (i of items; track i.key) {
+        <li class="item-row">
+          <span class="kind-swatch" [class]="'kind-swatch k-' + i.kind" aria-hidden="true"></span>
+          <div class="grow">
+            <a [routerLink]="i.link" class="item-title" [class.tentative-text]="i.tentative" [class.done-text]="i.done">{{ i.title }}</a>
+            <div class="muted small">
+              {{ kindLabel(i) }}@if (i.time) { · <span class="mono">{{ i.time }}</span> }
+              @if (i.kind === 'task') { · {{ i.tentative ? 'Tentative' : 'Committed' }} }
+              @if (i.done) { · <span class="chip done">Done</span> }
+              @if (i.overdue) { · <span class="chip overdue">Overdue</span> }
+            </div>
+          </div>
+          @if (i.kind === 'task' && !i.done) {
+            <div class="field move">
+              <label class="small" [for]="'mv-' + i.key">Move to date</label>
+              <input type="date" class="input" [id]="'mv-' + i.key" [value]="i.date" (change)="moveTask(i, $any($event.target).value)" />
+            </div>
+          }
+        </li>
+      }
+    </ul>
+  }
+</ng-template>

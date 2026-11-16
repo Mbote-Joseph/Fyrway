@@ -1,0 +1,173 @@
+<div class="page">
+  <div class="page-header">
+    <div>
+      <p class="eyebrow">Capture first, decide later</p>
+      <h1>Inbox</h1>
+    </div>
+    <div class="row badges" aria-live="polite">
+      <span class="chip active">{{ open().length }} open</span>
+      <span class="chip due-soon">{{ unplannedCount() }} unplanned</span>
+    </div>
+  </div>
+
+  <form class="card capture" (submit)="$event.preventDefault(); capture()">
+    <div class="field grow">
+      <label for="ib-text">Capture</label>
+      <input id="ib-text" class="input" name="text" [(ngModel)]="text" placeholder="A task, idea or note — e.g. Client asked for a logo variant" autocomplete="off" />
+    </div>
+    <div class="field">
+      <label for="ib-kind">Type</label>
+      <select id="ib-kind" class="select" name="kind" [(ngModel)]="kind">
+        <option value="task">Task</option><option value="idea">Idea</option><option value="note">Note</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="ib-wt">Work type</label>
+      <select id="ib-wt" class="select" name="wt" [(ngModel)]="workType">
+        <option value="unplanned">Unplanned (incoming request)</option><option value="planned">Planned</option>
+      </select>
+    </div>
+    <button type="submit" class="btn primary" [disabled]="!text.trim()">Capture</button>
+  </form>
+
+  <div class="tabs" role="tablist" aria-label="Inbox view">
+    <button type="button" role="tab" [attr.aria-selected]="tab() === 'open'" (click)="tab.set('open')">Open ({{ open().length }})</button>
+    <button type="button" role="tab" [attr.aria-selected]="tab() === 'history'" (click)="tab.set('history')">Triaged and archived ({{ history().length }})</button>
+  </div>
+
+  @if (tab() === 'open') {
+    @if (open().length === 0) {
+      <fy-empty icon="inbox" title="Inbox zero" message="Everything is triaged. Capture anything that needs attention with ⌘I." />
+    } @else {
+      <div class="row toolbar">
+        <label class="checkbox"><input type="checkbox" [checked]="allSelected()" (change)="toggleAll($any($event.target).checked)" /> Select all</label>
+        <div class="field inline">
+          <label for="ib-fk" class="sr-only">Filter by type</label>
+          <select id="ib-fk" class="select" [ngModel]="kindFilter()" (ngModelChange)="kindFilter.set($event)">
+            <option value="">All types</option><option value="task">Tasks</option><option value="idea">Ideas</option><option value="note">Notes</option>
+          </select>
+        </div>
+        <div class="field inline">
+          <label for="ib-fw" class="sr-only">Filter by work type</label>
+          <select id="ib-fw" class="select" [ngModel]="wtFilter()" (ngModelChange)="wtFilter.set($event)">
+            <option value="">Planned and unplanned</option><option value="unplanned">Unplanned</option><option value="planned">Planned</option>
+          </select>
+        </div>
+        <span class="spacer"></span>
+        <button type="button" class="btn sm" [disabled]="selected().size === 0" (click)="archiveSelected()"><fy-icon name="archive" [size]="16" /> Archive selected ({{ selected().size }})</button>
+      </div>
+      <ul class="list card items" aria-label="Open inbox items">
+        @for (i of visible(); track i.id) {
+          <li class="item">
+            <input type="checkbox" class="cb" [checked]="isSel(i.id)" (change)="toggleSel(i.id)" [attr.aria-label]="'Select ' + i.text" />
+            <div class="grow">
+              <div class="text">{{ i.text }}</div>
+              <div class="row meta small">
+                <span class="chip no-dot planned">{{ kindLabel[i.kind] }}</span>
+                <span class="chip" [class.due-soon]="i.workType === 'unplanned'" [class.planned]="i.workType === 'planned'">{{ i.workType === 'unplanned' ? 'Unplanned' : 'Planned' }}</span>
+                <span class="muted" [attr.title]="when(i.capturedAt)">Captured {{ age(i) }}</span>
+              </div>
+            </div>
+            <div class="row acts">
+              <button type="button" class="btn sm primary" (click)="startTriage(i)" [attr.aria-label]="'Triage “' + i.text + '”'">Triage</button>
+              <button type="button" class="btn sm" (click)="archive([i])" [attr.aria-label]="'Archive “' + i.text + '”'"><fy-icon name="archive" [size]="16" /> Archive</button>
+            </div>
+          </li>
+        } @empty { <li class="muted small item">No items match these filters.</li> }
+      </ul>
+    }
+  } @else {
+    @if (history().length === 0) {
+      <fy-empty icon="archive" title="No history yet" message="Triaged and archived items appear here." />
+    } @else {
+      <ul class="list card items" aria-label="Inbox history">
+        @for (i of history(); track i.id) {
+          <li class="item">
+            <div class="grow">
+              <div class="text">{{ i.text }}</div>
+              <div class="row meta small">
+                <span class="chip" [class.done]="i.state === 'triaged'" [class.planned]="i.state === 'archived'">{{ i.state === 'triaged' ? 'Triaged' : 'Archived' }}</span>
+                <span class="chip no-dot" [class.due-soon]="i.workType === 'unplanned'" [class.planned]="i.workType === 'planned'">{{ i.workType === 'unplanned' ? 'Unplanned' : 'Planned' }}</span>
+                @if (targetLink(i); as link) { <span>→ <a [routerLink]="link">{{ targetTitle(i) }}</a></span> }
+                <span class="muted mono">{{ when(i.updatedAt) }}</span>
+              </div>
+            </div>
+            <div class="row acts">
+              @if (i.state === 'archived') { <button type="button" class="btn sm" (click)="reopen(i)">Restore to Inbox</button> }
+              <button type="button" class="btn sm ghost icon" (click)="remove(i)" [attr.aria-label]="'Delete “' + i.text + '”'"><fy-icon name="trash" [size]="16" /></button>
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  }
+</div>
+
+<dialog #dlg class="fy-dialog" aria-labelledby="tr-title" (cancel)="$event.preventDefault(); closeTriage()">
+  @if (triaging(); as item) {
+    <form (submit)="$event.preventDefault(); triage()">
+      <div class="dialog-body stack">
+        <h2 id="tr-title" style="margin:0">Triage item</h2>
+        <p class="muted small" style="margin:0">“{{ item.text }}” · {{ item.workType === 'unplanned' ? 'Unplanned' : 'Planned' }}</p>
+        <div class="field">
+          <label for="tr-into">Triage into</label>
+          <select id="tr-into" class="select" name="into" [(ngModel)]="tInto">
+            <option value="task">A task in a project</option>
+            <option value="note">A note</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="tr-title-in">Title</label>
+          <input id="tr-title-in" class="input" name="title" [(ngModel)]="tTitle" />
+        </div>
+        <div class="field">
+          <label for="tr-proj">Project</label>
+          <select id="tr-proj" class="select" name="proj" [(ngModel)]="tProject">
+            @if (tInto === 'note') { <option value="__standalone__">No project (standalone note)</option> }
+            @for (p of projects(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+            <option value="__new__">New project…</option>
+          </select>
+        </div>
+        @if (tProject === '__new__') {
+          <div class="row">
+            <div class="field grow">
+              <label for="tr-newname">New project name</label>
+              <input id="tr-newname" class="input" name="newname" [(ngModel)]="tNewName" />
+            </div>
+            <div class="field">
+              <label for="tr-newtype">Project type</label>
+              <select id="tr-newtype" class="select" name="newtype" [(ngModel)]="tNewType">
+                @for (t of types; track t) { <option [value]="t">{{ typeLabels[t] }}</option> }
+              </select>
+            </div>
+          </div>
+        }
+        @if (tInto === 'task') {
+          <div class="row">
+            <div class="field grow">
+              <label for="tr-pri">Priority</label>
+              <select id="tr-pri" class="select" name="pri" [(ngModel)]="tPriority">
+                @for (p of priorities; track p) { <option [value]="p">{{ priorityLabels[p] }}</option> }
+              </select>
+            </div>
+            <div class="field grow">
+              <label for="tr-wt">Work type</label>
+              <select id="tr-wt" class="select" name="wt" [(ngModel)]="tWorkType">
+                <option value="planned">Planned</option><option value="unplanned">Unplanned</option>
+              </select>
+            </div>
+          </div>
+          <div class="row">
+            <div class="field grow"><label for="tr-start">Start date</label><input id="tr-start" type="date" class="input" name="start" [(ngModel)]="tStart" /></div>
+            <div class="field grow"><label for="tr-due">Due date</label><input id="tr-due" type="date" class="input" name="due" [(ngModel)]="tDue" /></div>
+          </div>
+        }
+        @if (tError()) { <p class="error small" role="alert" style="margin:0">{{ tError() }}</p> }
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn" (click)="closeTriage()">Cancel</button>
+        <button type="submit" class="btn primary">{{ tInto === 'task' ? 'Create task' : 'Create note' }}</button>
+      </div>
+    </form>
+  }
+</dialog>

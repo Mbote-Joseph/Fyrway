@@ -1,0 +1,341 @@
+@if (task(); as t) {
+  <div class="page">
+    <nav class="crumbs small" aria-label="Breadcrumb">
+      @if (project(); as p) { <a [routerLink]="['/projects', p.id]">{{ p.name }}</a> } @else { <a routerLink="/tasks">Tasks</a> }
+      @if (parent(); as par) { <span aria-hidden="true">›</span> <a [routerLink]="['/tasks', par.id]">{{ par.title }}</a> }
+    </nav>
+
+    <header class="head">
+      <label class="sr-only" for="td-title">Task title</label>
+      <input id="td-title" class="title-input" [ngModel]="t.title" (change)="saveTitle($any($event.target).value)" />
+      <div class="row chips">
+        <fy-status-chip [task]="t" />
+        <span class="chip no-dot planned">{{ priorityLabels[t.priority] }} priority</span>
+        <span class="chip no-dot" [class.due-soon]="t.workType === 'unplanned'" [class.planned]="t.workType === 'planned'">{{ t.workType === 'unplanned' ? 'Unplanned' : 'Planned' }}</span>
+        @if (t.dueDate) { <span class="mono small">Due {{ fmtDue(t) }}</span> }
+        @if (aging()) { <span class="chip warning">Aging · {{ age() }} days</span> }
+        @if (blocksOpen() > 0) { <span class="chip warning">Blocks {{ blocksOpen() }} {{ blocksOpen() === 1 ? 'task' : 'tasks' }}</span> }
+        @if (t.recurrence) { <span class="chip no-dot planned">Repeats</span> }
+      </div>
+      <div class="row actions">
+        @if (t.status !== 'in_progress' && t.status !== 'done') {
+          <button type="button" class="btn" (click)="start()"><fy-icon name="play" /> Start</button>
+        }
+        @if (t.status !== 'done') {
+          <button type="button" class="btn primary" (click)="markDone()"><fy-icon name="check" /> Mark done</button>
+        }
+        <button type="button" class="btn danger" (click)="remove()"><fy-icon name="trash" /> Delete</button>
+      </div>
+    </header>
+
+    @if (missedHandoff(); as m) {
+      <div class="banner" role="status"><fy-icon name="warning" /> <div><strong>Missed handoff.</strong> {{ m }}</div></div>
+    }
+    @if (t.blocked) {
+      <div class="banner danger" role="status"><fy-icon name="block" />
+        <div><strong>Blocked{{ t.blockedBy ? ' — waiting on ' + t.blockedBy : '' }}.</strong> {{ t.blockedReason }}
+          @if (t.blockedSince) { <span class="mono small">Since {{ fmtDT(t.blockedSince) }}</span> }</div>
+      </div>
+    }
+    @if (t.wipOverrideReason && t.status === 'in_progress') {
+      <p class="banner info small">Started over the WIP limit: {{ t.wipOverrideReason }}</p>
+    }
+
+    <div class="layout">
+      <div class="main stack-lg">
+        <section class="card" aria-labelledby="h-desc">
+          <h2 id="h-desc">Description</h2>
+          <label class="sr-only" for="td-desc">Description</label>
+          <textarea id="td-desc" class="textarea" rows="4" [ngModel]="t.description" (change)="saveText('description', $any($event.target).value)" placeholder="What does done look like?"></textarea>
+          <div class="field" style="margin-top: 12px">
+            <label for="td-next">Next action</label>
+            <input id="td-next" class="input" [ngModel]="t.nextAction ?? ''" (change)="saveText('nextAction', $any($event.target).value)" placeholder="The very next physical step" />
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="h-block">
+          <h2 id="h-block">Blocker</h2>
+          <label class="checkbox"><input type="checkbox" [checked]="t.blocked" (change)="setBlocked($any($event.target).checked)" /> Blocked</label>
+          @if (t.blocked) {
+            <div class="grid-2" style="margin-top: 12px">
+              <div class="field">
+                <label for="td-breason">Blocked reason</label>
+                <input id="td-breason" class="input" [ngModel]="t.blockedReason ?? ''" (change)="saveText('blockedReason', $any($event.target).value)" placeholder="e.g. Waiting for dataset access approval" />
+              </div>
+              <div class="field">
+                <label for="td-bby">Blocked by (who or what we wait on)</label>
+                <input id="td-bby" class="input" [ngModel]="t.blockedBy ?? ''" (change)="saveText('blockedBy', $any($event.target).value)" placeholder="e.g. Ethics board" />
+              </div>
+            </div>
+          }
+        </section>
+
+        <section class="card" aria-labelledby="h-review">
+          <h2 id="h-review">Review and feedback</h2>
+          @if (project()?.reviewCriteria; as rc) { <p class="small"><strong>Review criteria:</strong> {{ rc }}</p> }
+          @if (!t.feedbackRequestedAt) {
+            <form class="row" (submit)="$event.preventDefault(); requestFeedback()">
+              <div class="field grow">
+                <label for="td-ffrom">Request feedback from</label>
+                <input id="td-ffrom" class="input" name="ff" [(ngModel)]="feedbackFrom" placeholder="e.g. Supervisor" />
+              </div>
+              <button type="submit" class="btn align-end">Request feedback</button>
+            </form>
+          } @else {
+            <p class="small">Feedback requested from <strong>{{ t.feedbackFrom || 'reviewer' }}</strong> on <span class="mono">{{ fmtDT(t.feedbackRequestedAt) }}</span>.
+              @if (t.feedbackResolvedAt) { Resolved on <span class="mono">{{ fmtDT(t.feedbackResolvedAt) }}</span>. }</p>
+            @if (!t.feedbackResolvedAt) {
+              <div class="field">
+                <label for="td-rnotes">Review notes</label>
+                <textarea id="td-rnotes" class="textarea" rows="3" [(ngModel)]="reviewNotes"></textarea>
+              </div>
+              <div class="row" style="margin-top: 8px"><button type="button" class="btn primary" (click)="resolveFeedback()">Resolve feedback</button></div>
+            } @else {
+              @if (t.reviewNotes) { <blockquote class="notes">{{ t.reviewNotes }}</blockquote> }
+              <button type="button" class="btn sm" (click)="requestAgain()">Request feedback again</button>
+            }
+          }
+        </section>
+
+        <section class="card" aria-labelledby="h-acc">
+          <h2 id="h-acc">Acceptance checklist</h2>
+          <fy-checklist-editor [items]="t.acceptance" label="Acceptance criteria" addLabel="Add acceptance criterion" placeholder="e.g. Reviewed by supervisor" inputId="acc-new" (changed)="setChecklist('acceptance', $event)" />
+        </section>
+
+        <section class="card" aria-labelledby="h-cl">
+          <h2 id="h-cl">Checklist</h2>
+          <fy-checklist-editor [items]="t.checklist" label="Checklist" addLabel="Add checklist item" inputId="cl-new" (changed)="setChecklist('checklist', $event)" />
+        </section>
+
+        <section class="card" aria-labelledby="h-sub">
+          <h2 id="h-sub">Subtasks</h2>
+          <ul class="list">
+            @for (s of subtasks(); track s.id) {
+              <li class="row sub">
+                <input type="checkbox" class="cb" [checked]="s.status === 'done'" (change)="toggleSubtask(s)" [attr.aria-label]="(s.status === 'done' ? 'Reopen ' : 'Mark done ') + s.title" />
+                <a [routerLink]="['/tasks', s.id]" class="grow">{{ s.title }}</a>
+                <fy-status-chip [task]="s" />
+              </li>
+            } @empty { <li class="muted small">No subtasks. Break big work into small packages.</li> }
+          </ul>
+          <form class="row add" (submit)="$event.preventDefault(); addSubtask()">
+            <label class="sr-only" for="td-sub">Subtask title</label>
+            <input id="td-sub" class="input grow" name="sub" [(ngModel)]="subtaskTitle" placeholder="Add a subtask" />
+            <button type="submit" class="btn sm" [disabled]="!subtaskTitle.trim()">Add subtask</button>
+          </form>
+        </section>
+
+        <section class="card" aria-labelledby="h-deps">
+          <h2 id="h-deps">Dependencies</h2>
+          @if (blocksOpen() > 0) { <p class="small"><strong>Impact:</strong> blocks {{ blocksOpen() }} open {{ blocksOpen() === 1 ? 'task' : 'tasks' }}.</p> }
+          <div class="grid-2">
+            <div>
+              <h3 class="h-sm">Predecessors</h3>
+              <ul class="list">
+                @for (p of predecessors(); track p.dep.id) {
+                  <li class="row sub">
+                    <a class="grow" [routerLink]="['/tasks', p.dep.predecessorId]">{{ taskTitle(p.task) }}</a>
+                    <span class="mono small">{{ depLabel(p.dep) }}</span>
+                    @if (p.task) { <fy-status-chip [task]="p.task" /> }
+                    <button type="button" class="btn ghost icon sm" (click)="removeDependency(p.dep.id)" [attr.aria-label]="'Remove dependency on ' + taskTitle(p.task)"><fy-icon name="close" [size]="14" /></button>
+                  </li>
+                } @empty { <li class="muted small">None</li> }
+              </ul>
+            </div>
+            <div>
+              <h3 class="h-sm">Successors</h3>
+              <ul class="list">
+                @for (s of successors(); track s.dep.id) {
+                  <li class="row sub">
+                    <a class="grow" [routerLink]="['/tasks', s.dep.successorId]">{{ taskTitle(s.task) }}</a>
+                    <span class="mono small">{{ depLabel(s.dep) }}</span>
+                    @if (s.task) { <fy-status-chip [task]="s.task" /> }
+                    <button type="button" class="btn ghost icon sm" (click)="removeDependency(s.dep.id)" [attr.aria-label]="'Remove dependency from ' + taskTitle(s.task)"><fy-icon name="close" [size]="14" /></button>
+                  </li>
+                } @empty { <li class="muted small">None</li> }
+              </ul>
+            </div>
+          </div>
+          @if (depCandidates().length) {
+            <form class="row dep-form" (submit)="$event.preventDefault(); addDependency()">
+              <div class="field">
+                <label for="dep-dir">Link</label>
+                <select id="dep-dir" class="select" name="dir" [(ngModel)]="depDir">
+                  <option value="pred">This task waits on…</option>
+                  <option value="succ">This task comes before…</option>
+                </select>
+              </div>
+              <div class="field grow">
+                <label for="dep-task">Task</label>
+                <select id="dep-task" class="select" name="other" [(ngModel)]="depOther">
+                  <option value="">Choose a task</option>
+                  @for (c of depCandidates(); track c.id) { <option [value]="c.id">{{ c.title }}</option> }
+                </select>
+              </div>
+              <div class="field">
+                <label for="dep-type">Type</label>
+                <select id="dep-type" class="select" name="type" [(ngModel)]="depType">
+                  @for (d of depTypes; track d[0]) { <option [value]="d[0]">{{ d[0] }} — {{ d[1] }}</option> }
+                </select>
+              </div>
+              <div class="field">
+                <label for="dep-lag">Lag (working days)</label>
+                <input id="dep-lag" type="number" class="input lag" name="lag" [(ngModel)]="depLag" />
+              </div>
+              <button type="submit" class="btn align-end" [disabled]="!depOther">Add dependency</button>
+            </form>
+            @if (depError()) { <p class="error small" role="alert">{{ depError() }}</p> }
+          }
+        </section>
+
+        <section class="card" aria-labelledby="h-req">
+          <h2 id="h-req">Linked requirements</h2>
+          <ul class="list">
+            @for (l of links(); track l.link.id) {
+              <li class="row sub">
+                <span class="mono small">{{ l.req?.ref }}</span>
+                <span class="grow">{{ l.req?.title ?? 'Deleted requirement' }}</span>
+                @if (l.req?.reviewStatus === 'changed') { <span class="chip warning">Changed after approval</span> }
+                <button type="button" class="btn ghost icon sm" (click)="unlink(l.link.id)" [attr.aria-label]="'Unlink ' + (l.req?.ref ?? 'requirement')"><fy-icon name="close" [size]="14" /></button>
+              </li>
+            } @empty { <li class="muted small">No requirements linked.</li> }
+          </ul>
+          @if (unlinkedRequirements().length) {
+            <form class="row add" (submit)="$event.preventDefault(); linkRequirement()">
+              <label class="sr-only" for="td-req">Requirement to link</label>
+              <select id="td-req" class="select grow" name="req" [(ngModel)]="reqPick">
+                <option value="">Choose a requirement</option>
+                @for (r of unlinkedRequirements(); track r.id) { <option [value]="r.id">{{ r.ref }} · {{ r.title }}</option> }
+              </select>
+              <button type="submit" class="btn sm" [disabled]="!reqPick">Link requirement</button>
+            </form>
+          } @else if (!requirements().length) {
+            <p class="small muted">This project has no requirements yet.</p>
+          }
+        </section>
+
+        <section class="card" aria-labelledby="h-time">
+          <h2 id="h-time">Time</h2>
+          <fy-time-log [taskId]="t.id" />
+        </section>
+
+        <section class="card" aria-labelledby="h-notes">
+          <h2 id="h-notes">Notes</h2>
+          <fy-notebook [taskId]="t.id" [projectId]="t.projectId" />
+        </section>
+
+        <section class="card" aria-labelledby="h-att">
+          <h2 id="h-att">Attachments</h2>
+          <ul class="list">
+            @for (a of attachments(); track a.id) {
+              <li class="row sub">
+                <fy-icon name="attach" />
+                <button type="button" class="linkish grow" (click)="download(a)">{{ a.filename }}</button>
+                <span class="mono small muted">{{ size(a.size) }}</span>
+                <button type="button" class="btn ghost icon sm" (click)="removeAttachment(a)" [attr.aria-label]="'Remove ' + a.filename"><fy-icon name="trash" [size]="14" /></button>
+              </li>
+            } @empty { <li class="muted small">No attachments. Files up to 25 MB stay on this device.</li> }
+          </ul>
+          <button type="button" class="btn sm" (click)="attach()"><fy-icon name="attach" /> Attach file</button>
+        </section>
+
+        <section class="card" aria-labelledby="h-act">
+          <h2 id="h-act">Activity</h2>
+          <fy-activity [entityId]="t.id" />
+        </section>
+      </div>
+
+      <aside class="side stack-lg">
+        <section class="card stack" aria-labelledby="h-details">
+          <h2 id="h-details">Details</h2>
+          <div class="field">
+            <label for="td-status">Status</label>
+            <select id="td-status" class="select" [ngModel]="t.status" (ngModelChange)="setStatus($event)">
+              @for (s of statuses; track s) { <option [value]="s">{{ statusLabels[s] }}</option> }
+            </select>
+          </div>
+          <div class="field">
+            <label for="td-pri">Priority</label>
+            <select id="td-pri" class="select" [ngModel]="t.priority" (ngModelChange)="save({ priority: $event })">
+              @for (p of priorities; track p) { <option [value]="p">{{ priorityLabels[p] }}</option> }
+            </select>
+          </div>
+          <div class="field">
+            <label for="td-wt">Work type</label>
+            <select id="td-wt" class="select" [ngModel]="t.workType" (ngModelChange)="save({ workType: $event })">
+              <option value="planned">Planned</option>
+              <option value="unplanned">Unplanned</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="td-asg">Assignee</label>
+            <input id="td-asg" class="input" [ngModel]="t.assignee ?? ''" (change)="saveText('assignee', $any($event.target).value)" placeholder="Unassigned" />
+          </div>
+          <div class="grid-2 tight">
+            <div class="field">
+              <label for="td-start">Start date</label>
+              <input id="td-start" type="date" class="input" [ngModel]="t.startDate ?? ''" (change)="saveDate('startDate', $any($event.target).value)" />
+            </div>
+            <div class="field">
+              <label for="td-due">Due date</label>
+              <input id="td-due" type="date" class="input" [ngModel]="t.dueDate ?? ''" (change)="saveDate('dueDate', $any($event.target).value)" />
+            </div>
+            <div class="field">
+              <label for="td-time">Due time</label>
+              <input id="td-time" type="time" class="input" [ngModel]="t.dueTime ?? ''" (change)="save({ dueTime: $any($event.target).value || null })" />
+            </div>
+            <div class="field">
+              <label for="td-dur">Duration (working days)</label>
+              <input id="td-dur" type="number" min="0" class="input" [ngModel]="t.durationDays ?? ''" (change)="saveNumber('durationDays', $any($event.target).value)" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="td-commit">Dates are</label>
+            <select id="td-commit" class="select" [ngModel]="t.commitment" (ngModelChange)="save({ commitment: $event })">
+              <option value="tentative">Tentative</option>
+              <option value="committed">Committed</option>
+            </select>
+          </div>
+          <fieldset class="est">
+            <legend class="label">Estimate</legend>
+            <div class="row nowrap">
+              <label class="sr-only" for="td-esth">Estimate hours</label>
+              <input id="td-esth" #eh type="number" min="0" class="input" [ngModel]="estH(t)" (change)="saveEstimate(eh.value, em.value)" /> <span>h</span>
+              <label class="sr-only" for="td-estm">Estimate minutes</label>
+              <input id="td-estm" #em type="number" min="0" max="59" class="input" [ngModel]="estM(t)" (change)="saveEstimate(eh.value, em.value)" /> <span>m</span>
+            </div>
+            <p class="small" style="margin: 4px 0 0">Actual: <span class="mono">{{ fmtMin(actualMinutes()) }}</span>
+              @if (t.estimateMinutes) { of <span class="mono">{{ fmtMin(t.estimateMinutes) }}</span> estimated }</p>
+          </fieldset>
+          <div class="field">
+            <label for="td-tags">Tags (comma separated)</label>
+            <input id="td-tags" class="input" [(ngModel)]="tagsText" (change)="saveTags()" />
+          </div>
+          <label class="checkbox"><input type="checkbox" [checked]="t.billable" (change)="save({ billable: $any($event.target).checked })" /> Billable</label>
+          @if (t.startedAt) { <p class="small muted">Started <span class="mono">{{ fmtDT(t.startedAt) }}</span></p> }
+          @if (t.completedAt) { <p class="small muted">Completed <span class="mono">{{ fmtDT(t.completedAt) }}</span></p> }
+        </section>
+
+        <section class="card" aria-labelledby="h-rec">
+          <h2 id="h-rec">Recurrence</h2>
+          <fy-recurrence-editor [rule]="t.recurrence" (changed)="setRecurrence($event)" />
+        </section>
+
+        <section class="card" aria-labelledby="h-rem">
+          <h2 id="h-rem">Reminders</h2>
+          <fy-reminder-editor targetType="task" [targetId]="t.id" />
+        </section>
+      </aside>
+    </div>
+  </div>
+} @else {
+  <div class="page">
+    <h1>{{ trashed() ? 'This task is in Trash' : 'Task not found' }}</h1>
+    @if (trashed()) {
+      <button type="button" class="btn primary" (click)="restore()">Restore task</button>
+    } @else {
+      <p class="muted">It may have been deleted or not synced to this device yet.</p>
+    }
+    <a class="btn" routerLink="/tasks">All tasks</a>
+  </div>
+}

@@ -1,0 +1,14 @@
+.capture { display: flex; flex-wrap: wrap; gap: var(--fyr-space-12); align-items: flex-end; margin-bottom: var(--fyr-space-16); }
+.capture .grow { flex: 2 1 260px; }
+.capture .field { flex: 1 1 160px; }
+.grow { flex: 1; min-width: 0; }
+.toolbar { margin-bottom: var(--fyr-space-12); }
+.field.inline { flex-direction: row; }
+.items { padding: 0 var(--fyr-space-16); }
+.item { display: flex; gap: var(--fyr-space-12); align-items: center; padding: var(--fyr-space-12) 0; flex-wrap: wrap; }
+.text { font-weight: 600; word-break: break-word; }
+.meta { gap: 6px; margin-top: 4px; }
+.acts { gap: 6px; }
+.cb { width: 20px; height: 20px; accent-color: var(--fyr-action); }
+.error { color: var(--fyr-blocked); }
+dialog.fy-dialog { width: min(560px, calc(100vw - 24px)); }
