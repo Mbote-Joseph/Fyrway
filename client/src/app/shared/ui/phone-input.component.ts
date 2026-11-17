@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, forwardRef, inject, input, signal } from '@angular/core';
 import { type AbstractControl, type ControlValueAccessor, NG_VALIDATORS, NG_VALUE_ACCESSOR, type ValidationErrors, type Validator } from '@angular/forms';
 import { StoreService } from '../../core/data/store.service';
-import { CALLING_CODES, defaultCallingCode, normalizePhone, splitCallingCode } from '../../core/domain/phone';
+import { CALLING_CODES, defaultCallingCode, groupNational, normalizePhone, splitCallingCode } from '../../core/domain/phone';
 
 /**
  * Phone number with a country calling code. The form value is the international form
@@ -60,7 +60,7 @@ export class PhoneInputComponent implements ControlValueAccessor, Validator {
       const parts = splitCallingCode(s);
       if (parts && CALLING_CODES.some((c) => c.code === parts.code)) {
         this.code.set(parts.code);
-        this.national.set(groupNational(parts.national));
+        this.national.set(groupNational(parts.code, parts.national));
         return;
       }
     }
@@ -119,15 +119,4 @@ function rememberCode(code: string) {
   } catch {
     /* storage unavailable: fine */
   }
-}
-
-function groupNational(n: string): string {
-  const groups: string[] = [];
-  let i = 0;
-  while (n.length - i > 4) {
-    groups.push(n.slice(i, i + 3));
-    i += 3;
-  }
-  groups.push(n.slice(i));
-  return groups.filter(Boolean).join(' ');
 }

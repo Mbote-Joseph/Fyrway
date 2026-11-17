@@ -109,12 +109,31 @@ export function normalizePhone(input: string | null | undefined, callingCode: st
   return `+${digits}`;
 }
 
-/** "+254712345678" → "+254 712 345 678" (groups of three, last group up to four). */
-export function formatPhone(e164: string | null | undefined): string {
-  if (!e164) return '';
-  const parts = splitCallingCode(e164);
-  if (!parts) return e164;
-  const n = parts.national;
+/**
+ * National number grouped the way it is written in that country:
+ * UAE "54 710 0848" / "4 123 4567", Kenya "712 345 678", US "415 555 0134",
+ * UK "7700 900123", Qatar "5512 3456"; otherwise threes with a final group of up to four.
+ */
+export function groupNational(code: string, national: string): string {
+  const n = national.replace(/\D/g, '');
+  const by = (sizes: number[]) => {
+    const out: string[] = [];
+    let i = 0;
+    for (const size of sizes) {
+      if (i >= n.length) break;
+      out.push(n.slice(i, i + size));
+      i += size;
+    }
+    if (i < n.length) out.push(n.slice(i));
+    return out.join(' ');
+  };
+  if ((code === '971' || code === '966') && n.length === 9) return by([2, 3, 4]);
+  if (code === '971' && n.length === 8) return by([1, 3, 4]);
+  if ((code === '254' || code === '255' || code === '256' || code === '250') && n.length === 9) return by([3, 3, 3]);
+  if (code === '1' && n.length === 10) return by([3, 3, 4]);
+  if (code === '44' && n.length === 10) return by([4, 6]);
+  if ((code === '974' || code === '973' || code === '968' || code === '965') && n.length === 8) return by([4, 4]);
+  if (code === '91' && n.length === 10) return by([5, 5]);
   const groups: string[] = [];
   let i = 0;
   while (n.length - i > 4) {
@@ -122,7 +141,15 @@ export function formatPhone(e164: string | null | undefined): string {
     i += 3;
   }
   groups.push(n.slice(i));
-  return `+${parts.code} ${groups.filter(Boolean).join(' ')}`.trim();
+  return groups.filter(Boolean).join(' ');
+}
+
+/** "+971547100848" → "+971 54 710 0848"; "+254712345678" → "+254 712 345 678". */
+export function formatPhone(e164: string | null | undefined): string {
+  if (!e164) return '';
+  const parts = splitCallingCode(e164);
+  if (!parts) return e164;
+  return `+${parts.code} ${groupNational(parts.code, parts.national)}`.trim();
 }
 
 /** WhatsApp chat link (opens the app on phones, WhatsApp Web/Desktop elsewhere). */

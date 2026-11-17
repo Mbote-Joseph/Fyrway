@@ -10,6 +10,9 @@ describe('phone numbers', () => {
     expect(normalizePhone('254712345678', '254')).toBe('+254712345678');
     expect(normalizePhone('(050) 123 4567', '971')).toBe('+971501234567');
     expect(normalizePhone('415 555 0134', '1')).toBe('+14155550134');
+    // The UAE mobile number from the user, in every way it is written.
+    for (const typed of ['+971 54 710 0848', '+971547100848', '00971 54 710 0848', '054 710 0848', '54 710 0848', '+971-54-710-0848', '(054) 710 0848'])
+      expect(normalizePhone(typed, typed.startsWith('+') || typed.startsWith('00') ? '254' : '971')).toBe('+971547100848');
   });
 
   it('rejects things that are not phone numbers', () => {
@@ -21,7 +24,11 @@ describe('phone numbers', () => {
 
   it('formats for display and splits the calling code', () => {
     expect(formatPhone('+254712345678')).toBe('+254 712 345 678');
-    expect(formatPhone('+971501234567')).toBe('+971 501 234 567');
+    expect(formatPhone('+971501234567')).toBe('+971 50 123 4567');
+    expect(formatPhone('+971547100848')).toBe('+971 54 710 0848');
+    expect(formatPhone('+97142345678')).toBe('+971 4 234 5678');
+    expect(formatPhone('+447700900123')).toBe('+44 7700 900123');
+    expect(formatPhone('+97455123456')).toBe('+974 5512 3456');
     expect(formatPhone('+14155550134')).toBe('+1 415 555 0134');
     expect(splitCallingCode('+971501234567')).toEqual({ code: '971', national: '501234567' });
   });
