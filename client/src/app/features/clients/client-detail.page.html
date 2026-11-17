@@ -4,6 +4,7 @@
       <div>
         <p class="eyebrow"><a routerLink="/clients">Clients</a></p>
         <h1>{{ c.name }} <span class="chip planned">{{ kindLabels[c.kind ?? 'individual'] }}</span> @if (c.archivedAt) { <span class="chip planned">Archived</span> }</h1>
+        @if (c.phone) { <div class="contact-line"><fy-phone-actions [phone]="c.phone" [name]="c.name" />@if (c.email) { <a class="small" [href]="'mailto:' + c.email">{{ c.email }}</a> }</div> }
       </div>
       @if (!isSelf()) {
       <div class="row">
@@ -15,6 +16,9 @@
     </header>
 
     <div class="stack-lg">
+      @if (!isSelf() && !c.phone) {
+        <p class="banner" role="status"><fy-icon name="warning" /> Add {{ c.name }}’s phone number in Details below so you can reach them on WhatsApp.</p>
+      }
       @if (isSelf()) {
         <p class="banner info" role="note"><fy-icon name="info" /> Your own work (thesis, personal, side work nobody pays for). Tasks for "Me" are never billed. This client can’t be deleted or archived.</p>
       } @else {
@@ -47,12 +51,12 @@
               <input id="cd-name" class="input" formControlName="name" [attr.aria-invalid]="form.controls.name.invalid" />
             </div>
             <div class="field">
-              <label for="cd-email">Email</label>
-              <input id="cd-email" class="input" type="email" formControlName="email" [attr.aria-invalid]="form.controls.email.invalid" />
+              <label for="cd-phone">Phone{{ isSelf() ? ' (optional)' : '' }}</label>
+              <fy-phone-input inputId="cd-phone" label="client phone" formControlName="phone" [required]="!isSelf()" />
             </div>
             <div class="field">
-              <label for="cd-phone">Phone</label>
-              <input id="cd-phone" class="input" type="tel" formControlName="phone" />
+              <label for="cd-email">Email (optional)</label>
+              <input id="cd-email" class="input" type="email" formControlName="email" [attr.aria-invalid]="form.controls.email.invalid" />
             </div>
             <div class="field">
               <label for="cd-tax">Tax ID</label>
@@ -101,7 +105,8 @@
               @for (m of members(); track m.id) {
                 <li class="list-item">
                   <div class="grow"><div class="title">{{ m.name }}</div>
-                    <div class="meta">{{ m.role || 'Member' }}@if (m.email) { · {{ m.email }} }</div></div>
+                    <div class="meta">{{ m.role || 'Member' }}@if (m.email) { · {{ m.email }} }</div>
+                    @if (m.phone) { <fy-phone-actions [phone]="m.phone" [name]="m.name" /> } @else { <span class="meta warn-text">No phone</span> }</div>
                   <button type="button" class="btn sm ghost" (click)="removeMember(m)" [attr.aria-label]="'Remove ' + m.name">Remove</button>
                 </li>
               }
@@ -109,9 +114,10 @@
           }
           <form class="row" style="align-items: flex-end" (submit)="$event.preventDefault(); addMember()" aria-label="Add member">
             <div class="field grow"><label for="mem-name">Member name</label><input id="mem-name" class="input" name="mname" [(ngModel)]="memberName" /></div>
-            <div class="field"><label for="mem-role">Role</label><input id="mem-role" class="input" name="mrole" [(ngModel)]="memberRole" /></div>
-            <div class="field"><label for="mem-email">Member email</label><input id="mem-email" class="input" type="email" name="memail" [(ngModel)]="memberEmail" /></div>
-            <button class="btn" type="submit" [disabled]="!memberName.trim()"><fy-icon name="plus" /> Add member</button>
+            <div class="field phone-field"><label for="mem-phone">Member phone</label><fy-phone-input inputId="mem-phone" label="member phone" name="mphone" [(ngModel)]="memberPhone" [required]="true" /></div>
+            <div class="field"><label for="mem-role">Role (optional)</label><input id="mem-role" class="input" name="mrole" [(ngModel)]="memberRole" /></div>
+            <div class="field"><label for="mem-email">Member email (optional)</label><input id="mem-email" class="input" type="email" name="memail" [(ngModel)]="memberEmail" /></div>
+            <button class="btn" type="submit" [disabled]="!memberName.trim() || !memberPhone.startsWith('+')"><fy-icon name="plus" /> Add member</button>
           </form>
         </section>
       }

@@ -20,13 +20,20 @@ import { formatDate, localToday } from '../../shared/util/format';
 import { invoiceLabel, money, safeTotals, statusChipClass } from './billing-util';
 import { BillingActionError, InvoiceActionsService } from './invoice-actions.service';
 import { renderInvoiceHtml, renderInvoicePdf, type InvoiceDoc } from './invoice-render';
+import { MarkPaidDialogComponent } from './mark-paid-dialog.component';
+import { formatPhone } from '../../core/domain/phone';
 
 @Component({
   selector: 'fy-invoice-editor',
-  imports: [FormsModule, RouterLink, ActivityFeedComponent, EmptyStateComponent, IconComponent, ReminderEditorComponent],
+  imports: [FormsModule, RouterLink, ActivityFeedComponent, EmptyStateComponent, IconComponent, ReminderEditorComponent, MarkPaidDialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './invoice-editor.page.html',
   styles: `
+    .methods { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+    .method { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--fyr-border); border-radius: 10px; cursor: pointer; }
+    .method.on { border-color: var(--fyr-active); background: var(--fyr-active-bg); }
+    .method input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+    .method .details { display: block; white-space: pre-line; color: var(--fyr-text-muted); font-size: 0.875rem; overflow-wrap: anywhere; }
     .lines td { vertical-align: top; }
     .lines .input { min-width: 70px; }
     .lines .desc { min-width: 200px; }
@@ -153,6 +160,29 @@ export class InvoiceEditorPage {
     if (!inv || !t) return { ok: false };
     return canPerform(inv, t, 'issue', { project: this.project() ?? null, lineCount: this.liveLines().length, client: this.client() ?? null });
   });
+  /** People the invoice can be addressed to: the client's members/contacts. */
+  protected readonly contacts = computed(() =>
+    (this.client()?.members ?? []).map((m) => ({
+      key: m.id,
+      label: `${m.name}${m.role ? ' (' + m.role + ')' : ''}${m.phone ? ' · ' + formatPhone(m.phone) : ''}`,
+      contact: m,
+    })),
+  );
+  protected readonly attentionKey = computed(() => {
+    const a = this.invoice()?.attention;
+    if (!a) return '';
+    return this.contacts().find((c) => c.contact.name === a.name && (c.contact.phone ?? '') === (a.phone ?? ''))?.key ?? '';
+  });
+  /** Saved methods plus any selected copies whose saved method was deleted. */
+  protected readonly methodChoices = computed(() => {
+    const saved = this.store.workspace()?.issuer.paymentMethods ?? [];
+    const onInv = this.invoice()?.paymentMethods ?? [];
+    return [
+      ...saved.map((m) => ({ id: m.id, label: m.label, details: onInv.find((x) => x.id === m.id)?.details ?? m.details, orphan: false })),
+      ...onInv.filter((m) => !saved.some((s) => s.id === m.id)).map((m) => ({ ...m, orphan: true })),
+    ];
+  });
+  protected readonly selectedMethodIds = computed(() => new Set((this.invoice()?.paymentMethods ?? []).map((m) => m.id)));
   protected readonly payVerdict = computed(() => {
     const inv = this.invoice();
     const t = this.totals();
@@ -174,7 +204,7 @@ export class InvoiceEditorPage {
       invoice: inv,
       lines: this.lines(),
       issuer: inv.issuerSnapshot ?? ws.issuer,
-      client: inv.clientSnapshot ?? { name: c?.name ?? 'Unknown client', email: c?.email, address: c?.address, taxId: c?.taxId },
+      client: inv.clientSnapshot ?? { name: c?.name ?? 'Unknown client', email: c?.email, phone: c?.phone, address: c?.address, taxId: c?.taxId },
       totals: t,
       status: this.status(),
       projectName: this.project()?.name ?? null,
@@ -219,6 +249,19 @@ export class InvoiceEditorPage {
   protected patch(patch: Partial<Invoice>) {
     const inv = this.invoice();
     if (inv) this.run(() => this.actions.updateInvoice(inv, patch));
+  }
+  protected setAttention(key: string) {
+    if (key === '__current') return;
+    const c = this.contacts().find((x) => x.key === key)?.contact;
+    this.patch({ attention: c ? { name: c.name, ...(c.role ? { role: c.role } : {}), ...(c.phone ? { phone: c.phone } : {}), ...(c.email ? { email: c.email } : {}) } : null });
+  }
+  protected toggleMethod(id: string) {
+    const inv = this.invoice();
+    if (!inv) return;
+    const ids = new Set(this.selectedMethodIds());
+    if (ids.has(id)) ids.delete(id);
+    else ids.add(id);
+    this.run(() => this.actions.setPaymentMethods(inv, [...ids]));
   }
   protected setCurrency(c: CurrencyCode) {
     this.patch({ currency: c });

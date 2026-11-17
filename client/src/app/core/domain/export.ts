@@ -10,6 +10,7 @@ import { jsPDF } from 'jspdf';
 import type { Invoice, InvoiceLine, InvoiceTotals, IssuerDetails, Client } from '../model/types';
 import { formatMoney, lineAmount, parseDecimal } from './money';
 import type { RichBlock, RichRun } from './rich-text';
+import { formatPhone } from './phone';
 
 export interface PdfOptions {
   /** Deflate content streams (default true). Tests use false to search text. */
@@ -98,11 +99,11 @@ function imageFormat(dataUrl: string): 'PNG' | 'JPEG' | null {
 
 export interface InvoiceDocInput {
   invoice: Pick<Invoice, 'number' | 'currency' | 'issueDate' | 'dueDate' | 'discountPercent' | 'taxRate' | 'taxLabel' | 'notes' | 'paymentInstructions'> &
-    Partial<Pick<Invoice, 'status'>>;
+    Partial<Pick<Invoice, 'status' | 'paymentMethods' | 'attention'>>;
   lines: readonly Pick<InvoiceLine, 'description' | 'quantity' | 'unitRate' | 'discountPercent' | 'order'>[];
   totals: InvoiceTotals;
   issuer: IssuerDetails;
-  client: Pick<Client, 'name'> & Partial<Pick<Client, 'email' | 'address' | 'taxId'>>;
+  client: Pick<Client, 'name'> & Partial<Pick<Client, 'email' | 'phone' | 'address' | 'taxId'>>;
   project?: { name: string } | null;
   statusLabel: string;
 }
@@ -128,6 +129,19 @@ export function invoiceTotalsRows(input: InvoiceDocInput): TotalsRow[] {
 
 function sortedLines(input: InvoiceDocInput) {
   return [...input.lines].sort((a, b) => a.order - b.order);
+}
+
+/** "Bill to": the client, then the contact person ("Attn: …") when one is chosen. Phones are shown grouped. */
+function billToLines(input: InvoiceDocInput): string[] {
+  const c = input.client;
+  const out = partyLines({ name: c.name, address: c.address, email: c.email, phone: c.phone ? formatPhone(c.phone) : undefined, taxId: c.taxId });
+  const a = input.invoice.attention;
+  if (a?.name?.trim()) {
+    out.push(`Attn: ${a.name.trim()}${a.role?.trim() ? ` (${a.role.trim()})` : ''}`);
+    if (a.phone) out.push(formatPhone(a.phone));
+    if (a.email) out.push(a.email);
+  }
+  return out;
 }
 
 function partyLines(p: { name?: string; contactName?: string; address?: string; email?: string; phone?: string; taxId?: string }): string[] {
@@ -204,7 +218,7 @@ export function invoicePdf(input: InvoiceDocInput, opts: PdfOptions = {}): Uint8
   // Parties
   const parties: [string, string[]][] = [
     ['From', partyLines({ name: input.issuer.businessName, contactName: input.issuer.contactName, address: input.issuer.address, email: input.issuer.email, phone: input.issuer.phone, taxId: input.issuer.taxId })],
-    ['Bill to', partyLines(input.client)],
+    ['Bill to', billToLines(input)],
   ];
   if (input.project) parties.push(['Project', [input.project.name]]);
   const pw = (W - 2 * M) / parties.length;
@@ -319,7 +333,20 @@ export function invoicePdf(input: InvoiceDocInput, opts: PdfOptions = {}): Uint8
     }
     y += 10;
   };
-  section('Payment instructions', input.invoice.paymentInstructions || input.issuer.paymentInstructions || '');
+  const methods = (input.invoice.paymentMethods ?? []).filter((m) => m.label.trim() || m.details.trim());
+  if (methods.length) {
+    if (y + 30 > H - M - 20) {
+      doc.addPage();
+      y = M;
+    }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(...INK);
+    doc.text('How to pay', M, y);
+    y += 18;
+    for (const m of methods) section(m.label, m.details);
+  }
+  section(methods.length ? 'Payment notes' : 'Payment instructions', input.invoice.paymentInstructions || input.issuer.paymentInstructions || '');
   if (input.invoice.dueDate) section('Due date', `Please pay ${formatMoney(input.totals.balance, cur)} by ${formatLongDate(input.invoice.dueDate)}.`);
   section('Notes', input.invoice.notes || '');
 
@@ -350,6 +377,7 @@ export function invoiceHtml(input: InvoiceDocInput): string {
     .map((r) => `<tr class="${r.label === 'Balance due' ? 'balance' : r.strong ? 'strong' : ''}"><th scope="row">${esc(r.label)}</th><td>${esc(r.value)}</td></tr>`)
     .join('');
   const instructions = input.invoice.paymentInstructions || input.issuer.paymentInstructions || '';
+  const methods = (input.invoice.paymentMethods ?? []).filter((m) => m.label.trim() || m.details.trim());
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Invoice ${esc(number)}</title>
@@ -365,6 +393,7 @@ dl{margin:0}dd{margin:0}.status{color:var(--accent);font-weight:700;text-transfo
 table{width:100%;border-collapse:collapse;text-align:left;margin-top:16px}th,td{padding:10px 7px;border-bottom:1px solid var(--border);vertical-align:top}
 thead th{background:var(--cream)}.n{text-align:right;white-space:nowrap}
 .totals{width:auto;margin-left:auto;min-width:300px}.totals th{font-weight:400}.totals td{text-align:right;white-space:nowrap}
+.pay{margin-top:24px}.pay .method{border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin:8px 0}.pay h3{margin:0 0 2px;font-size:.95rem}.pay p{margin:0}
 .totals .strong th,.totals .strong td{font-weight:700}.totals .balance th,.totals .balance td{font-weight:700;font-size:1.2rem;color:var(--accent)}
 @media print{body,main{padding:0;background:#fff}main{border:0;border-radius:0;max-width:none}}
 </style></head>
@@ -372,13 +401,14 @@ thead th{background:var(--cream)}.n{text-align:right;white-space:nowrap}
 <header>${logo}<small>Invoice ${esc(number)} · <span class="status">${esc(input.statusLabel)}</span></small></header>
 <h1>Invoice</h1>
 <dl><div><dt>Issued</dt><dd>${esc(formatLongDate(input.invoice.issueDate))}</dd></div><div><dt>Payment due</dt><dd>${esc(formatLongDate(input.invoice.dueDate))}</dd></div><div><dt>Currency</dt><dd>${esc(cur)}</dd></div><div><dt>Status</dt><dd>${esc(input.statusLabel)}</dd></div></dl>
-<div class="parties">${party('From', partyLines({ name: input.issuer.businessName, contactName: input.issuer.contactName, address: input.issuer.address, email: input.issuer.email, phone: input.issuer.phone, taxId: input.issuer.taxId }))}${party('Bill to', partyLines(input.client))}${input.project ? party('Project', [input.project.name]) : ''}</div>
+<div class="parties">${party('From', partyLines({ name: input.issuer.businessName, contactName: input.issuer.contactName, address: input.issuer.address, email: input.issuer.email, phone: input.issuer.phone, taxId: input.issuer.taxId }))}${party('Bill to', billToLines(input))}${input.project ? party('Project', [input.project.name]) : ''}</div>
 <table><thead><tr><th scope="col">Description</th><th scope="col" class="n">Qty</th><th scope="col" class="n">Rate</th><th scope="col" class="n">Disc.</th><th scope="col" class="n">Amount</th></tr></thead>
 <tbody>
 ${lines}
 </tbody></table>
 <table class="totals"><tbody>${totals}</tbody></table>
-${instructions.trim() ? `<h2>Payment instructions</h2><p class="muted">${nl2br(instructions)}</p>` : ''}
+${methods.length ? `<section class="pay"><h2>How to pay</h2>${methods.map((m) => `<div class="method"><h3>${esc(m.label)}</h3><p class="muted">${nl2br(m.details)}</p></div>`).join('')}</section>` : ''}
+${instructions.trim() ? `<h2>${methods.length ? 'Payment notes' : 'Payment instructions'}</h2><p class="muted">${nl2br(instructions)}</p>` : ''}
 ${input.invoice.notes?.trim() ? `<h2>Notes</h2><p class="muted">${nl2br(input.invoice.notes)}</p>` : ''}
 </main></body></html>`;
 }

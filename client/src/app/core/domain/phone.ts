@@ -1,0 +1,159 @@
+/**
+ * Phone numbers: stored in international form ("+254712345678"), shown grouped,
+ * searchable in every common way people type them, and opened in WhatsApp.
+ */
+import type { CurrencyCode } from '../model/types';
+
+export interface CallingCode {
+  code: string;
+  country: string;
+}
+
+/** Common calling codes first (Kenya, UAE, US), then the region, then the rest alphabetically. */
+export const CALLING_CODES: readonly CallingCode[] = [
+  { code: '254', country: 'Kenya' },
+  { code: '971', country: 'United Arab Emirates' },
+  { code: '1', country: 'United States / Canada' },
+  { code: '255', country: 'Tanzania' },
+  { code: '256', country: 'Uganda' },
+  { code: '250', country: 'Rwanda' },
+  { code: '251', country: 'Ethiopia' },
+  { code: '252', country: 'Somalia' },
+  { code: '211', country: 'South Sudan' },
+  { code: '257', country: 'Burundi' },
+  { code: '27', country: 'South Africa' },
+  { code: '234', country: 'Nigeria' },
+  { code: '233', country: 'Ghana' },
+  { code: '20', country: 'Egypt' },
+  { code: '966', country: 'Saudi Arabia' },
+  { code: '974', country: 'Qatar' },
+  { code: '968', country: 'Oman' },
+  { code: '973', country: 'Bahrain' },
+  { code: '965', country: 'Kuwait' },
+  { code: '44', country: 'United Kingdom' },
+  { code: '353', country: 'Ireland' },
+  { code: '49', country: 'Germany' },
+  { code: '33', country: 'France' },
+  { code: '31', country: 'Netherlands' },
+  { code: '46', country: 'Sweden' },
+  { code: '41', country: 'Switzerland' },
+  { code: '39', country: 'Italy' },
+  { code: '34', country: 'Spain' },
+  { code: '91', country: 'India' },
+  { code: '92', country: 'Pakistan' },
+  { code: '86', country: 'China' },
+  { code: '81', country: 'Japan' },
+  { code: '65', country: 'Singapore' },
+  { code: '61', country: 'Australia' },
+  { code: '64', country: 'New Zealand' },
+  { code: '55', country: 'Brazil' },
+  { code: '52', country: 'Mexico' },
+];
+
+const REGION_CODES: Record<string, string> = {
+  KE: '254', AE: '971', US: '1', CA: '1', TZ: '255', UG: '256', RW: '250', ET: '251', SO: '252', SS: '211', BI: '257',
+  ZA: '27', NG: '234', GH: '233', EG: '20', SA: '966', QA: '974', OM: '968', BH: '973', KW: '965', GB: '44', IE: '353',
+  DE: '49', FR: '33', NL: '31', SE: '46', CH: '41', IT: '39', ES: '34', IN: '91', PK: '92', CN: '86', JP: '81', SG: '65',
+  AU: '61', NZ: '64', BR: '55', MX: '52',
+};
+
+/** Calling code for a locale such as "en-KE" or "sw-KE" (null when the region is unknown). */
+export function callingCodeForLocale(locale: string | null | undefined): string | null {
+  const region = /[-_]([A-Za-z]{2})\b/.exec(locale ?? '')?.[1]?.toUpperCase();
+  return (region && REGION_CODES[region]) || null;
+}
+
+/**
+ * Default calling code: the one used last on this device, else the device region,
+ * else the workspace currency (KES → Kenya, AED → UAE, USD → US).
+ */
+export function defaultCallingCode(currency: CurrencyCode | null | undefined, opts: { lastUsed?: string | null; locale?: string | null } = {}): string {
+  if (opts.lastUsed && CALLING_CODES.some((c) => c.code === opts.lastUsed)) return opts.lastUsed;
+  const fromLocale = callingCodeForLocale(opts.locale);
+  if (fromLocale) return fromLocale;
+  return currency === 'AED' ? '971' : currency === 'USD' ? '1' : '254';
+}
+
+/** Longest known calling code that prefixes `digits` (for display and editing). */
+export function splitCallingCode(e164: string): { code: string; national: string } | null {
+  const digits = e164.replace(/\D/g, '');
+  if (!digits) return null;
+  const match = [...CALLING_CODES].sort((a, b) => b.code.length - a.code.length).find((c) => digits.startsWith(c.code));
+  if (!match) return { code: digits.slice(0, Math.min(3, digits.length - 1)), national: digits.slice(Math.min(3, digits.length - 1)) };
+  return { code: match.code, national: digits.slice(match.code.length) };
+}
+
+/**
+ * Normalise what someone typed to "+<code><number>", or null when it can't be a phone number.
+ * - "+254 712 345 678", "00254712345678" → as given (international).
+ * - "0712 345 678" → national with trunk 0, prefixed with `callingCode`.
+ * - "712345678" → prefixed with `callingCode`.
+ * - "254712345678" with callingCode 254 → already international.
+ */
+export function normalizePhone(input: string | null | undefined, callingCode: string): string | null {
+  const raw = (input ?? '').trim();
+  if (!raw) return null;
+  if (/[^\d\s+().\-/]/.test(raw)) return null; // letters etc.
+  let digits = raw.replace(/\D/g, '');
+  const cc = callingCode.replace(/\D/g, '');
+  if (raw.startsWith('+')) {
+    // international as typed
+  } else if (digits.startsWith('00')) {
+    digits = digits.slice(2);
+  } else if (digits.startsWith('0')) {
+    digits = cc + digits.replace(/^0+/, '');
+  } else if (!(cc && digits.startsWith(cc) && digits.length - cc.length >= 7)) {
+    digits = cc + digits;
+  }
+  if (digits.length < 8 || digits.length > 15 || digits.startsWith('0')) return null;
+  return `+${digits}`;
+}
+
+/** "+254712345678" → "+254 712 345 678" (groups of three, last group up to four). */
+export function formatPhone(e164: string | null | undefined): string {
+  if (!e164) return '';
+  const parts = splitCallingCode(e164);
+  if (!parts) return e164;
+  const n = parts.national;
+  const groups: string[] = [];
+  let i = 0;
+  while (n.length - i > 4) {
+    groups.push(n.slice(i, i + 3));
+    i += 3;
+  }
+  groups.push(n.slice(i));
+  return `+${parts.code} ${groups.filter(Boolean).join(' ')}`.trim();
+}
+
+/** WhatsApp chat link (opens the app on phones, WhatsApp Web/Desktop elsewhere). */
+export function whatsappUrl(e164: string | null | undefined): string | null {
+  const digits = (e164 ?? '').replace(/\D/g, '');
+  return digits.length >= 8 && digits.length <= 15 ? `https://wa.me/${digits}` : null;
+}
+
+export function telUrl(e164: string | null | undefined): string | null {
+  const digits = (e164 ?? '').replace(/\D/g, '');
+  return digits.length >= 8 ? `tel:+${digits}` : null;
+}
+
+/** Every way a number is commonly written, as single search tokens ("254712345678", "0712345678", "712345678"). */
+export function phoneSearchForms(phone: string | null | undefined): string[] {
+  const digits = (phone ?? '').replace(/\D/g, '');
+  if (!digits) return [];
+  const forms = new Set([digits]);
+  const parts = splitCallingCode(`+${digits}`);
+  if (parts?.national) {
+    forms.add(parts.national);
+    forms.add(`0${parts.national}`);
+  }
+  return [...forms];
+}
+
+/** A search query that is a phone number ("0712 345 678", "+254-712…") → its digits; else null. */
+export function phoneQueryDigits(q: string): string | null {
+  const t = q.trim();
+  if (!/^[+\d\s().\-/]+$/.test(t)) return null;
+  const digits = t.replace(/\D/g, '');
+  // Only collapse when there were separators or a "+" and it's long enough to be a phone number.
+  return digits.length >= 6 && /[\s().\-/+]/.test(t) ? (t.startsWith('00') ? digits.slice(2) : digits) : null;
+}

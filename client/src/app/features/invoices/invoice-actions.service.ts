@@ -50,6 +50,16 @@ export class InvoiceActionsService {
       .sort((a, b) => a.order - b.order);
   }
 
+  /** Payment methods offered on a draft (copies of the saved methods, in saved order). */
+  setPaymentMethods(inv: Invoice, ids: readonly string[]) {
+    this.assertEditable(inv);
+    const saved = this.store.workspace()?.issuer.paymentMethods ?? [];
+    const chosen = saved.filter((m) => ids.includes(m.id)).map(({ id, label, details }) => ({ id, label, details }));
+    // Keep copies of methods that were deleted from settings but are still selected.
+    const orphans = (inv.paymentMethods ?? []).filter((m) => ids.includes(m.id) && !saved.some((s) => s.id === m.id));
+    this.store.update('invoice', inv.id, { paymentMethods: [...chosen, ...orphans] });
+  }
+
   paymentsOf(invoiceId: string): Payment[] {
     return this.store.list('payment')().filter((p) => p.invoiceId === invoiceId);
   }
@@ -87,6 +97,8 @@ export class InvoiceActionsService {
       taxLabel: ws.issuer.defaultTaxLabel || 'Tax',
       notes: '',
       paymentInstructions: ws.issuer.paymentInstructions ?? '',
+      paymentMethods: (ws.issuer.paymentMethods ?? []).filter((m) => m.isDefault).map(({ id, label, details }) => ({ id, label, details })),
+      attention: null,
       issueKey: null,
       issuePending: false,
     });

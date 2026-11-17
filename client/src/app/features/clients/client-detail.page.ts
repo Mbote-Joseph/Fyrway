@@ -15,13 +15,20 @@ import { IconComponent } from '../../shared/ui/icon.component';
 import { ToastService } from '../../shared/ui/toast.service';
 import { formatDate, localToday } from '../../shared/util/format';
 import { ClientTasksComponent } from './client-tasks.component';
+import { PhoneInputComponent } from '../../shared/ui/phone-input.component';
+import { PhoneActionsComponent } from '../../shared/ui/phone-actions.component';
 import { invoiceLabel, invoiceRows, money, statusChipClass, subtotalsByCurrency } from '../invoices/billing-util';
 
 const TYPES: ProjectType[] = ['freelance', 'thesis', 'senior', 'side', 'personal'];
 
 @Component({
   selector: 'fy-client-detail',
-  imports: [ReactiveFormsModule, FormsModule, RouterLink, EmptyStateComponent, IconComponent, ClientTasksComponent],
+  imports: [ReactiveFormsModule, FormsModule, RouterLink, EmptyStateComponent, IconComponent, ClientTasksComponent, PhoneInputComponent, PhoneActionsComponent],
+  styles: [`
+    .contact-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; }
+    .warn-text { color: var(--fyr-due-soon); }
+    .phone-field { min-width: 260px; }
+  `],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './client-detail.page.html',
 })
@@ -48,6 +55,7 @@ export class ClientDetailPage {
   protected memberName = '';
   protected memberRole = '';
   protected memberEmail = '';
+  protected memberPhone = '';
 
   protected readonly form = this.fb.group({
     name: ['', [Validators.required, Validators.maxLength(200)]],
@@ -97,6 +105,7 @@ export class ClientDetailPage {
       const c = this.client();
       if (!c || this.loadedFor === c.id) return;
       this.loadedFor = c.id;
+      this.form.controls.phone.setValidators(c.kind === 'self' ? [] : [Validators.required]);
       this.form.reset({
         name: c.name,
         email: c.email ?? '',
@@ -155,9 +164,13 @@ export class ClientDetailPage {
     const c = this.client();
     const name = this.memberName.trim();
     if (!c || !name) return;
-    const m: Contact = { id: newId(), name, role: this.memberRole.trim() || undefined, email: this.memberEmail.trim() || undefined };
+    if (!this.memberPhone.startsWith('+')) {
+      this.toast.error('Add the member’s phone number.');
+      return;
+    }
+    const m: Contact = { id: newId(), name, phone: this.memberPhone, role: this.memberRole.trim() || undefined, email: this.memberEmail.trim() || undefined };
     this.store.update('client', c.id, { members: [...(c.members ?? []), m] });
-    this.memberName = this.memberRole = this.memberEmail = '';
+    this.memberName = this.memberRole = this.memberEmail = this.memberPhone = '';
     this.toast.success(`${name} added to ${c.name}.`);
   }
 

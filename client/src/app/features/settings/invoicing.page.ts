@@ -7,6 +7,7 @@ import { ToastService } from '../../shared/ui/toast.service';
 import { formatInvoiceNumber } from '../../core/domain/invoice';
 import { isValidDecimal } from '../../core/domain/money';
 import { CURRENCIES, type CurrencyCode, type IssuerDetails } from '../../core/model/types';
+import { PaymentMethodsSettingsComponent } from '../invoices/payment-methods-settings.component';
 
 export const MAX_LOGO_BYTES = 200 * 1024;
 const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp'];
@@ -23,7 +24,7 @@ function toDataUrl(mime: string, data: Uint8Array): string {
 const DEFAULT_ACCENT = '#FF755F';
 @Component({
   selector: 'fy-invoicing-settings',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, PaymentMethodsSettingsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form class="stack-lg" [formGroup]="form" (ngSubmit)="save()">
@@ -38,8 +39,11 @@ const DEFAULT_ACCENT = '#FF755F';
           <div class="field"><label for="is-tax">Tax ID</label><input id="is-tax" class="input" formControlName="taxId" /></div>
         </div>
         <div class="field"><label for="is-ad">Address</label><textarea id="is-ad" class="textarea" formControlName="address"></textarea></div>
-        <div class="field"><label for="is-pi">Payment instructions</label><textarea id="is-pi" class="textarea" formControlName="paymentInstructions"></textarea></div>
+        <div class="field"><label for="is-pi">Other payment notes (optional)</label><textarea id="is-pi" class="textarea" formControlName="paymentInstructions" placeholder="e.g. Please pay within 14 days."></textarea>
+          <span class="hint">Shown on every new invoice under the payment methods.</span></div>
       </section>
+
+      <fy-payment-methods-settings />
 
       <section class="card stack">
         <h2>Branding</h2>

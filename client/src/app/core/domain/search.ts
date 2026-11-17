@@ -9,10 +9,12 @@
  * - Handwriting is indexed only by title, tags and (optional) transcription.
  * - Invoices are indexed by metadata only (number, client name, currency, status).
  */
+import { phoneSearchForms } from './phone';
 import type {
   Client,
   EntityType,
   Invoice,
+  InvoiceTotals,
   LearningObjective,
   Note,
   Project,
@@ -259,6 +261,41 @@ export function makeSnippet(text: string, queryTokens: readonly string[], width 
   return `${start > 0 ? '…' : ''}${clean.slice(start, end).trim()}${end < clean.length ? '…' : ''}`;
 }
 
+// ------------------------------------------------------------------ amounts
+
+/** Amount forms indexed for an invoice: "1500", "1,500.00", "1500.00" for total and balance. */
+export function amountSearchForms(t: Pick<InvoiceTotals, 'total' | 'balance'> | null | undefined): string[] {
+  if (!t) return [];
+  const forms = new Set<string>();
+  for (const v of [t.total, t.balance]) {
+    if (!v || !/^-?\d+(\.\d+)?$/.test(v) || /^-?0+(\.0+)?$/.test(v)) continue;
+    const [int, frac = '00'] = v.split('.');
+    forms.add(`${int}.${frac.padEnd(2, '0')}`);
+    forms.add(`${int.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${frac.padEnd(2, '0')}`);
+  }
+  return [...forms];
+}
+
+/** Parse "1,500", "KES 1500.50", "1500" → minor units and whether cents were given; null if not an amount. */
+export function parseAmountQuery(q: string): { cents: bigint; exact: boolean } | null {
+  const m = /^\s*(?:[A-Za-z]{3}\s*)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*(?:[A-Za-z]{3})?\s*$/.exec(q);
+  if (!m) return null;
+  const int = BigInt(m[1].replace(/,/g, ''));
+  return { cents: int * 100n + BigInt((m[2] ?? '0').padEnd(2, '0')), exact: m[2] !== undefined };
+}
+
+/** Does a query like "1,500" or "KES 1500.50" equal one of the amounts? Without cents, the whole-unit part must match. */
+export function amountMatches(q: string, amounts: readonly string[]): boolean {
+  const p = parseAmountQuery(q);
+  if (!p) return false;
+  return amounts.some((a) => {
+    if (!/^\d+(\.\d+)?$/.test(a)) return false;
+    const [int, frac = '0'] = a.split('.');
+    const cents = BigInt(int) * 100n + BigInt(frac.padEnd(2, '0').slice(0, 2));
+    return p.exact ? cents === p.cents : cents / 100n === p.cents / 100n;
+  });
+}
+
 // ------------------------------------------------------------------ record → doc
 
 export interface SearchableRecords {
@@ -268,6 +305,8 @@ export interface SearchableRecords {
   notes?: readonly Note[];
   clients?: readonly Client[];
   invoices?: readonly Invoice[];
+  /** Current totals per invoice id (amount search). */
+  invoiceTotals?: ReadonlyMap<string, Pick<InvoiceTotals, 'total' | 'paid' | 'balance'>>;
   skills?: readonly Skill[];
   objectives?: readonly LearningObjective[];
 }
@@ -356,7 +395,22 @@ export function docsFromRecords(r: SearchableRecords, opts: { includeTranscripti
       meta: { status: o.status },
     });
   for (const c of live(r.clients))
-    out.push({ entity: 'client', id: c.id, workspaceId: c.workspaceId, title: c.name, text: c.email ?? '', tags: [] });
+    out.push({
+      entity: 'client',
+      id: c.id,
+      workspaceId: c.workspaceId,
+      title: c.name,
+      // Phone numbers in every common form, so "0712 345 678" and "+254712…" both find the client.
+      text: [
+        c.email ?? '',
+        ...phoneSearchForms(c.phone),
+        ...(c.members ?? []).flatMap((m) => [m.name, m.role ?? '', m.email ?? '', ...phoneSearchForms(m.phone)]),
+      ]
+        .filter(Boolean)
+        .join(' '),
+      tags: [],
+      meta: { phone: c.phone ?? null },
+    });
   for (const i of live(r.invoices)) {
     const clientName = i.clientSnapshot?.name ?? clientNames.get(i.clientId) ?? '';
     out.push({
@@ -364,7 +418,7 @@ export function docsFromRecords(r: SearchableRecords, opts: { includeTranscripti
       id: i.id,
       workspaceId: i.workspaceId,
       title: i.number ? `Invoice ${i.number}` : 'Draft invoice',
-      text: [clientName, i.currency, INVOICE_STATUS_TEXT[i.status]].filter(Boolean).join(' · '),
+      text: [clientName, i.currency, INVOICE_STATUS_TEXT[i.status], ...amountSearchForms(r.invoiceTotals?.get(i.id))].filter(Boolean).join(' · '),
       tags: [],
       projectId: i.projectId ?? null,
       meta: { number: i.number ?? null, currency: i.currency, status: i.status },

@@ -6,6 +6,7 @@ import { openApp } from './helpers';
 async function addClient(page: Page, name: string, kind: 'individual' | 'group') {
   await openApp(page, '/clients');
   await page.getByLabel('Client name').fill(name);
+  await page.getByLabel('Phone', { exact: true }).fill('0712 345 678');
   await page.getByLabel('Client type').selectOption(kind);
   await page.getByRole('button', { name: 'Add client' }).click();
   await expect(page.getByRole('heading', { level: 1, name: new RegExp('^' + name) })).toBeVisible();
@@ -45,6 +46,7 @@ test('group and individual clients, client-required tasks, per-client invoicing 
   await addClient(page, 'Studio Collective', 'group');
   // Group clients list member contacts.
   await page.getByLabel('Member name').fill('Dana Reyes');
+  await page.getByLabel('Member phone', { exact: true }).fill('+971 50 123 4567');
   await page.getByLabel('Role').fill('Product owner');
   await page.getByRole('button', { name: 'Add member' }).click();
   await expect(page.getByRole('list', { name: 'Group members' })).toContainText('Dana Reyes');

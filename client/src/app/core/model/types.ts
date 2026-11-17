@@ -47,6 +47,26 @@ export interface IssuerDetails {
   defaultTaxRate?: DecimalString;
   defaultTaxLabel?: string;
   defaultPaymentTermsDays: number;
+  /** Saved ways to get paid (M-Pesa, bank, PayPal…), chosen per invoice. */
+  paymentMethods?: PaymentMethod[];
+}
+
+export interface PaymentMethod {
+  id: UUID;
+  /** e.g. "M-Pesa Paybill", "Bank transfer (USD)" */
+  label: string;
+  /** What the client needs: paybill and account, IBAN and SWIFT, PayPal e-mail… */
+  details: string;
+  /** Pre-selected on new invoices. */
+  isDefault?: boolean;
+}
+
+/** Person an invoice is addressed to ("Attention"), copied from the client's contacts. */
+export interface InvoiceContact {
+  name: string;
+  role?: string;
+  phone?: string;
+  email?: string;
 }
 
 export interface WorkspaceSettings {
@@ -115,6 +135,8 @@ export interface Contact {
   id: UUID;
   name: string;
   role?: string;
+  /** International form, e.g. "+254712345678". Required for new contacts. */
+  phone?: string;
   email?: string;
 }
 
@@ -702,9 +724,13 @@ export interface Invoice extends BaseRecord {
   taxLabel: string;
   notes: string;
   paymentInstructions: string;
+  /** Payment methods shown on this invoice (copied from saved methods; locked once issued). */
+  paymentMethods?: Pick<PaymentMethod, 'id' | 'label' | 'details'>[] | null;
+  /** Optional contact person at the client ("Attention"); locked once issued. */
+  attention?: InvoiceContact | null;
   /** Locked snapshots once issued. */
   issuerSnapshot?: IssuerDetails | null;
-  clientSnapshot?: Pick<Client, 'name' | 'email' | 'address' | 'taxId'> | null;
+  clientSnapshot?: Pick<Client, 'name' | 'email' | 'phone' | 'address' | 'taxId'> | null;
   linesSnapshot?: InvoiceLine[] | null;
   totalsSnapshot?: InvoiceTotals | null;
   issuedAt?: ISODateTime | null;

@@ -330,7 +330,8 @@ SCHEMAS: dict[str, dict] = {
         "clientId": "uuid", "projectId": "uuid?", "number": "str?", "currency": E(*CURRENCIES),
         "status": E(*INVOICE_STATUSES), "issueDate": "date?", "dueDate": "date?",
         "discountPercent": "percent", "taxRate": "percent", "taxLabel": "str", "notes": "str",
-        "paymentInstructions": "str", "issuerSnapshot": "dict?", "clientSnapshot": "dict?",
+        "paymentInstructions": "str", "paymentMethods": "list?", "attention": "dict?",
+        "issuerSnapshot": "dict?", "clientSnapshot": "dict?",
         "linesSnapshot": "list?", "totalsSnapshot": "dict?", "issuedAt": "datetime?", "voidedAt": "datetime?",
         "voidReason": "str?", "issueKey": "str?", "issuePending": "bool?",
         "projectTypeAtIssue": Eo(*PROJECT_TYPES),
@@ -363,6 +364,29 @@ def validate_fields(doc: dict, spec: dict, where: str = "") -> None:
         raise DocumentInvalid("; ".join(errors[:10]))
 
 
+PHONE_RE = re.compile(r"[+0-9 ().\-/]{3,40}")
+
+
+def _phone(value, where: str) -> None:
+    """Phone-like text. Clients write the international form (+254712345678); older free-text numbers stay valid."""
+    if value not in (None, "") and not (isinstance(value, str) and PHONE_RE.fullmatch(value)):
+        raise DocumentInvalid(f"{where} must be a phone number like +254712345678")
+
+
+def _payment_methods(doc: dict, where: str) -> None:
+    value = doc.get("paymentMethods")
+    if value is None:
+        return
+    if not isinstance(value, list) or len(value) > 20:
+        raise DocumentInvalid(f"{where} must be a list of at most 20 payment methods")
+    for i, m in enumerate(value):
+        if not isinstance(m, dict):
+            raise DocumentInvalid(f"{where}[{i}] must be an object")
+        validate_fields(m, {"id": "str", "label": "str", "details": "str", "isDefault": "bool?"}, f"{where}[{i}].")
+        if not m["label"].strip() or len(m["label"]) > 80 or len(m["details"]) > 2000:
+            raise DocumentInvalid(f"{where}[{i}] needs a label (max 80) and details (max 2000 characters)")
+
+
 def _objects(doc: dict, key: str) -> list:
     """A list field whose items must all be objects."""
     value = doc.get(key) or []
@@ -393,6 +417,7 @@ def validate_document(entity: str, doc, record_id: str, workspace_id: str) -> No
     # Nested shapes that rules depend on.
     if entity == "workspace":
         validate_fields(doc["issuer"], ISSUER, "issuer.")
+        _payment_methods(doc["issuer"], "issuer.paymentMethods")
         validate_fields(doc["settings"], WORKSPACE_SETTINGS, "settings.")
         if not re.fullmatch(r"[A-Za-z0-9]{1,12}", doc["issuer"]["invoicePrefix"]):
             raise DocumentInvalid("issuer.invoicePrefix must be 1-12 letters or digits")
@@ -403,6 +428,12 @@ def validate_document(entity: str, doc, record_id: str, workspace_id: str) -> No
         _uuid_list(doc, "sourceIds")
     elif entity == "change_request":
         _uuid_list(doc, "requirementIds")
+    elif entity == "invoice":
+        _payment_methods(doc, "paymentMethods")
+        att = doc.get("attention")
+        if att is not None:
+            validate_fields(att, {"name": "str", "role": "str?", "phone": "str?", "email": "str?"}, "attention.")
+            _phone(att.get("phone"), "attention.phone")
     elif entity == "skill":
         for i, e in enumerate(_objects(doc, "log")):
             validate_fields(e, {
@@ -424,4 +455,7 @@ def validate_document(entity: str, doc, record_id: str, workspace_id: str) -> No
         for i, m in enumerate(members):
             if not isinstance(m, dict):
                 raise DocumentInvalid(f"members[{i}] must be an object")
-            validate_fields(m, {"id": "str", "name": "str", "role": "str?", "email": "str?"}, f"members[{i}].")
+            validate_fields(m, {"id": "str", "name": "str", "role": "str?", "email": "str?", "phone": "str?"},
+                            f"members[{i}].")
+            _phone(m.get("phone"), f"members[{i}].phone")
+        _phone(doc.get("phone"), "phone")

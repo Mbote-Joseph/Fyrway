@@ -32,6 +32,7 @@ async function instrumentNotifications(page: Page, state: 'granted' | 'denied') 
 async function issuedInvoice(page: Page) {
   await openApp(page, '/clients');
   await page.getByLabel('Client name').fill('Harbor Co');
+  await page.getByLabel('Phone', { exact: true }).fill('0712 345 678');
   await page.getByLabel('Default currency').selectOption('USD');
   await page.getByRole('button', { name: 'Add client' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Harbor Co' })).toBeVisible();

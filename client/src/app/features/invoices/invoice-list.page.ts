@@ -10,12 +10,28 @@ import { IconComponent } from '../../shared/ui/icon.component';
 import { ToastService } from '../../shared/ui/toast.service';
 import { formatDate, localToday } from '../../shared/util/format';
 import { invoiceLabel, invoiceRows, money, statusChipClass, subtotalsByCurrency } from './billing-util';
+import { MarkPaidDialogComponent } from './mark-paid-dialog.component';
+import { amountMatches } from '../../core/domain/search';
+import { canPerform } from '../../core/domain/invoice';
 
 const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 'overdue', 'void'];
 
 @Component({
   selector: 'fy-invoice-list',
-  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent],
+  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent, MarkPaidDialogComponent],
+  styles: [`
+    .sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .sum { border: 1px solid var(--fyr-border); border-radius: 12px; padding: 12px 16px; }
+    .sum-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .fig { display: flex; flex-direction: column; min-width: 0; }
+    .fig .v { font-weight: 700; font-size: 1.0625rem; overflow-wrap: anywhere; }
+    .fig.paid .v { color: var(--fyr-complete); }
+    .fig.pending .v { color: var(--fyr-due-soon); }
+    .overdue-note { color: var(--fyr-blocked); }
+    .paid-cell { color: var(--fyr-complete); }
+    .pending-cell { font-weight: 700; }
+  `],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page">
@@ -35,12 +51,16 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
         @if (subtotals().length === 0) {
           <p class="muted">No invoices match these filters.</p>
         } @else {
-          <div class="grid-auto" role="list" aria-label="Totals by currency">
+          <div class="sums" role="list" aria-label="Totals by currency">
             @for (s of subtotals(); track s.currency) {
-              <div class="kpi" role="listitem" [attr.data-currency]="s.currency">
-                <span class="label"><span class="mono">{{ s.currency }}</span> · {{ s.count }} {{ s.count === 1 ? 'invoice' : 'invoices' }}</span>
-                <span class="value mono">{{ m(s.balance, s.currency) }}</span>
-                <span class="label">Outstanding · invoiced <span class="mono">{{ m(s.total, s.currency) }}</span> · paid <span class="mono">{{ m(s.paid, s.currency) }}</span>@if (s.overdue !== '0.00') { · overdue <span class="mono">{{ m(s.overdue, s.currency) }}</span> }</span>
+              <div class="sum" role="listitem" [attr.data-currency]="s.currency">
+                <div class="sum-head"><strong class="mono">{{ s.currency }}</strong><span class="muted small">{{ s.count }} {{ s.count === 1 ? 'invoice' : 'invoices' }}</span></div>
+                <div class="figs">
+                  <div class="fig"><span class="muted small">Invoiced</span><span class="v mono" [attr.data-testid]="'sum-total-' + s.currency">{{ m(s.total, s.currency) }}</span></div>
+                  <div class="fig paid"><span class="muted small">Paid</span><span class="v mono" [attr.data-testid]="'sum-paid-' + s.currency">{{ m(s.paid, s.currency) }}</span></div>
+                  <div class="fig pending"><span class="muted small">Pending</span><span class="v mono" [attr.data-testid]="'sum-pending-' + s.currency">{{ m(s.balance, s.currency) }}</span></div>
+                </div>
+                @if (s.overdue !== '0.00') { <p class="small overdue-note" style="margin:8px 0 0">Overdue: <span class="mono">{{ m(s.overdue, s.currency) }}</span></p> }
               </div>
             }
           </div>
@@ -49,10 +69,15 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
       </section>
 
       <div class="row" style="margin-bottom: 12px" role="group" aria-label="Filters">
+        <div class="field" style="flex: 1; min-width: 200px">
+          <label for="f-q">Find invoice</label>
+          <input id="f-q" class="input" type="search" [ngModel]="q()" (ngModelChange)="q.set($event)" placeholder="Number, client, phone or amount" />
+        </div>
         <div class="field">
           <label for="f-status">Status</label>
           <select id="f-status" class="select" [ngModel]="status()" (ngModelChange)="status.set($event)">
             <option value="">All statuses</option>
+            <option value="pending">Pending payment</option>
             @for (s of statuses; track s) { <option [value]="s">{{ statusLabel[s] }}</option> }
           </select>
         </div>
@@ -87,7 +112,7 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
         <div class="table-wrap">
           <table class="table" aria-label="Invoices">
             <thead>
-              <tr><th>Number</th><th>Client</th><th>Project</th><th>Status</th><th>Due</th><th class="num">Total</th><th class="num">Balance</th></tr>
+              <tr><th>Number</th><th>Client</th><th>Project</th><th>Status</th><th>Due</th><th class="num">Amount</th><th class="num">Paid</th><th class="num">Pending</th><th><span class="sr-only">Actions</span></th></tr>
             </thead>
             <tbody>
               @for (r of rows(); track r.invoice.id) {
@@ -98,7 +123,9 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
                   <td><span class="chip" [class]="'chip ' + chip(r.status)">{{ statusLabel[r.status] }}</span></td>
                   <td class="mono">{{ date(r.invoice.dueDate) }}</td>
                   <td class="num mono">{{ m(r.totals.total, r.invoice.currency) }}</td>
-                  <td class="num mono">{{ m(r.totals.balance, r.invoice.currency) }}</td>
+                  <td class="num mono paid-cell">{{ r.totals.paid !== '0.00' ? m(r.totals.paid, r.invoice.currency) : '—' }}</td>
+                  <td class="num mono" [class.pending-cell]="r.status !== 'draft' && r.status !== 'void' && r.totals.balance !== '0.00'">{{ r.status === 'void' ? '—' : m(r.totals.balance, r.invoice.currency) }}</td>
+                  <td>@if (canPay(r)) { <button type="button" class="btn sm" (click)="markPaid.show(r.invoice)" [attr.aria-label]="'Mark paid: ' + label(r.invoice)"><fy-icon name="check" [size]="14" /> Mark paid</button> }</td>
                 </tr>
               }
             </tbody>
@@ -106,6 +133,7 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
         </div>
       }
     </div>
+    <fy-mark-paid-dialog #markPaid />
   `,
 })
 export class InvoiceListPage {
@@ -120,6 +148,7 @@ export class InvoiceListPage {
   protected readonly client = signal('');
   protected readonly currency = signal('');
   protected readonly project = signal('');
+  protected readonly q = signal('');
 
   protected readonly clients = computed(() => [...this.store.list('client')()].sort((a, b) => a.name.localeCompare(b.name)));
   protected readonly projects = computed(() => {
@@ -146,11 +175,31 @@ export class InvoiceListPage {
     const cl = this.client();
     const cu = this.currency();
     const pr = this.project();
+    const q = this.q().trim().toLowerCase();
+    const pending = (s: string) => s === 'issued' || s === 'partially_paid' || s === 'overdue';
     return this.allRows().filter(
-      (r) => (!st || r.status === st) && (!cl || r.invoice.clientId === cl) && (!cu || r.invoice.currency === cu) && (!pr || r.invoice.projectId === pr),
+      (r) =>
+        (!st || (st === 'pending' ? pending(r.status) : r.status === st)) &&
+        (!cl || r.invoice.clientId === cl) &&
+        (!cu || r.invoice.currency === cu) &&
+        (!pr || r.invoice.projectId === pr) &&
+        (!q || this.matches(r, q)),
     );
   });
   protected readonly subtotals = computed(() => subtotalsByCurrency(this.rows()));
+
+  private matches(r: ReturnType<typeof invoiceRows>[number], q: string): boolean {
+    const client = this.store.get('client', r.invoice.clientId);
+    const text = [invoiceLabel(r.invoice), client?.name ?? r.invoice.clientSnapshot?.name ?? '', r.invoice.currency].join(' ').toLowerCase();
+    if (text.includes(q)) return true;
+    const phones = [client?.phone, ...(client?.members ?? []).map((m) => m.phone)].filter(Boolean).map((p) => p!.replace(/\D/g, ''));
+    const qd = q.replace(/\D/g, '');
+    if (qd.length >= 6 && phones.some((p) => p.includes(qd.replace(/^0/, '')))) return true;
+    return amountMatches(q, [r.totals.total, r.totals.balance, r.totals.paid]);
+  }
+  protected canPay(r: ReturnType<typeof invoiceRows>[number]) {
+    return canPerform(r.invoice, r.totals, 'record_payment').ok;
+  }
 
   protected m = money;
   protected chip = statusChipClass;

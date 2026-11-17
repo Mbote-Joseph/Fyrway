@@ -6,13 +6,24 @@ import { CURRENCIES, type ClientKind, type CurrencyCode } from '../../core/model
 import { CLIENT_KIND_LABELS } from '../../core/data/defaults';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon.component';
+import { PhoneInputComponent } from '../../shared/ui/phone-input.component';
+import { formatPhone, whatsappUrl } from '../../core/domain/phone';
+import { PLATFORM } from '../../core/platform/platform';
+import { openOutside } from '../../shared/util/open-chat';
 import { ToastService } from '../../shared/ui/toast.service';
 import { localToday } from '../../shared/util/format';
 import { groupBy, invoiceRows, money, subtotalsByCurrency } from '../invoices/billing-util';
 
 @Component({
   selector: 'fy-client-list',
-  imports: [ReactiveFormsModule, RouterLink, EmptyStateComponent, IconComponent],
+  styles: [`
+    .client-row { display: flex; align-items: center; gap: 4px; padding-right: 8px; }
+    .client-row .grow { flex: 1; min-width: 0; }
+    .wa { color: var(--fyr-complete); }
+    .warn-text { color: var(--fyr-due-soon); }
+    .phone-field { min-width: 260px; }
+  `],
+  imports: [ReactiveFormsModule, RouterLink, EmptyStateComponent, IconComponent, PhoneInputComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page">
@@ -29,8 +40,12 @@ import { groupBy, invoiceRows, money, subtotalsByCurrency } from '../invoices/bi
           <label for="c-name">Client name</label>
           <input id="c-name" class="input" formControlName="name" autocomplete="organization" />
         </div>
+        <div class="field grow phone-field">
+          <label for="c-phone">Phone</label>
+          <fy-phone-input inputId="c-phone" label="client phone" formControlName="phone" [required]="true" />
+        </div>
         <div class="field grow">
-          <label for="c-email">Email</label>
+          <label for="c-email">Email (optional)</label>
           <input id="c-email" class="input" type="email" formControlName="email" />
         </div>
         <div class="field">
@@ -54,16 +69,19 @@ import { groupBy, invoiceRows, money, subtotalsByCurrency } from '../invoices/bi
       } @else {
         <ul class="list card" aria-label="Clients" style="padding: 0">
           @for (r of rows(); track r.client.id) {
-            <li>
-              <a class="list-item" [routerLink]="['/clients', r.client.id]">
+            <li class="client-row">
+              <a class="list-item grow" [routerLink]="['/clients', r.client.id]">
                 <div class="grow">
                   <div class="title">{{ r.client.name }} <span class="chip planned">{{ kindLabels[r.client.kind ?? 'individual'] }}</span> @if (r.client.archivedAt) { <span class="chip planned">Archived</span> }</div>
-                  <div class="meta">@if (r.client.kind === 'self') { Your own work · never billed } @else { {{ r.client.email || 'No email' }} · <span class="mono">{{ r.client.defaultCurrency }}</span> }@if (r.client.kind === 'group') { · {{ r.members }} {{ r.members === 1 ? 'member' : 'members' }} } · {{ r.tasks }} {{ r.tasks === 1 ? 'task' : 'tasks' }} · {{ r.projects }} {{ r.projects === 1 ? 'project' : 'projects' }}</div>
+                  <div class="meta">@if (r.client.kind === 'self') { Your own work · never billed } @else { @if (r.client.phone) { <span class="mono">{{ fmtPhone(r.client.phone) }}</span> } @else { <span class="warn-text">No phone</span> }@if (r.client.email) { · {{ r.client.email }} } · <span class="mono">{{ r.client.defaultCurrency }}</span> }@if (r.client.kind === 'group') { · {{ r.members }} {{ r.members === 1 ? 'member' : 'members' }} } · {{ r.tasks }} {{ r.tasks === 1 ? 'task' : 'tasks' }} · {{ r.projects }} {{ r.projects === 1 ? 'project' : 'projects' }}</div>
                 </div>
                 <div class="meta mono" style="text-align: right">
                   @for (s of r.balances; track s.currency) { <div>{{ m(s.balance, s.currency) }} due</div> }
                 </div>
               </a>
+              @if (r.client.phone) {
+                <button type="button" class="btn sm ghost wa" (click)="whatsapp(r.client.phone)" [attr.aria-label]="'Chat with ' + r.client.name + ' on WhatsApp'" title="WhatsApp"><fy-icon name="whatsapp" [size]="18" /></button>
+              }
             </li>
           }
         </ul>
@@ -81,6 +99,7 @@ export class ClientListPage {
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
     name: ['', [Validators.required, Validators.maxLength(200)]],
+    phone: ['', [Validators.required]],
     email: ['', [Validators.email]],
     kind: ['individual' as Exclude<ClientKind, 'self'>],
     defaultCurrency: [(this.store.workspace()?.issuer.defaultCurrency ?? 'USD') as CurrencyCode],
@@ -121,6 +140,12 @@ export class ClientListPage {
   });
 
   protected m = money;
+  protected fmtPhone = formatPhone;
+  private readonly platform = inject(PLATFORM);
+  protected whatsapp(phone: string) {
+    const url = whatsappUrl(phone);
+    if (url) openOutside(this.platform, url);
+  }
 
   protected add() {
     if (this.form.invalid) return;
@@ -128,13 +153,14 @@ export class ClientListPage {
     const c = this.store.create('client', {
       name: v.name.trim(),
       email: v.email.trim() || undefined,
+      phone: v.phone,
       kind: v.kind,
       members: [],
       hourlyRate: null,
       defaultCurrency: v.defaultCurrency,
       archivedAt: null,
     });
-    this.form.reset({ name: '', email: '', kind: 'individual', defaultCurrency: v.defaultCurrency });
+    this.form.reset({ name: '', phone: '', email: '', kind: 'individual', defaultCurrency: v.defaultCurrency });
     this.toast.success(`Client ${c.name} added.`);
     void this.router.navigate(['/clients', c.id]);
   }

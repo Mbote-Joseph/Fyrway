@@ -210,7 +210,7 @@ export function addDays(date: ISODate, days: number): ISODate {
 export interface IssueLocallyInput {
   invoice: Invoice;
   lines: readonly InvoiceLine[];
-  client: Pick<Client, 'name' | 'email' | 'address' | 'taxId'> & Partial<Pick<Client, 'kind'>>;
+  client: Pick<Client, 'name' | 'email' | 'address' | 'taxId'> & Partial<Pick<Client, 'kind' | 'phone'>>;
   workspace: Workspace;
   project?: Project | null;
   today: ISODate;
@@ -294,6 +294,7 @@ export function issueLocally(input: IssueLocallyInput): IssueResult {
       clientSnapshot: {
         name: input.client.name,
         email: input.client.email,
+        phone: input.client.phone,
         address: input.client.address,
         taxId: input.client.taxId,
       },

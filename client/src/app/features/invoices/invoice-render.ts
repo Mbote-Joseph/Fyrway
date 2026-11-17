@@ -7,7 +7,7 @@ export interface InvoiceDoc {
   invoice: Invoice;
   lines: InvoiceLine[];
   issuer: IssuerDetails;
-  client: Pick<Client, 'name' | 'email' | 'address' | 'taxId'>;
+  client: Pick<Client, 'name' | 'email' | 'address' | 'taxId'> & Partial<Pick<Client, 'phone'>>;
   totals: InvoiceTotals;
   status: InvoiceStatus;
   projectName?: string | null;

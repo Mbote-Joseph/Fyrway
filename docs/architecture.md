@@ -76,6 +76,18 @@ project_template, invoice, invoice_line, payment.
   and `kind: 'self'` on any other id are rejected; the issue command refuses a self client
   (`self_client_billing`).
 
+### Phones, payment methods and payments
+
+- Phone numbers are stored in international form (`+254712345678`, `core/domain/phone.ts`) and entered with a
+  country-code picker (default: last used on this device, else the device region, else the workspace currency).
+  A client's phone is required (email optional); group members have a name and phone. Numbers open WhatsApp
+  (`https://wa.me/<digits>`), and search matches `+254 712…`, `254712…`, `0712…` and `712…`.
+- Saved payment methods live in `issuer.paymentMethods` (label + details, "add to new invoices"). An invoice keeps
+  copies in `invoice.paymentMethods` and an optional contact person in `invoice.attention`; both are printed under
+  "How to pay" / "Bill to" and are locked once issued (server `IMMUTABLE_AFTER_ISSUE`).
+- "Mark as paid" records the remaining balance as one payment on the chosen date (not in the future) with the
+  method and reference. Invoice totals are indexed for search by amount (`1500`, `1,500.00`, `KES 1,500`).
+
 ### Typed notes (rich text)
 
 - `Note.bodyHtml` holds the formatted body of a typed note; `Note.body` keeps a plain-text copy for search,

@@ -16,6 +16,9 @@
           </button>
           <button class="btn danger" (click)="deleteDraft()" [disabled]="inv.issuePending"><fy-icon name="trash" /> Delete draft</button>
         }
+        @if (payVerdict().ok) {
+          <button class="btn primary" (click)="markPaid.show(inv)"><fy-icon name="check" /> Mark as paid</button>
+        }
         @if (voidVerdict().ok) {
           <button class="btn danger" (click)="voidInvoice()">Void</button>
         }
@@ -90,8 +93,43 @@
               <label for="i-due">Due date</label>
               <input id="i-due" class="input mono" type="date" [ngModel]="inv.dueDate" (ngModelChange)="patch({ dueDate: $event || null })" />
             </div>
+            <div class="field">
+              <label for="i-attn">Contact person (optional)</label>
+              <select id="i-attn" class="select" (change)="setAttention($any($event.target).value)">
+                <option value="" [selected]="!inv.attention">No contact person</option>
+                @for (p of contacts(); track p.key) { <option [value]="p.key" [selected]="attentionKey() === p.key">{{ p.label }}</option> }
+                @if (inv.attention && !attentionKey()) { <option value="__current" selected>{{ inv.attention.name }}</option> }
+              </select>
+              @if (contacts().length === 0) { <span class="hint">Add people to {{ client()?.name ?? 'the client' }} (Clients → Members) to address the invoice to someone.</span> }
+            </div>
           </div>
         </fieldset>
+      </section>
+
+      <section class="card stack" aria-labelledby="pm-h">
+        <div class="card-header">
+          <h2 id="pm-h">Payment methods</h2>
+          @if (editable()) { <a class="btn sm ghost" routerLink="/settings/invoicing"><fy-icon name="settings" [size]="16" /> Manage</a> }
+        </div>
+        @if (editable()) {
+          @if (methodChoices().length === 0) {
+            <p class="muted" style="margin:0">No saved payment methods yet. <a routerLink="/settings/invoicing">Add M-Pesa, bank or other ways to pay</a> once and pick them on every invoice.</p>
+          } @else {
+            <fieldset class="methods">
+              <legend class="sr-only">Payment methods shown on this invoice</legend>
+              @for (pm of methodChoices(); track pm.id) {
+                <label class="method" [class.on]="selectedMethodIds().has(pm.id)">
+                  <input type="checkbox" [checked]="selectedMethodIds().has(pm.id)" (change)="toggleMethod(pm.id)" />
+                  <span><strong>{{ pm.label }}</strong>@if (pm.orphan) { <span class="muted small"> (removed from settings)</span> }<span class="details">{{ pm.details }}</span></span>
+                </label>
+              }
+            </fieldset>
+          }
+        } @else {
+          @for (pm of inv.paymentMethods ?? []; track pm.id) {
+            <div class="method on"><span><strong>{{ pm.label }}</strong><span class="details">{{ pm.details }}</span></span></div>
+          } @empty { <p class="muted" style="margin:0">No payment methods on this invoice.</p> }
+        }
       </section>
 
       <section class="card" aria-labelledby="lines-h">
@@ -275,6 +313,8 @@
     </fy-empty>
   </div>
 }
+
+<fy-mark-paid-dialog #markPaid />
 
 <dialog #taskDlg class="fy-dialog" aria-labelledby="tp-title" (close)="pickerOpen.set(false)">
   @if (pickerOpen()) {

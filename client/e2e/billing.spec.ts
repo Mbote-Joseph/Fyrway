@@ -12,6 +12,7 @@ function isoDays(n: number): string {
 async function createClient(page: Page, name: string, currency: 'USD' | 'AED' | 'KES') {
   await openApp(page, '/clients');
   await page.getByLabel('Client name').fill(name);
+  await page.getByLabel('Phone', { exact: true }).fill('0712 345 678');
   await page.getByLabel('Default currency').selectOption(currency);
   await page.getByRole('button', { name: 'Add client' }).click();
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();

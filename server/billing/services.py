@@ -216,8 +216,8 @@ def _issue(workspace, invoice: Invoice, user, key: str, payload: dict) -> dict:
     number = format_number(prefix, seq)
 
     cd = client.data
-    client_snapshot = {"name": cd.get("name", ""), "email": cd.get("email"), "address": cd.get("address"),
-                       "taxId": cd.get("taxId")}
+    client_snapshot = {"name": cd.get("name", ""), "email": cd.get("email"), "phone": cd.get("phone"),
+                       "address": cd.get("address"), "taxId": cd.get("taxId")}
     issued_at = timezone.now()
 
     invoice.status = InvoiceStatus.ISSUED
