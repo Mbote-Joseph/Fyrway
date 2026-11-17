@@ -15,6 +15,22 @@ describe('phone numbers', () => {
       expect(normalizePhone(typed, typed.startsWith('+') || typed.startsWith('00') ? '254' : '971')).toBe('+971547100848');
   });
 
+  it('accepts numbers pasted from WhatsApp, Contacts or an Arabic keyboard', () => {
+    expect(normalizePhone('\u202A+971 54 710 0848\u202C', '254')).toBe('+971547100848'); // WhatsApp "copy number"
+    expect(normalizePhone('\u200E+971 54 710 0848\u200F', '254')).toBe('+971547100848');
+    expect(normalizePhone('\u2066+971\u00A054\u202F710\u20090848\u2069', '254')).toBe('+971547100848');
+    expect(normalizePhone('+٩٧١ ٥٤ ٧١٠ ٠٨٤٨', '254')).toBe('+971547100848');
+    expect(normalizePhone('۰۵۴ ۷۱۰ ۰۸۴۸', '971')).toBe('+971547100848');
+    expect(normalizePhone('＋９７１ ５４ ７１０ ０８４８', '254')).toBe('+971547100848');
+    expect(normalizePhone('+971\u201154\u2013710\u20140848', '254')).toBe('+971547100848');
+    expect(phoneQueryDigits('\u202A+971 54 710 0848\u202C')).toBe('971547100848');
+  });
+
+  it('shows older free-text numbers as entered and only links valid ones to WhatsApp', () => {
+    expect(formatPhone('0581804900 / 0544454040')).toBe('0581804900 / 0544454040');
+    expect(whatsappUrl('0581804900 / 0544454040')).toBeNull();
+  });
+
   it('rejects things that are not phone numbers', () => {
     expect(normalizePhone('', '254')).toBeNull();
     expect(normalizePhone('call me', '254')).toBeNull();

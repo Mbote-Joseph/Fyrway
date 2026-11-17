@@ -54,7 +54,7 @@ test('group and individual clients, client-required tasks, per-client invoicing 
 
   // The clients list pins "Me (personal)" first and shows each kind.
   await openApp(page, '/clients');
-  const clientLinks = page.getByRole('list', { name: 'Clients' }).getByRole('link');
+  const clientLinks = page.getByRole('table', { name: 'Clients' }).getByRole('link');
   await expect(clientLinks.first()).toContainText('Me (personal)');
   await expect(page.getByRole('link', { name: /^Studio Collective Group/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /^Ana Silva Individual/ })).toBeVisible();

@@ -68,7 +68,7 @@ test('client phone is required, shown internationally and opens WhatsApp; member
 
   // The clients list shows the number with a WhatsApp shortcut.
   await openApp(page, '/clients');
-  await expect(page.getByRole('list', { name: 'Clients' })).toContainText('+254 712 345 678');
+  await expect(page.getByRole('table', { name: 'Clients' })).toContainText('+254 712 345 678');
   await expect(page.getByRole('button', { name: 'Chat with Wanjiru Designs on WhatsApp' })).toBeVisible();
 });
 
@@ -205,4 +205,59 @@ test('accepts a UAE number written as +971 54 710 0848 for a client, on its page
     await openApp(page, '/search?q=' + encodeURIComponent(q));
     await expect(page.getByRole('link', { name: /^Gulf Traders/ })).toBeVisible();
   }
+});
+
+test('a number copied from WhatsApp (hidden direction marks) or typed in Arabic digits is accepted', async ({ page }) => {
+  await openApp(page, '/clients');
+  const form = page.getByRole('form', { name: 'Add client' });
+  await form.getByLabel('Client name').fill('Copied Number LLC');
+  await form.getByLabel('Phone', { exact: true }).fill('\u202A+971 54 710 0848\u202C');
+  await form.getByLabel('Phone', { exact: true }).blur();
+  await expect(form.getByText('Enter a phone number')).toHaveCount(0);
+  await expect(form.getByLabel('Phone', { exact: true })).toHaveValue('54 710 0848');
+  await form.getByRole('button', { name: 'Add client' }).click();
+  await expect(page.getByRole('button', { name: 'WhatsApp Copied Number LLC on +971 54 710 0848' })).toBeVisible();
+
+  await openApp(page, '/clients');
+  await form.getByLabel('Client name').fill('Arabic Digits Co');
+  await form.getByLabel('Phone', { exact: true }).fill('+٩٧١ ٥٠ ٨٢٨ ٩٢٠٠');
+  await form.getByRole('button', { name: 'Add client' }).click();
+  await expect(page.getByRole('button', { name: 'WhatsApp Arabic Digits Co on +971 50 828 9200' })).toBeVisible();
+});
+
+test('clients table: search by name or phone, filter, sort by outstanding, owing only @mobile', async ({ page }) => {
+  await addClient(page, 'Zed Partners', '0712 000 001');
+  await addClient(page, 'Alpha Group', '0722 000 002', 'group');
+  await openApp(page, '/invoices/new');
+  await page.getByLabel('Client', { exact: true }).selectOption({ label: 'Zed Partners' });
+  await page.getByRole('button', { name: 'Create draft' }).click();
+  await addItem(page, 'Work', '900');
+  await page.getByRole('button', { name: 'Issue invoice' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Issue invoice' }).click();
+  await expect(page.getByTestId('invoice-status')).toHaveText('Issued');
+
+  await openApp(page, '/clients');
+  const table = page.getByRole('table', { name: 'Clients' });
+  const names = () => table.locator('td.name a .n').allInnerTexts();
+  // "Me (personal)" first, then A–Z.
+  await expect.poll(names).toEqual(['Me (personal)', 'Alpha Group', 'Zed Partners']);
+  await expect(table.getByRole('row').filter({ hasText: 'Zed Partners' })).toContainText('KES 900.00');
+  await page.getByLabel('Sort by').selectOption('outstanding');
+  await expect.poll(names).toEqual(['Me (personal)', 'Zed Partners', 'Alpha Group']);
+  await page.getByLabel('Owing money').check();
+  await expect.poll(names).toEqual(['Zed Partners']);
+  await expect(page.getByText(/1 of 3 clients · KES 900.00 outstanding/)).toBeVisible();
+  await page.getByLabel('Owing money').uncheck();
+  await page.getByLabel('Type', { exact: true }).selectOption('group');
+  await expect.poll(names).toEqual(['Alpha Group']);
+  await page.getByLabel('Type', { exact: true }).selectOption('');
+  await page.getByLabel('Search clients').fill('0722 000 002');
+  await expect.poll(names).toEqual(['Alpha Group']);
+  await page.getByLabel('Search clients').fill('zed');
+  await expect.poll(names).toEqual(['Zed Partners']);
+  await page.getByLabel('Search clients').fill('nobody here');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect.poll(names).toEqual(['Me (personal)', 'Zed Partners', 'Alpha Group']);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
 });

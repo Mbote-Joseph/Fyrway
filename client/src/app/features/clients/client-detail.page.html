@@ -4,7 +4,7 @@
       <div>
         <p class="eyebrow"><a routerLink="/clients">Clients</a></p>
         <h1>{{ c.name }} <span class="chip planned">{{ kindLabels[c.kind ?? 'individual'] }}</span> @if (c.archivedAt) { <span class="chip planned">Archived</span> }</h1>
-        @if (c.phone) { <div class="contact-line"><fy-phone-actions [phone]="c.phone" [name]="c.name" />@if (c.email) { <a class="small" [href]="'mailto:' + c.email">{{ c.email }}</a> }</div> }
+        @if (c.phone && phoneOk()) { <div class="contact-line"><fy-phone-actions [phone]="c.phone" [name]="c.name" />@if (c.email) { <a class="small" [href]="'mailto:' + c.email">{{ c.email }}</a> }</div> }
       </div>
       @if (!isSelf()) {
       <div class="row">
@@ -18,6 +18,8 @@
     <div class="stack-lg">
       @if (!isSelf() && !c.phone) {
         <p class="banner" role="status"><fy-icon name="warning" /> Add {{ c.name }}’s phone number in Details below so you can reach them on WhatsApp.</p>
+      } @else if (!isSelf() && !phoneOk()) {
+        <p class="banner" role="status"><fy-icon name="warning" /> “{{ c.phone }}” isn’t a single phone number. Enter one number with its country code in Details below (add other people as members).</p>
       }
       @if (isSelf()) {
         <p class="banner info" role="note"><fy-icon name="info" /> Your own work (thesis, personal, side work nobody pays for). Tasks for "Me" are never billed. This client can’t be deleted or archived.</p>

@@ -65,18 +65,18 @@ interface DemoProjectSpec {
 }
 
 const CLIENTS: {
-  name: string; email: string; currency: CurrencyCode; address: string; kind?: 'individual' | 'group'; rate?: string; members?: { name: string; role: string; email: string }[];
+  name: string; email: string; phone: string; currency: CurrencyCode; address: string; kind?: 'individual' | 'group'; rate?: string; members?: { name: string; role: string; email: string; phone: string }[];
 }[] = [
   {
-    name: 'Northwind Studio (demo)', email: 'billing@northwind.example', currency: 'USD' as CurrencyCode, address: '12 Harbour Road, Portland', kind: 'group',
+    name: 'Northwind Studio (demo)', email: 'billing@northwind.example', phone: '+12025550141', currency: 'USD' as CurrencyCode, address: '12 Harbour Road, Portland', kind: 'group',
     members: [
-      { name: 'Dana Reyes', role: 'Product owner', email: 'dana@northwind.example' },
-      { name: 'Sam Okafor', role: 'Marketing lead', email: 'sam@northwind.example' },
+      { name: 'Dana Reyes', role: 'Product owner', email: 'dana@northwind.example', phone: '+12025550142' },
+      { name: 'Sam Okafor', role: 'Marketing lead', email: 'sam@northwind.example', phone: '+12025550143' },
     ],
   },
-  { name: 'Desert Bloom Trading (demo)', email: 'accounts@desertbloom.example', currency: 'AED' as CurrencyCode, address: 'Office 4, Business Bay, Dubai' },
-  { name: 'Savanna Analytics (demo)', email: 'finance@savanna.example', currency: 'KES' as CurrencyCode, address: 'Westlands, Nairobi', kind: 'group' },
-  { name: 'Leila Haddad (demo)', email: 'leila@haddad.example', currency: 'USD' as CurrencyCode, address: 'Remote', kind: 'individual', rate: '95.00' },
+  { name: 'Desert Bloom Trading (demo)', email: 'accounts@desertbloom.example', phone: '+12025550144', currency: 'AED' as CurrencyCode, address: 'Office 4, Business Bay, Dubai' },
+  { name: 'Savanna Analytics (demo)', email: 'finance@savanna.example', phone: '+12025550145', currency: 'KES' as CurrencyCode, address: 'Westlands, Nairobi', kind: 'group' },
+  { name: 'Leila Haddad (demo)', email: 'leila@haddad.example', phone: '+12025550146', currency: 'USD' as CurrencyCode, address: 'Remote', kind: 'individual', rate: '95.00' },
 ];
 
 const PROJECTS: DemoProjectSpec[] = [
@@ -179,7 +179,7 @@ export class DemoDataService {
       const clients = CLIENTS.map((c) =>
         mk('client', {
           name: c.name, kind: c.kind ?? 'individual', email: c.email, address: c.address, defaultCurrency: c.currency, hourlyRate: c.rate ?? null,
-          members: (c.members ?? []).map((m) => ({ ...m, id: newId() })), notes: 'Synthetic demo client.', phone: '', taxId: '',
+          members: (c.members ?? []).map((m) => ({ ...m, id: newId() })), notes: 'Synthetic demo client (fictional 555-01xx phone number).', phone: c.phone, taxId: '',
         }),
       );
       PROJECTS.forEach((spec, pi) => {

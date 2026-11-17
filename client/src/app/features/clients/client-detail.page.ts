@@ -17,6 +17,7 @@ import { formatDate, localToday } from '../../shared/util/format';
 import { ClientTasksComponent } from './client-tasks.component';
 import { PhoneInputComponent } from '../../shared/ui/phone-input.component';
 import { PhoneActionsComponent } from '../../shared/ui/phone-actions.component';
+import { isInternationalPhone } from '../../core/domain/phone';
 import { invoiceLabel, invoiceRows, money, statusChipClass, subtotalsByCurrency } from '../invoices/billing-util';
 
 const TYPES: ProjectType[] = ['freelance', 'thesis', 'senior', 'side', 'personal'];
@@ -52,6 +53,7 @@ export class ClientDetailPage {
   /** The built-in "Me (personal)" client: no billing, can't be deleted or archived. */
   protected readonly isSelf = computed(() => this.client()?.kind === 'self');
   protected readonly members = computed<Contact[]>(() => this.client()?.members ?? []);
+  protected readonly phoneOk = computed(() => isInternationalPhone(this.client()?.phone));
   protected memberName = '';
   protected memberRole = '';
   protected memberEmail = '';

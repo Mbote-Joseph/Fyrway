@@ -90,8 +90,29 @@ export function splitCallingCode(e164: string): { code: string; national: string
  * - "712345678" → prefixed with `callingCode`.
  * - "254712345678" with callingCode 254 → already international.
  */
+/**
+ * Clean text pasted from WhatsApp, Contacts, web pages or Arabic keyboards: drop invisible
+ * direction marks (U+202A…U+202E, U+200E/F, U+2066…U+2069) and zero-width characters, turn any
+ * Unicode space or dash into a plain one, and Arabic-Indic / full-width digits and "＋" into ASCII.
+ */
+export function cleanPhoneText(input: string | null | undefined): string {
+  return (input ?? '')
+    .normalize('NFKC')
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\p{Cf}/gu, '')
+    .replace(/[\p{Zs}\t]/gu, ' ')
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .trim();
+}
+
+/** Already in international form ("+" and 8–15 digits)? */
+export function isInternationalPhone(s: string | null | undefined): boolean {
+  return /^\+[1-9]\d{7,14}$/.test(s ?? '');
+}
+
 export function normalizePhone(input: string | null | undefined, callingCode: string): string | null {
-  const raw = (input ?? '').trim();
+  const raw = cleanPhoneText(input);
   if (!raw) return null;
   if (/[^\d\s+().\-/]/.test(raw)) return null; // letters etc.
   let digits = raw.replace(/\D/g, '');
@@ -147,6 +168,8 @@ export function groupNational(code: string, national: string): string {
 /** "+971547100848" → "+971 54 710 0848"; "+254712345678" → "+254 712 345 678". */
 export function formatPhone(e164: string | null | undefined): string {
   if (!e164) return '';
+  // Older free-text numbers (e.g. two numbers in one field) are shown exactly as entered.
+  if (!isInternationalPhone(e164)) return e164;
   const parts = splitCallingCode(e164);
   if (!parts) return e164;
   return `+${parts.code} ${groupNational(parts.code, parts.national)}`.trim();
@@ -154,8 +177,7 @@ export function formatPhone(e164: string | null | undefined): string {
 
 /** WhatsApp chat link (opens the app on phones, WhatsApp Web/Desktop elsewhere). */
 export function whatsappUrl(e164: string | null | undefined): string | null {
-  const digits = (e164 ?? '').replace(/\D/g, '');
-  return digits.length >= 8 && digits.length <= 15 ? `https://wa.me/${digits}` : null;
+  return isInternationalPhone(e164) ? `https://wa.me/${e164!.slice(1)}` : null;
 }
 
 export function telUrl(e164: string | null | undefined): string | null {
@@ -178,7 +200,7 @@ export function phoneSearchForms(phone: string | null | undefined): string[] {
 
 /** A search query that is a phone number ("0712 345 678", "+254-712…") → its digits; else null. */
 export function phoneQueryDigits(q: string): string | null {
-  const t = q.trim();
+  const t = cleanPhoneText(q);
   if (!/^[+\d\s().\-/]+$/.test(t)) return null;
   const digits = t.replace(/\D/g, '');
   // Only collapse when there were separators or a "+" and it's long enough to be a phone number.
