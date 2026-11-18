@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { openApp } from './helpers';
+import { openApp, pick } from './helpers';
 
 /** Every task belongs to a client (individual, group, or the built-in "Me (personal)"). */
 
@@ -16,13 +16,13 @@ async function newProject(page: Page, name: string, defaultClient: string | null
   await openApp(page, '/projects/new');
   await page.getByLabel('Project name').fill(name);
   await page.getByLabel('Project type').selectOption('freelance');
-  if (defaultClient) await page.getByLabel('Default client').selectOption({ label: defaultClient });
+  if (defaultClient) await pick(page, 'Default client', defaultClient);
   await page.getByLabel('Hourly rate').fill('40');
   for (const [i, r] of rows.entries()) {
     await page.getByRole('button', { name: 'Add task', exact: true }).click();
     const row = page.getByRole('group', { name: `Task ${i + 1}` });
     await row.getByLabel('Task name').fill(r.title);
-    if (r.client) await row.getByLabel('Client').selectOption({ label: r.client });
+    if (r.client) await pick(row, 'Client', r.client);
   }
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByText(`${name} created with ${rows.length} ${rows.length === 1 ? 'task' : 'tasks'}.`)).toBeVisible();
@@ -70,7 +70,7 @@ test('group and individual clients, client-required tasks, per-client invoicing 
   await page.getByRole('link', { name: 'Tasks', exact: true }).first().click();
   await page.getByLabel('New task title').fill('Unassigned idea');
   await expect(page.getByRole('button', { name: 'Add task' })).toBeDisabled();
-  await page.getByLabel('Client for new task').selectOption({ label: 'Ana Silva' });
+  await pick(page, 'Client for new task', 'Ana Silva');
   await page.getByRole('button', { name: 'Add task' }).click();
   await expect(page.getByRole('table', { name: 'Tasks' }).getByRole('link', { name: 'Ana Silva' })).toBeVisible();
 
@@ -79,19 +79,19 @@ test('group and individual clients, client-required tasks, per-client invoicing 
   const qa = page.getByRole('dialog', { name: 'New task' });
   await qa.getByLabel('Task title').fill('My own research');
   await qa.getByLabel('Project').selectOption({ label: 'Open work' });
-  await expect(qa.getByLabel('Client')).toHaveValue('');
+  await expect(qa.getByRole('combobox', { name: 'Client' })).toHaveValue('');
   await expect(qa.getByText('Choose who this task is for')).toBeVisible();
   await expect(qa.getByRole('button', { name: 'Add task' })).toBeDisabled();
   await qa.getByLabel('Project').selectOption({ label: 'Shared site' });
-  await expect(qa.getByLabel('Client').locator('option:checked')).toHaveText('Studio Collective (Group)');
-  await qa.getByLabel('Client').selectOption({ label: 'Me (personal)' });
+  await expect(qa.getByRole('combobox', { name: 'Client' })).toHaveValue('Studio Collective');
+  await pick(qa, 'Client', 'Me (personal)');
   await qa.getByRole('button', { name: 'Add task' }).click();
   await expect(qa).toBeHidden();
 
   for (const t of ['Group homepage', 'Ana logo', 'Group app screen', 'My own research']) await markDone(page, t);
 
   // The task list filters by client (also from the URL).
-  await page.getByLabel('Client', { exact: true }).selectOption({ label: 'Me (personal)' });
+  await pick(page, 'Client', 'Me (personal)');
   await expect(page.getByRole('table', { name: 'Tasks' }).getByRole('row')).toHaveCount(2);
 
   // Client pages show only their own tasks.
@@ -145,7 +145,7 @@ test('quick add requires a client @mobile', async ({ page }) => {
   await qa.getByLabel('Task title').fill('Needs a client');
   await qa.getByLabel('Project').selectOption({ label: 'Client-less project' });
   await expect(qa.getByRole('button', { name: 'Add task' })).toBeDisabled();
-  await qa.getByLabel('Client').selectOption({ label: 'Me (personal)' });
+  await pick(qa, 'Client', 'Me (personal)');
   await qa.getByRole('button', { name: 'Add task' }).click();
   await expect(page.getByText('Task added.')).toBeVisible();
   await openApp(page, '/tasks');

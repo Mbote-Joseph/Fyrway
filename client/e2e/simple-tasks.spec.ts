@@ -23,7 +23,7 @@ test('new project creates only the simple tasks you add (name, due date, urgency
   await expect(page.getByText('Choose a client for each task, or set a default client in Details.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create project' })).toBeDisabled();
   await page.getByLabel('Or add a new client').fill('Acme Ltd');
-  await expect(row1.getByLabel('Client')).toContainText('Default: Acme Ltd');
+  await expect(row1.getByRole('combobox', { name: 'Client' })).toHaveAttribute('placeholder', 'Default: Acme Ltd');
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByText('Client website created with 2 tasks.')).toBeVisible();
 

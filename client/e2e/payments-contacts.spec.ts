@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { addItem, openApp, waitForPersisted } from './helpers';
+import { addItem, openApp, waitForPersisted, pick } from './helpers';
 
 const yesterday = () => {
   const d = new Date();
@@ -124,7 +124,7 @@ test('payment methods and contact person on the invoice; mark as paid on a chose
 
   // Invoice 2 stays pending.
   await openApp(page, '/invoices/new');
-  await page.getByLabel('Client', { exact: true }).selectOption({ label: 'Wanjiru Designs' });
+  await pick(page, 'Client', 'Wanjiru Designs');
   await page.getByRole('button', { name: 'Create draft' }).click();
   await addItem(page, 'Website', '23450.50');
   await page.getByRole('button', { name: 'Issue invoice' }).click();
@@ -229,7 +229,7 @@ test('clients table: search by name or phone, filter, sort by outstanding, owing
   await addClient(page, 'Zed Partners', '0712 000 001');
   await addClient(page, 'Alpha Group', '0722 000 002', 'group');
   await openApp(page, '/invoices/new');
-  await page.getByLabel('Client', { exact: true }).selectOption({ label: 'Zed Partners' });
+  await pick(page, 'Client', 'Zed Partners');
   await page.getByRole('button', { name: 'Create draft' }).click();
   await addItem(page, 'Work', '900');
   await page.getByRole('button', { name: 'Issue invoice' }).click();

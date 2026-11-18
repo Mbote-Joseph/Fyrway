@@ -17,8 +17,7 @@
       <select id="pl-status" class="select" [ngModel]="fStatus()" (ngModelChange)="fStatus.set($event)"><option value="">All statuses</option>
         @for (s of statuses; track s) { <option [value]="s">{{ statusLabels[s] }}</option> }</select></div>
     <div class="field"><label for="pl-client">Client</label>
-      <select id="pl-client" class="select" [ngModel]="fClient()" (ngModelChange)="fClient.set($event)"><option value="">All clients</option>
-        @for (c of clients(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></div>
+      <fy-combobox inputId="pl-client" [options]="clientOpts()" emptyLabel="All clients" [value]="fClient()" (valueChange)="fClient.set($event)" placeholder="All clients" /></div>
     <div class="field"><label for="pl-tag">Tag</label>
       <select id="pl-tag" class="select" [ngModel]="fTag()" (ngModelChange)="fTag.set($event)"><option value="">All tags</option>
         @for (t of tags(); track t) { <option [value]="t">#{{ t }}</option> }</select></div>

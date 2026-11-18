@@ -14,11 +14,13 @@ import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { ProjectContext } from './project-context';
 import { HEALTH_UI, PROJECT_STATUSES, PROJECT_STATUS_LABELS, healthFor } from './project-ui';
+import { ComboboxComponent } from '../../shared/ui/combobox.component';
+import { clientComboOptions } from '../../shared/ui/client-options';
 
 /** Project detail shell: header, edit dialog and tab routes. Provides ProjectContext to the tabs. */
 @Component({
   selector: 'fy-project-detail',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, ReactiveFormsModule, FormsModule, EmptyStateComponent, IconComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, ReactiveFormsModule, FormsModule, EmptyStateComponent, IconComponent, ComboboxComponent],
   providers: [ProjectContext],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './project-detail.page.html',
@@ -47,6 +49,7 @@ export class ProjectDetailPage {
 
   protected readonly client = computed(() => this.store.get('client', this.ctx.project()?.clientId));
   protected readonly clients = computed(() => this.store.list('client')().filter((c) => !c.archivedAt && c.kind !== 'self'));
+  protected readonly clientOpts = computed(() => clientComboOptions(this.clients()));
   protected readonly showBilling = computed(() => {
     const p = this.ctx.project();
     return !!p && p.type !== 'personal' && p.billingEnabled;

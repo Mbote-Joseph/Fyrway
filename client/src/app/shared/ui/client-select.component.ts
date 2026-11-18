@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, model } from '@angular/core';
 import { StoreService } from '../../core/data/store.service';
-import { CLIENT_KIND_LABELS } from '../../core/data/defaults';
+import { ComboboxComponent } from './combobox.component';
+import { clientComboOptions } from './client-options';
 import type { Client } from '../../core/model/types';
 
 /** Clients offered for tasks: "Me (personal)" first, then active clients by name (plus the current one if archived). */
@@ -16,18 +17,14 @@ export function taskClientOptions(clients: readonly Client[], currentId?: string
  */
 @Component({
   selector: 'fy-client-select',
+  imports: [ComboboxComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="field" [style.flex]="flex()">
       <label [attr.for]="inputId()" [class.sr-only]="hideLabel()">{{ label() }}</label>
-      <select [id]="inputId()" class="select" [attr.aria-invalid]="required() && !value() ? 'true' : null"
-              [attr.aria-describedby]="required() && !value() ? inputId() + '-msg' : null"
-              (change)="value.set($any($event.target).value)">
-        <option value="" [selected]="!value()">Choose a client</option>
-        @for (c of options(); track c.id) {
-          <option [value]="c.id" [selected]="c.id === value()">{{ c.name }}{{ c.kind === 'group' ? ' (' + kindLabels.group + ')' : '' }}</option>
-        }
-      </select>
+      <fy-combobox [inputId]="inputId()" [options]="options()" [(value)]="value" [required]="required()"
+                   [invalid]="required() && !value()" [describedBy]="required() && !value() ? inputId() + '-msg' : null"
+                   placeholder="Choose a client" />
       @if (required() && !value()) {
         <span class="hint" [class.sr-only]="hideLabel()" [id]="inputId() + '-msg'">Choose who this task is for (a client, or "Me (personal)" for your own work).</span>
       }
@@ -43,6 +40,5 @@ export class ClientSelectComponent {
   readonly hideLabel = input(false);
   readonly value = model<string>('');
 
-  protected readonly kindLabels = CLIENT_KIND_LABELS;
-  protected readonly options = computed(() => taskClientOptions(this.store.list('client')(), this.value()));
+  protected readonly options = computed(() => clientComboOptions(this.store.list('client')(), { currentId: this.value() }));
 }

@@ -64,8 +64,7 @@
           <select id="pe-type" class="select" formControlName="type" (change)="typeChanged()">
             @for (t of types; track t) { <option [value]="t">{{ typeLabels[t] }}</option> }</select></div>
         <div class="field"><label for="pe-client">Default client</label>
-          <select id="pe-client" class="select" formControlName="clientId"><option value="">No default client</option>
-            @for (c of clients(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></div>
+          <fy-combobox inputId="pe-client" formControlName="clientId" [options]="clientOpts()" emptyLabel="No default client" placeholder="No default client" /></div>
       </div>
       @if (formType() === 'personal') {
         <p class="banner info" role="note">Billing is hidden and off for personal projects.@if (wasBilling() || invoiceCount() > 0) { Existing invoices ({{ invoiceCount() }}) stay in Invoices and remain auditable. }</p>

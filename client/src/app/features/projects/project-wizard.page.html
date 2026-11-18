@@ -36,8 +36,7 @@
       @if (projectType() !== 'personal') {
         <div class="grid-2">
           <div class="field"><label for="wz-client">Default client</label>
-            <select id="wz-client" class="select" formControlName="clientId"><option value="">No default client</option>
-              @for (c of clients(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></div>
+            <fy-combobox inputId="wz-client" formControlName="clientId" [options]="clientOpts()" emptyLabel="No default client" placeholder="No default client" /></div>
           @if (!form.controls.clientId.value) {
             <div class="field"><label for="wz-newclient">Or add a new client</label>
               <input id="wz-newclient" class="input" formControlName="newClient" placeholder="Client name" /></div>
@@ -84,11 +83,10 @@
               @for (p of priorities; track p.value) { <option [value]="p.value">{{ p.label }}</option> }
             </select></div>
           <div class="field"><label [for]="'wz-client-' + r.key">Client</label>
-            <select [id]="'wz-client-' + r.key" class="select" [ngModel]="r.clientId" (ngModelChange)="updateRow(r.key, { clientId: $event })" [ngModelOptions]="{ standalone: true }"
-                    [attr.aria-invalid]="!r.clientId && !defaultRowClient().id && r.title.trim() ? 'true' : null">
-              <option value="">{{ defaultRowClient().id ? 'Default: ' + defaultRowClient().label : 'Choose a client' }}</option>
-              @for (c of taskClients(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
-            </select></div>
+            <fy-combobox [inputId]="'wz-client-' + r.key" [options]="taskClientOpts()" [value]="r.clientId" (valueChange)="updateRow(r.key, { clientId: $event })"
+                         [emptyLabel]="defaultRowClient().id ? 'Default: ' + defaultRowClient().label : 'Choose a client'"
+                         [placeholder]="defaultRowClient().id ? 'Default: ' + defaultRowClient().label : 'Choose a client'"
+                         [invalid]="!r.clientId && !defaultRowClient().id && !!r.title.trim()" /></div>
           <button type="button" class="btn ghost icon" (click)="removeRow(r.key)" [attr.aria-label]="'Remove task ' + (r.title || (i + 1))"><fy-icon name="close" /></button>
         </div>
       }

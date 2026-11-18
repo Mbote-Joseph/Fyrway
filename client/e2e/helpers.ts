@@ -1,4 +1,4 @@
-import { expect, Page } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
 
 /** Open the app on a route and wait until the local database is ready. */
 export async function openApp(page: Page, route = '/today') {
@@ -84,4 +84,18 @@ export async function registerOnWelcome(
   await form.getByLabel('Password', { exact: true }).fill(a.password);
   await form.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByTestId('greeting')).toBeVisible({ timeout: 20_000 });
+}
+
+/**
+ * Choose an option in a searchable picker (fy-combobox): type to filter, then click the option.
+ * `name` is the option's label (the visible name, e.g. a client name).
+ */
+export async function pick(scope: Page | Locator, label: string | RegExp, name: string, opts: { exact?: boolean } = {}) {
+  const page = 'page' in scope ? scope.page() : scope;
+  const box = scope.getByRole('combobox', { name: label, exact: opts.exact ?? typeof label === 'string' });
+  await box.click();
+  await box.fill(name);
+  const list = page.getByRole('listbox');
+  await list.getByRole('option', { name: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\s|$)') }).first().click();
+  await expect(box).toHaveValue(name);
 }

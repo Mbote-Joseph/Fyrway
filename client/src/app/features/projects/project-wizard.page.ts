@@ -26,11 +26,13 @@ import { BLANK_TEMPLATE_ID, BUILT_IN_TEMPLATES, instantiateTemplate } from '../.
 import { parseDecimal, toDecimalString } from '../../core/domain/money';
 import { ToastService } from '../../shared/ui/toast.service';
 import { PhaseEditorComponent } from './phase-editor.component';
+import { ComboboxComponent } from '../../shared/ui/combobox.component';
+import { clientComboOptions } from '../../shared/ui/client-options';
 
 /** New project wizard: template → edit phases → details → create (one transaction). */
 @Component({
   selector: 'fy-project-wizard',
-  imports: [ReactiveFormsModule, FormsModule, RouterLink, PhaseEditorComponent, IconComponent],
+  imports: [ReactiveFormsModule, FormsModule, RouterLink, PhaseEditorComponent, IconComponent, ComboboxComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './project-wizard.page.html',
   styles: [
@@ -75,6 +77,8 @@ export class ProjectWizardPage implements OnInit {
   protected readonly clients = computed(() =>
     this.store.list('client')().filter((c) => !c.archivedAt && c.kind !== 'self').sort((a, b) => a.name.localeCompare(b.name)),
   );
+  protected readonly clientOpts = computed(() => clientComboOptions(this.clients()));
+  protected readonly taskClientOpts = computed(() => clientComboOptions(this.taskClients()));
   /** Client choices for task rows: "Me (personal)" first, then clients. */
   protected readonly taskClients = computed(() => taskClientOptions(this.store.list('client')()));
 

@@ -13,12 +13,14 @@ import { invoiceLabel, invoiceRows, money, statusChipClass, subtotalsByCurrency 
 import { MarkPaidDialogComponent } from './mark-paid-dialog.component';
 import { amountMatches } from '../../core/domain/search';
 import { canPerform } from '../../core/domain/invoice';
+import { ComboboxComponent } from '../../shared/ui/combobox.component';
+import { clientComboOptions } from '../../shared/ui/client-options';
 
 const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 'overdue', 'void'];
 
 @Component({
   selector: 'fy-invoice-list',
-  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent, MarkPaidDialogComponent],
+  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent, MarkPaidDialogComponent, ComboboxComponent],
   styles: [`
     .sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
     .sum { border: 1px solid var(--fyr-border); border-radius: 12px; padding: 12px 16px; }
@@ -83,10 +85,7 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
         </div>
         <div class="field">
           <label for="f-client">Client</label>
-          <select id="f-client" class="select" [ngModel]="client()" (ngModelChange)="client.set($event)">
-            <option value="">All clients</option>
-            @for (c of clients(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
-          </select>
+          <fy-combobox inputId="f-client" [options]="clientOpts()" emptyLabel="All clients" [value]="client()" (valueChange)="client.set($event)" placeholder="All clients" />
         </div>
         <div class="field">
           <label for="f-currency">Currency</label>
@@ -151,6 +150,7 @@ export class InvoiceListPage {
   protected readonly q = signal('');
 
   protected readonly clients = computed(() => [...this.store.list('client')()].sort((a, b) => a.name.localeCompare(b.name)));
+  protected readonly clientOpts = computed(() => clientComboOptions(this.clients(), { currentId: this.client() }));
   protected readonly projects = computed(() => {
     this.store.list('project')();
     const ids = new Set(this.store.list('invoice')().map((i) => i.projectId).filter(Boolean));

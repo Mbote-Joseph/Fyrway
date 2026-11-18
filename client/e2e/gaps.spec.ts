@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openApp, waitForPersisted, openSection } from './helpers';
+import { openApp, waitForPersisted, openSection, pick } from './helpers';
 
 /** Audited gaps: milestone billing, project/milestone reminders, dependency edits, needs attention, custom fields, note export, comments. */
 
@@ -89,7 +89,7 @@ test('approved milestones with a billing amount reach the invoice and lock once 
 
   // Invoice: "Add approved milestones" now brings it in.
   await openApp(page, '/invoices/new');
-  await page.getByLabel('Client', { exact: true }).selectOption({ label: 'Atlas Co' });
+  await pick(page, 'Client', 'Atlas Co');
   const select = page.getByLabel('Project', { exact: true });
   const value = await select.locator('option', { hasText: 'Atlas rebrand' }).getAttribute('value');
   await select.selectOption(value ?? '');

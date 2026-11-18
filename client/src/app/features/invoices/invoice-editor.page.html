@@ -68,9 +68,7 @@
           <div class="grid-3">
             <div class="field">
               <label for="i-client">Client</label>
-              <select id="i-client" class="select" [ngModel]="inv.clientId" (ngModelChange)="setClient($event)">
-                @for (c of clients(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
-              </select>
+              <fy-combobox inputId="i-client" [options]="clientOpts()" [value]="inv.clientId" (valueChange)="setClient($event)" placeholder="Type a name or phone number" />
             </div>
             <div class="field">
               <label for="i-project">Project</label>

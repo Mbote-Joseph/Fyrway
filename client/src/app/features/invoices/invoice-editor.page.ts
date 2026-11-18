@@ -22,10 +22,12 @@ import { BillingActionError, InvoiceActionsService } from './invoice-actions.ser
 import { renderInvoiceHtml, renderInvoicePdf, type InvoiceDoc } from './invoice-render';
 import { MarkPaidDialogComponent } from './mark-paid-dialog.component';
 import { formatPhone } from '../../core/domain/phone';
+import { ComboboxComponent } from '../../shared/ui/combobox.component';
+import { clientComboOptions } from '../../shared/ui/client-options';
 
 @Component({
   selector: 'fy-invoice-editor',
-  imports: [FormsModule, RouterLink, ActivityFeedComponent, EmptyStateComponent, IconComponent, ReminderEditorComponent, MarkPaidDialogComponent],
+  imports: [FormsModule, RouterLink, ActivityFeedComponent, EmptyStateComponent, IconComponent, ReminderEditorComponent, MarkPaidDialogComponent, ComboboxComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './invoice-editor.page.html',
   styles: `
@@ -119,6 +121,7 @@ export class InvoiceEditorPage {
       .filter((c) => c.kind !== 'self' && (!c.archivedAt || c.id === this.invoice()?.clientId))
       .sort((a, b) => a.name.localeCompare(b.name)),
   );
+  protected readonly clientOpts = computed(() => clientComboOptions(this.clients(), { currentId: this.invoice()?.clientId }));
   protected readonly client = computed(() => {
     const inv = this.invoice();
     return inv ? this.store.get('client', inv.clientId) : undefined;

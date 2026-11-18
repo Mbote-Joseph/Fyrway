@@ -30,10 +30,7 @@
     }
     <div class="field">
       <label for="tv-client">Client</label>
-      <select id="tv-client" class="select" [ngModel]="filter().clientId" (ngModelChange)="setFilter('clientId', $event)">
-        <option value="">All clients</option>
-        @for (c of clients(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
-      </select>
+      <fy-combobox inputId="tv-client" [options]="clientOpts()" emptyLabel="All clients" [value]="filter().clientId" (valueChange)="setFilter('clientId', $event)" placeholder="All clients" />
     </div>
     <div class="field">
       <label for="tv-wt">Work type</label>

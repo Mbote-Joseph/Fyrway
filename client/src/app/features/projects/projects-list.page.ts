@@ -12,6 +12,8 @@ import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { formatDate } from '../../shared/util/format';
 import { HEALTH_UI, PROJECT_STATUSES, PROJECT_STATUS_LABELS, groupBy, healthFor } from './project-ui';
+import { ComboboxComponent } from '../../shared/ui/combobox.component';
+import { clientComboOptions } from '../../shared/ui/client-options';
 
 type GroupKey = 'type' | 'status' | 'client' | 'none';
 type SortKey = 'name' | 'end' | 'progress' | 'updated' | 'health';
@@ -19,7 +21,7 @@ const HEALTH_RANK = { off_track: 0, at_risk: 1, on_track: 2, not_started: 3, don
 
 @Component({
   selector: 'fy-projects-list',
-  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent],
+  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent, ComboboxComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './projects-list.page.html',
   styles: [
@@ -61,6 +63,7 @@ export class ProjectsListPage {
     return new Set(c ? this.store.list('task')().filter((t) => t.clientId === c).map((t) => t.projectId) : []);
   });
   protected readonly clients = computed(() => this.store.list('client')().slice().sort((a, b) => a.name.localeCompare(b.name)));
+  protected readonly clientOpts = computed(() => clientComboOptions(this.clients(), { currentId: this.fClient() }));
   private readonly clientName = computed(() => new Map(this.store.list('client')().map((c) => [c.id, c.name])));
   protected readonly allProjects = computed(() => this.store.list('project')());
   protected readonly tags = computed(() => [...new Set(this.allProjects().flatMap((p) => p.tags))].sort());

@@ -7,11 +7,13 @@ import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { ToastService } from '../../shared/ui/toast.service';
 import { BillingActionError, InvoiceActionsService } from './invoice-actions.service';
+import { ComboboxComponent } from '../../shared/ui/combobox.component';
+import { clientComboOptions } from '../../shared/ui/client-options';
 
 /** /invoices/new?project=&client= — choose client + billable project, then open the draft editor. */
 @Component({
   selector: 'fy-invoice-new',
-  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent],
+  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent, ComboboxComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page">
@@ -32,10 +34,8 @@ import { BillingActionError, InvoiceActionsService } from './invoice-actions.ser
         <form class="card stack" style="max-width: 560px" (submit)="$event.preventDefault(); create()">
           <div class="field">
             <label for="n-client">Client</label>
-            <select id="n-client" class="select" name="client" [ngModel]="clientId()" (ngModelChange)="clientId.set($event)" required>
-              <option value="">Choose a client</option>
-              @for (c of clients(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
-            </select>
+            <fy-combobox inputId="n-client" [options]="clientOpts()" [value]="clientId()" (valueChange)="clientId.set($event)" [required]="true"
+                         placeholder="Type a name or phone number" />
           </div>
           <div class="field">
             <label for="n-project">Project</label>
@@ -71,6 +71,7 @@ export class InvoiceNewPage {
     // The self ("Me (personal)") client is never an invoice recipient.
     this.store.list('client')().filter((c) => !c.archivedAt && c.kind !== 'self').sort((a, b) => a.name.localeCompare(b.name)),
   );
+  protected readonly clientOpts = computed(() => clientComboOptions(this.clients(), { currentId: this.clientId() }));
   /** A project can hold tasks of many clients, so every billable project is offered. */
   protected readonly projects = computed(() => this.actions.billableProjects().filter((p) => !p.archivedAt));
 

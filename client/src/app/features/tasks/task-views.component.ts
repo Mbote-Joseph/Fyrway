@@ -22,6 +22,8 @@ import {
   reorderInColumn,
   sortTasks,
 } from './task-util';
+import { ComboboxComponent } from '../../shared/ui/combobox.component';
+import { clientComboOptions } from '../../shared/ui/client-options';
 
 interface CalDay {
   date: string;
@@ -38,7 +40,7 @@ interface CalDay {
  */
 @Component({
   selector: 'fy-task-views',
-  imports: [FormsModule, RouterLink, StatusChipComponent, EmptyStateComponent, IconComponent, ClientSelectComponent],
+  imports: [FormsModule, RouterLink, StatusChipComponent, EmptyStateComponent, IconComponent, ClientSelectComponent, ComboboxComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './task-views.component.html',
   styleUrl: './task-views.component.scss',
@@ -75,6 +77,7 @@ export class TaskViewsComponent {
   protected readonly projects = computed(() => this.store.list('project')().sort((a, b) => a.name.localeCompare(b.name)));
   private readonly projectMap = computed(() => new Map(this.projects().map((p) => [p.id, p])));
   protected readonly clients = computed(() => taskClientOptions(this.store.list('client')()));
+  protected readonly clientOpts = computed(() => clientComboOptions(this.clients(), { currentId: this.filter().clientId }));
   private readonly clientMap = computed(() => new Map(this.store.list('client')().map((c) => [c.id, c])));
 
   protected readonly scoped = computed(() => {
