@@ -1,5 +1,5 @@
 import { expect, Page, Route, test } from '@playwright/test';
-import { openApp } from './helpers';
+import { openApp, signInOnWelcome } from './helpers';
 
 /**
  * Optional AI suggestions, end to end against a mocked server (page.route): no Django, no AI provider.
@@ -83,13 +83,11 @@ async function mockServer(page: Page, available: boolean): Promise<MockState> {
   return state;
 }
 
+/** Signing in turns sync on for this device's workspace (the account has none yet). */
 async function enableSyncThroughSettings(page: Page) {
-  await openApp(page, '/settings/sync');
-  await page.getByLabel('Email').fill('ai@example.test');
-  await page.getByLabel('Password').fill('correct-horse-battery-9');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await signInOnWelcome(page, 'ai@example.test', 'correct-horse-battery-9');
+  await page.goto('/#/settings/sync');
   await expect(page.getByText('Signed in as ai@example.test.')).toBeVisible();
-  await page.getByRole('button', { name: 'Enable sync for this workspace' }).click();
   await expect(page.getByText(/Sync is on for/)).toBeVisible();
 }
 

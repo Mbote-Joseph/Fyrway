@@ -1,11 +1,15 @@
 <div class="page">
-  <div class="page-header">
-    <div>
-      <p class="eyebrow mono">{{ date(today) }}</p>
-      <h1>Today</h1>
+  <header class="hero">
+    <div class="hero-text">
+      <p class="eyebrow mono">Today · {{ date(today) }}</p>
+      <h1 data-testid="greeting">{{ greeting() }}</h1>
+      <p class="summary">{{ summary() }}</p>
     </div>
-    <a routerLink="/tasks" [queryParams]="{ view: 'board' }" class="btn ghost"><fy-icon name="board" /> Board</a>
-  </div>
+    <div class="hero-actions">
+      <button type="button" class="btn primary" (click)="commands.run('new-task')"><fy-icon name="plus" /> New task</button>
+      <a routerLink="/tasks" [queryParams]="{ view: 'board' }" class="btn ghost"><fy-icon name="board" /> Board</a>
+    </div>
+  </header>
 
   <section class="answers" aria-label="At a glance">
     <div class="card kpi"><span class="label">Due next</span><span class="answer">{{ headline().dueNext }}</span></div>
@@ -81,73 +85,112 @@
         </section>
       }
 
-      <section class="card" aria-labelledby="h-overdue">
-        <div class="card-header"><h2 id="h-overdue">Overdue</h2><span class="count mono" [class.bad]="overdue().length">{{ overdue().length }}</span></div>
-        @for (t of overdue(); track t.id) {
-          <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)" [detail]="overdueBy(t)" />
-        } @empty { <p class="muted small">Nothing overdue.</p> }
-      </section>
+      @if (!hasTaskCards()) {
+        <section class="card all-clear" aria-labelledby="h-clear">
+          <div class="clear-art" aria-hidden="true"><fy-icon name="check" [size]="28" /></div>
+          @if (filtersActive()) {
+            <h2 id="h-clear">No tasks match these filters</h2>
+            <p class="muted">Try a wider time window or clear the filters.</p>
+            <div class="row center"><button type="button" class="btn" (click)="clearFilters()">Clear filters</button></div>
+          } @else if (hasAnyTasks()) {
+            <h2 id="h-clear">You're all clear</h2>
+            <p class="muted">Nothing is overdue, due soon or in progress. Upcoming tasks show up here as their due dates get close.</p>
+            <div class="row center">
+              <button type="button" class="btn primary" (click)="commands.run('new-task')"><fy-icon name="plus" /> New task</button>
+              <a class="btn" routerLink="/projects">Browse projects</a>
+            </div>
+          } @else {
+            <h2 id="h-clear">Your day starts here</h2>
+            <p class="muted">Add a task with a due date and it appears on Today when it's coming up. Want to look around first? Add a sample set of projects and tasks.</p>
+            <div class="row center">
+              <button type="button" class="btn primary" (click)="commands.run('new-task')"><fy-icon name="plus" /> Add your first task</button>
+              <button type="button" class="btn" (click)="loadSample()" [disabled]="loadingDemo()">{{ loadingDemo() ? 'Adding…' : 'Add sample tasks' }}</button>
+            </div>
+          }
+        </section>
+      }
 
-      <section class="card" aria-labelledby="h-due">
-        <div class="card-header"><h2 id="h-due">Due today</h2><span class="count mono">{{ dueToday().length }}</span></div>
-        @for (t of dueToday(); track t.id) {
-          <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)" />
-        } @empty { <p class="muted small">Nothing due today.</p> }
-      </section>
+      @if (overdue().length) {
+        <section class="card" aria-labelledby="h-overdue">
+          <div class="card-header"><h2 id="h-overdue">Overdue</h2><span class="count mono" [class.bad]="overdue().length">{{ overdue().length }}</span></div>
+          @for (t of overdue(); track t.id) {
+            <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)" [detail]="overdueBy(t)" />
+          }
+        </section>
+      }
 
-      <section class="card" aria-labelledby="h-next">
-        <div class="card-header"><h2 id="h-next">Do next</h2></div>
-        @for (r of doNext(); track r.task.id) {
-          <fy-today-task-row [task]="r.task" [projectName]="projectName(r.task.projectId)">
-            <ul class="why small" [attr.aria-label]="'Why ' + r.task.title + ' is next'">
-              @for (why of r.reasons; track why) { <li>{{ why }}</li> }
-            </ul>
-          </fy-today-task-row>
-        } @empty {
-          <fy-empty icon="today" title="Nothing ready to start" message="Unblock something, or triage your Inbox into a project." />
-        }
-        @if (heldBack().length) {
-          <details class="held">
-            <summary>{{ heldBackCount() }} {{ heldBackCount() === 1 ? 'item is' : 'items are' }} held back</summary>
-            <p class="small muted">Starting more work while WIP or capacity is full slows everything down. These wait until a slot opens.</p>
-            <ul class="list">
-              @for (r of heldBack(); track r.task.id) {
-                <li class="row held-item"><a [routerLink]="['/tasks', r.task.id]" class="grow">{{ r.task.title }}</a><span class="small muted">{{ r.heldBackReason }}</span></li>
-              }
-            </ul>
-          </details>
-        }
-      </section>
+      @if (dueToday().length) {
+        <section class="card" aria-labelledby="h-due">
+          <div class="card-header"><h2 id="h-due">Due today</h2><span class="count mono">{{ dueToday().length }}</span></div>
+          @for (t of dueToday(); track t.id) {
+            <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)" />
+          }
+        </section>
+      }
 
-      <section class="card" aria-labelledby="h-wip">
-        <div class="card-header"><h2 id="h-wip">In progress</h2><span class="count mono">{{ inProgress().length }}</span></div>
-        @for (t of inProgress(); track t.id) {
-          <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)" [detail]="aging(t) ? 'Aging: ' + age(t) + ' days in progress' : age(t) + ' days in progress'" />
-        } @empty { <p class="muted small">Nothing in progress.</p> }
-      </section>
+      @if (upcoming().length) {
+        <section class="card" aria-labelledby="h-up">
+          <div class="card-header"><h2 id="h-up">Upcoming</h2><span class="small muted">Next {{ fWindow() }} days</span></div>
+          @for (t of upcoming(); track t.id) {
+            <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)" />
+          }
+        </section>
+      }
 
-      <section class="card" aria-labelledby="h-blocked">
-        <div class="card-header"><h2 id="h-blocked">Blocked</h2><span class="count mono" [class.bad]="blocked().length">{{ blocked().length }}</span></div>
-        @for (t of blocked(); track t.id) {
-          <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)">
-            <p class="blocked-why small">Blocked: {{ t.blockedReason || 'no reason given' }}@if (t.blockedBy) { · waiting on <strong>{{ t.blockedBy }}</strong> } · since <span class="mono">{{ since(t.blockedSince) }}</span></p>
-          </fy-today-task-row>
-        } @empty { <p class="muted small">Nothing is blocked.</p> }
-      </section>
+      @if (doNext().length || heldBack().length) {
+        <section class="card" aria-labelledby="h-next">
+          <div class="card-header"><h2 id="h-next">Do next</h2></div>
+          @for (r of doNext(); track r.task.id) {
+            <fy-today-task-row [task]="r.task" [projectName]="projectName(r.task.projectId)">
+              <ul class="why small" [attr.aria-label]="'Why ' + r.task.title + ' is next'">
+                @for (why of r.reasons; track why) { <li>{{ why }}</li> }
+              </ul>
+            </fy-today-task-row>
+          } @empty {
+            <fy-empty icon="today" title="Nothing ready to start" message="Unblock something, or triage your Inbox into a project." />
+          }
+          @if (heldBack().length) {
+            <details class="held">
+              <summary>{{ heldBackCount() }} {{ heldBackCount() === 1 ? 'item is' : 'items are' }} held back</summary>
+              <p class="small muted">Starting more work while WIP or capacity is full slows everything down. These wait until a slot opens.</p>
+              <ul class="list">
+                @for (r of heldBack(); track r.task.id) {
+                  <li class="row held-item"><a [routerLink]="['/tasks', r.task.id]" class="grow">{{ r.task.title }}</a><span class="small muted">{{ r.heldBackReason }}</span></li>
+                }
+              </ul>
+            </details>
+          }
+        </section>
+      }
 
-      <section class="card" aria-labelledby="h-up">
-        <div class="card-header"><h2 id="h-up">Upcoming</h2><span class="small muted">Next {{ fWindow() }} days</span></div>
-        @for (t of upcoming(); track t.id) {
-          <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)" />
-        } @empty { <p class="muted small">Nothing due in the next {{ fWindow() }} days.</p> }
-      </section>
+      @if (inProgress().length) {
+        <section class="card" aria-labelledby="h-wip">
+          <div class="card-header"><h2 id="h-wip">In progress</h2><span class="count mono">{{ inProgress().length }}</span></div>
+          @for (t of inProgress(); track t.id) {
+            <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)" [detail]="aging(t) ? 'Aging: ' + age(t) + ' days in progress' : age(t) + ' days in progress'" />
+          }
+        </section>
+      }
 
-      <section class="card" aria-labelledby="h-review">
-        <div class="card-header"><h2 id="h-review">Pending review and feedback</h2><span class="count mono">{{ review().length }}</span></div>
-        @for (t of review(); track t.id) {
-          <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)" [detail]="reviewDetail(t)" />
-        } @empty { <p class="muted small">Nothing waiting for review.</p> }
-      </section>
+      @if (blocked().length) {
+        <section class="card" aria-labelledby="h-blocked">
+          <div class="card-header"><h2 id="h-blocked">Blocked</h2><span class="count mono" [class.bad]="blocked().length">{{ blocked().length }}</span></div>
+          @for (t of blocked(); track t.id) {
+            <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)">
+              <p class="blocked-why small">Blocked: {{ t.blockedReason || 'no reason given' }}@if (t.blockedBy) { · waiting on <strong>{{ t.blockedBy }}</strong> } · since <span class="mono">{{ since(t.blockedSince) }}</span></p>
+            </fy-today-task-row>
+          }
+        </section>
+      }
+
+      @if (review().length) {
+        <section class="card" aria-labelledby="h-review">
+          <div class="card-header"><h2 id="h-review">Pending review and feedback</h2><span class="count mono">{{ review().length }}</span></div>
+          @for (t of review(); track t.id) {
+            <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)" [detail]="reviewDetail(t)" />
+          }
+        </section>
+      }
     </div>
 
     <aside class="col stack-lg">
@@ -177,16 +220,18 @@
         </section>
       }
 
-      <section class="card" aria-labelledby="h-ms">
-        <div class="card-header"><h2 id="h-ms">Next milestones</h2></div>
-        <ul class="list">
-          @for (m of milestones(); track m.id) {
-            <li class="row ms"><fy-icon name="flag" [size]="16" />
-              <a [routerLink]="['/projects', m.projectId]" class="grow">{{ m.title }}</a>
-              <span class="mono small" [class.bad]="(m.milestoneDate ?? '') < today && !m.approved">{{ due(m.milestoneDate) }}</span></li>
-          } @empty { <li class="muted small">No dated milestones. Add milestone dates in a project's WBS.</li> }
-        </ul>
-      </section>
+      @if (milestones().length) {
+        <section class="card" aria-labelledby="h-ms">
+          <div class="card-header"><h2 id="h-ms">Next milestones</h2></div>
+          <ul class="list">
+            @for (m of milestones(); track m.id) {
+              <li class="row ms"><fy-icon name="flag" [size]="16" />
+                <a [routerLink]="['/projects', m.projectId]" class="grow">{{ m.title }}</a>
+                <span class="mono small" [class.bad]="(m.milestoneDate ?? '') < today && !m.approved">{{ due(m.milestoneDate) }}</span></li>
+            }
+          </ul>
+        </section>
+      }
 
       <section class="card" aria-labelledby="h-rem">
         <div class="card-header"><h2 id="h-rem">Upcoming reminders</h2></div>

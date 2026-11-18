@@ -22,7 +22,7 @@ jobs:
         with: { ref: '${{ inputs.tag || github.ref }}' }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: client/package-lock.json }
-      - run: cd client && npm ci && npx vitest run && npx ng build
+      - run: cd client && npm ci && npx vitest run && node scripts/set-api-url.mjs && npx ng build
         env: { FYRWAY_API_BASE_URL: '${{ vars.FYRWAY_API_BASE_URL }}' }
       - uses: actions/upload-artifact@v4
         with: { name: web, path: client/dist/client/browser, retention-days: 3 }

@@ -57,3 +57,31 @@ export async function openSection(page: Page, name: string) {
   if (!(await details.evaluate((d) => (d as HTMLDetailsElement).open))) await details.locator(':scope > summary').click();
   await expect(details).toHaveAttribute('open', '');
 }
+
+/** Welcome screen → "Sign in" with an email or username. Lands on Today. */
+export async function signInOnWelcome(page: Page, identifier: string, password: string) {
+  await openApp(page, '/welcome');
+  const form = page.getByRole('form', { name: 'Sign in' });
+  await form.getByLabel('Email or username').fill(identifier);
+  await form.getByLabel('Password', { exact: true }).fill(password);
+  await form.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByTestId('greeting')).toBeVisible({ timeout: 20_000 });
+}
+
+/** Welcome screen → "Create account". Lands on Today. */
+export async function registerOnWelcome(
+  page: Page,
+  a: { email: string; password: string; username: string; firstName?: string; lastName?: string; phone?: string },
+) {
+  await openApp(page, '/welcome');
+  await page.getByRole('tab', { name: 'Create account' }).click();
+  const form = page.getByRole('form', { name: 'Create account' });
+  await form.getByLabel('First name').fill(a.firstName ?? 'Test');
+  await form.getByLabel('Last name').fill(a.lastName ?? 'Person');
+  await form.getByLabel('Email').fill(a.email);
+  await form.getByLabel('Username').fill(a.username);
+  await form.getByLabel('Phone number').fill(a.phone ?? '+254 712 345 678');
+  await form.getByLabel('Password', { exact: true }).fill(a.password);
+  await form.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByTestId('greeting')).toBeVisible({ timeout: 20_000 });
+}

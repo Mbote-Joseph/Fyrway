@@ -1,5 +1,6 @@
 <a class="skip-link" href="#main">Skip to content</a>
-<div class="shell">
+<div class="shell" [class.bare]="bare()">
+  @if (!bare()) {
   <nav class="sidebar" aria-label="Main">
     <a routerLink="/today" class="brand" aria-label="Fyrway home">
       <img [src]="theme.effective() === 'dark' ? 'brand/Fyrway_Horizontal_Dark.svg' : 'brand/Fyrway_Horizontal_Light.svg'" alt="Fyrway" height="30" />
@@ -19,12 +20,24 @@
       }
     </ul>
     <div class="sidebar-foot">
+      @if (auth.user(); as u) {
+        <a routerLink="/settings/account" class="me" [attr.aria-label]="'Account: ' + (u.name || u.email)">
+          @if (u.avatarUrl) { <img class="avatar" [src]="u.avatarUrl" alt="" referrerpolicy="no-referrer" /> }
+          @else { <span class="avatar initials" aria-hidden="true">{{ initials() }}</span> }
+          <span class="me-text"><strong class="truncate">{{ u.name || u.username || u.email }}</strong>
+            <span class="muted small truncate">{{ u.username ? '@' + u.username : u.email }}</span></span>
+        </a>
+      } @else {
+        <a routerLink="/welcome" class="btn sm signin"><fy-icon name="sync" [size]="16" /> Sign in to sync</a>
+      }
       <a routerLink="/settings/sync" class="sync" [class]="'sync ' + syncLabel().cls"><fy-icon [name]="syncLabel().icon" [size]="16" /> {{ syncLabel().text }}</a>
       <div class="muted small">{{ store.workspace()?.name }}</div>
     </div>
   </nav>
+  }
 
   <div class="main-col">
+    @if (!bare()) {
     <header class="topbar">
       <a routerLink="/today" class="mobile-brand" aria-label="Fyrway home">
         <img [src]="theme.effective() === 'dark' ? 'brand/Fyrway_Mark_Dark.svg' : 'brand/Fyrway_Mark_Light.svg'" alt="" height="26" />
@@ -43,6 +56,7 @@
         <fy-icon [name]="theme.effective() === 'dark' ? 'sun' : 'moon'" />
       </button>
     </header>
+    }
 
     @if (store.persistError()) {
       <div class="banner danger" role="alert" style="margin: 8px 16px">
@@ -55,6 +69,7 @@
     </main>
   </div>
 
+  @if (!bare()) {
   <button class="fab" (click)="commands.run('new-task')" aria-label="New task"><fy-icon name="plus" [size]="24" /></button>
 
   <nav class="tabbar" aria-label="Main (mobile)">
@@ -77,6 +92,7 @@
       }
       <a routerLink="/search" class="list-item"><fy-icon name="search" /> Search</a>
     </div>
+  }
   }
 </div>
 <fy-quick-add />

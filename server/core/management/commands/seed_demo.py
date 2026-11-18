@@ -205,7 +205,8 @@ class Command(BaseCommand):
         generated = None
         if user is None:
             generated = password or secrets.token_urlsafe(12)
-            user = User.objects.create_user(email, generated, name="Demo Owner", is_demo=True)
+            user = User.objects.create_user(email, generated, name="Demo Owner", first_name="Demo",
+                                            last_name="Owner", phone="+254700000000", is_demo=True)
         elif not user.is_demo:
             raise CommandError(f"{email} is a real (non-demo) account; refusing to attach demo data to it.")
         with transaction.atomic():

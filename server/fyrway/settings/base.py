@@ -236,3 +236,7 @@ LOGGING = {
         "fyrway": {"handlers": ["console"], "level": LOG_LEVEL, "propagate": False},
     },
 }
+
+# MySQL/MariaDB (shared hosting): utf8mb4 + InnoDB allow the 300-char unique attachment key
+# (3072-byte index limit); verified on MariaDB 10.6 and MySQL 8.0.
+SILENCED_SYSTEM_CHECKS = ["mysql.W003"]

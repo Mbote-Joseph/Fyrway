@@ -144,6 +144,8 @@ export class AuthService {
   private readonly store = inject(StoreService);
   private token: string | null = null;
   private loaded: Promise<void> | null = null;
+  /** True once the stored session has been read (guards can then decide synchronously). */
+  initialized = false;
 
   readonly user = signal<AccountUser | null>(null);
   readonly isSignedIn = computed(() => this.user() !== null);
@@ -151,6 +153,7 @@ export class AuthService {
   /** The person chose "Continue on this device" (no account). */
   readonly offline = signal(lsGet(OFFLINE_KEY) === '1');
   readonly firstName = computed(() => firstNameOf(this.user()));
+  readonly platformKind = this.platform.kind;
   private configCache: Promise<{ google: boolean }> | null = null;
 
   baseUrl(): string {
@@ -197,6 +200,7 @@ export class AuthService {
       } catch {
         this.token = null;
       }
+      this.initialized = true;
     })();
     return this.loaded;
   }

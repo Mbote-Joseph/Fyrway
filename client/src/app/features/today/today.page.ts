@@ -1,7 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { StoreService } from '../../core/data/store.service';
+import { AuthService } from '../../core/services/auth.service';
+import { DemoDataService } from '../../core/services/demo-data.service';
+import { CommandsService } from '../../core/services/commands.service';
 import { defaultSettings } from '../../core/data/defaults';
 import { rankNextWork } from '../../core/domain/flow';
 import { computeInvoiceTotals, formatMoney, sumByCurrency } from '../../core/domain/money';
@@ -19,6 +22,14 @@ import { TodayTaskRowComponent } from './today-task-row.component';
 
 type SortKey = 'due' | 'priority' | 'project';
 
+/** "Good morning" before noon, "Good afternoon" until 5 pm, "Good evening" after. */
+export function greetingFor(d: Date): string {
+  const h = d.getHours();
+  if (h >= 5 && h < 12) return 'Good morning';
+  if (h >= 12 && h < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
 /** Today: what is due next, in progress, blocked, and what to do now. */
 @Component({
   selector: 'fy-today',
@@ -31,6 +42,17 @@ export class TodayPage {
   private readonly store = inject(StoreService);
   private readonly toast = inject(ToastService);
   private readonly taskActions = inject(TaskActionsService);
+  private readonly auth = inject(AuthService);
+  private readonly demo = inject(DemoDataService);
+  protected readonly commands = inject(CommandsService);
+
+  /** Clock for the greeting; ticks every minute so it changes at noon and 5 pm. */
+  private readonly now = signal(new Date());
+  protected readonly greeting = computed(() => {
+    const name = this.auth.firstName();
+    return `${greetingFor(this.now())}${name ? ', ' + name : ''}`;
+  });
+  protected readonly loadingDemo = signal(false);
 
   protected readonly today = localToday();
   protected readonly priorities: Priority[] = ['urgent', 'high', 'medium', 'low'];
@@ -223,7 +245,30 @@ export class TodayPage {
     };
   });
 
+  /** Any task card has something to show (otherwise one friendly "all clear" card). */
+  protected readonly hasTaskCards = computed(
+    () =>
+      this.overdue().length + this.dueToday().length + this.upcoming().length + this.inProgress().length +
+        this.blocked().length + this.review().length + this.doNext().length + this.heldBack().length >
+      0,
+  );
+  protected readonly hasAnyTasks = computed(() => this.allTasks().some((t) => !t.archivedAt));
+
+  /** One-line summary under the greeting. */
+  protected readonly summary = computed(() => {
+    const parts: string[] = [];
+    const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+    if (this.overdue().length) parts.push(n(this.overdue().length, 'overdue task', 'overdue tasks'));
+    if (this.dueToday().length) parts.push(n(this.dueToday().length, 'task due today', 'tasks due today'));
+    if (this.upcoming().length) parts.push(`${n(this.upcoming().length, 'task', 'tasks')} coming up in the next ${this.fWindow()} days`);
+    if (!parts.length) return this.hasAnyTasks() ? "You're all caught up. Nothing is due soon." : 'Add your first task to plan your day.';
+    const last = parts.pop()!;
+    return `You have ${parts.length ? parts.join(', ') + ' and ' + last : last}.`;
+  });
+
   constructor() {
+    const timer = setInterval(() => this.now.set(new Date()), 60_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
     // Record each missed handoff once in the activity log (same rule as task detail).
     effect(() => {
       const list = this.missedHandoffs();
@@ -248,6 +293,18 @@ export class TodayPage {
     this.store.create('inbox_item', { text, kind: this.captureKind, workType: 'unplanned', capturedAt: new Date().toISOString(), state: 'open' });
     this.captureText = '';
     this.toast.success('Captured to Inbox.');
+  }
+
+  protected async loadSample() {
+    this.loadingDemo.set(true);
+    try {
+      const n = await this.demo.load();
+      this.toast.success(`Sample projects and tasks added (${n} records). Remove them any time in Settings → Data.`);
+    } catch (e) {
+      this.toast.error(`Could not add sample data: ${(e as Error).message}`);
+    } finally {
+      this.loadingDemo.set(false);
+    }
   }
 
   protected clearFilters() {

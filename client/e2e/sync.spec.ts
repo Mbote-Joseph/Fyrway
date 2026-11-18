@@ -1,5 +1,5 @@
 import { Browser, BrowserContext, expect, Page, test } from '@playwright/test';
-import { addItem, openApp } from './helpers';
+import { addItem, openApp, registerOnWelcome, signInOnWelcome } from './helpers';
 
 /**
  * Two browser contexts = two devices against a real Django server.
@@ -31,20 +31,21 @@ async function device(browser: Browser): Promise<{ ctx: BrowserContext; page: Pa
 const uniqueEmail = () => `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.test`;
 const PASSWORD = 'correct-horse-battery-9';
 
+const usernameFor = (email: string) => email.split('@')[0].replace(/[^a-z0-9]/g, '').slice(0, 30);
+
+/** Create an account on the welcome screen; sync turns on for this device's workspace by itself. */
 async function register(page: Page, email: string) {
-  await openApp(page, '/settings/sync');
-  await page.getByRole('tab', { name: 'Create account' }).click();
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Create account' }).click();
+  await registerOnWelcome(page, { email, password: PASSWORD, username: usernameFor(email), firstName: 'Ada' });
+  await expect(page.getByTestId('greeting')).toHaveText(/^Good (morning|afternoon|evening), Ada$/);
+  await page.goto('/#/settings/sync');
   await expect(page.getByText(`Signed in as ${email}.`)).toBeVisible();
+  await expect(page.getByText(/Sync is on for/)).toBeVisible();
 }
 
+/** Sign in with the username; the account's workspace opens on this device by itself. */
 async function signIn(page: Page, email: string) {
-  await openApp(page, '/settings/sync');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await signInOnWelcome(page, usernameFor(email), PASSWORD);
+  await page.goto('/#/settings/sync');
   await expect(page.getByText(`Signed in as ${email}.`)).toBeVisible();
 }
 
@@ -60,6 +61,7 @@ async function syncUp(page: Page) {
 async function addClient(page: Page, name: string) {
   await page.goto('/#/clients');
   await page.getByLabel('Client name').fill(name);
+  await page.getByLabel('Phone', { exact: true }).fill('0712 345 678');
   await page.getByLabel('Default currency').selectOption('USD');
   await page.getByRole('button', { name: 'Add client' }).click();
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
@@ -89,25 +91,21 @@ async function issueNow(page: Page) {
   return (await page.getByRole('heading', { level: 1 }).innerText()).match(/FYR-\d{4}/)?.[0] ?? '';
 }
 
-test('two devices: sign-up, enable sync, pull, offline edits, duplicates, conflicts and server invoice numbers', async ({ browser }) => {
+test('two devices: sign-up, auto sync, pull, offline edits, duplicates, conflicts and server invoice numbers', async ({ browser }) => {
   test.setTimeout(180_000);
   const email = uniqueEmail();
   const A = await device(browser);
   const B = await device(browser);
 
-  // Device A: register, create data locally, then enable sync (existing records upload).
-  await register(A.page, email);
+  // Device A: work locally first, then create an account → existing records upload by themselves.
+  await openApp(A.page, '/clients');
   await addClient(A.page, 'Harbor Co');
   await setBusinessName(A.page);
-  await A.page.goto('/#/settings/sync');
-  await A.page.getByRole('button', { name: 'Enable sync for this workspace' }).click();
-  await expect(A.page.getByText(/Sync is on for/)).toBeVisible();
+  await register(A.page, email);
   await syncUp(A.page);
 
-  // Device B: sign in and open the workspace → data arrives.
+  // Device B: just sign in → the account's workspace opens with A's data.
   await signIn(B.page, email);
-  await B.page.getByText('Open a workspace from your account on this device').click();
-  await B.page.getByRole('button', { name: /Open My work on this device/ }).click();
   await expect(B.page.getByText(/Sync is on for/)).toBeVisible();
   await B.page.goto('/#/clients');
   await expect(B.page.getByRole('link', { name: 'Harbor Co' })).toBeVisible();
@@ -194,9 +192,11 @@ test('two devices: sign-up, enable sync, pull, offline edits, duplicates, confli
   await B.page.goto('/#/invoices');
   await expect(B.page.getByText(n1).first()).toBeVisible();
 
-  // Signing out keeps local data.
+  // Signing out returns to the welcome screen and keeps local data.
   await B.page.goto('/#/settings/sync');
   await B.page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(B.page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await B.page.getByRole('button', { name: 'Continue on this device without an account' }).click();
   await B.page.goto('/#/clients');
   await expect(B.page.getByRole('link', { name: 'Harbor Co' })).toBeVisible();
 
@@ -208,7 +208,6 @@ test('two devices: deleting the account removes it on the server and keeps local
   const email = uniqueEmail();
   const A = await device(browser);
   await register(A.page, email);
-  await A.page.getByRole('button', { name: 'Enable sync for this workspace' }).click();
   await syncUp(A.page);
   await addClient(A.page, 'Kept Locally Ltd');
 
@@ -222,17 +221,18 @@ test('two devices: deleting the account removes it on the server and keeps local
   await del.click();
   await expect(A.page.getByText('Account deleted. Your data stays on this device.')).toBeVisible();
   await expect(A.page.getByRole('link', { name: /Local only/ })).toBeVisible();
-  await expect(A.page.getByRole('tab', { name: 'Sign in' })).toBeVisible();
+  await expect(A.page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
 
   // Local data stays; the account no longer exists on the server.
   await A.page.goto('/#/clients');
   await expect(A.page.getByRole('link', { name: 'Kept Locally Ltd' }).first()).toBeVisible();
   const B = await device(browser);
-  await openApp(B.page, '/settings/sync');
-  await B.page.getByLabel('Email').fill(email);
-  await B.page.getByLabel('Password').fill(PASSWORD);
-  await B.page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(B.page.getByRole('alert')).toBeVisible();
+  await openApp(B.page, '/welcome');
+  const signInForm = B.page.getByRole('form', { name: 'Sign in' });
+  await signInForm.getByLabel('Email or username').fill(email);
+  await signInForm.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await signInForm.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(B.page.getByRole('alert')).toContainText('Invalid email, username or password');
   await A.ctx.close();
   await B.ctx.close();
 });

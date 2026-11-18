@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
 import { StoreService } from '../../core/data/store.service';
 import { AuthService } from '../../core/services/auth.service';
 import { SyncService } from '../../core/services/sync.service';
@@ -40,8 +41,10 @@ export function conflictDiff(c: Pick<SyncConflict, 'local' | 'server'>): FieldDi
 /** Settings → Sync & account. */
 @Component({
   selector: 'fy-sync-settings',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // Long button labels wrap instead of widening the page at large text sizes.
+  styles: `.btn { white-space: normal; text-align: center; padding-block: 6px; max-width: 100%; }`,
   template: `
     <div class="stack-lg">
       <section class="card stack">
@@ -50,6 +53,7 @@ export function conflictDiff(c: Pick<SyncConflict, 'local' | 'server'>): FieldDi
         @if (auth.user(); as u) {
           <p>Signed in as <strong>{{ u.email }}</strong>.</p>
           <div class="row">
+            <a class="btn" routerLink="/settings/account">Edit profile</a>
             <button class="btn" type="button" (click)="signOut()">Sign out</button>
           </div>
           <p class="muted small">Signing out keeps every workspace and all unsynced changes on this device. They upload when you sign in again.</p>
@@ -58,37 +62,25 @@ export function conflictDiff(c: Pick<SyncConflict, 'local' | 'server'>): FieldDi
             <form class="stack" [formGroup]="deleteForm" (ngSubmit)="deleteAccount()" style="max-width: 420px" aria-label="Delete account">
               <p class="small">This permanently deletes <strong>{{ u.email }}</strong> on the sync server, every workspace you own there (records, invoices, attachments) and your memberships in other workspaces. It can't be undone.</p>
               <p class="small">Everything on this device stays: your workspaces keep working locally and you can still export them from Settings → Data.</p>
-              <div class="field"><label for="del-pass">Password</label>
-                <input id="del-pass" class="input" type="password" formControlName="password" autocomplete="current-password" required /></div>
+              @if (u.hasPassword !== false) {
+                <div class="field"><label for="del-pass">Password</label>
+                  <input id="del-pass" class="input" type="password" formControlName="password" autocomplete="current-password" required /></div>
+              }
               <div class="field"><label for="del-confirm">Type DELETE to confirm</label>
                 <input id="del-confirm" class="input mono" formControlName="confirm" autocomplete="off" required /></div>
               @if (deleteError()) { <p class="banner danger" role="alert">{{ deleteError() }}</p> }
               <div class="row">
-                <button class="btn danger" type="submit" [disabled]="auth.busy() || deleteForm.controls.confirm.value !== 'DELETE' || !deleteForm.controls.password.value">Delete account permanently</button>
+                <button class="btn danger" type="submit" [disabled]="auth.busy() || deleteForm.controls.confirm.value !== 'DELETE' || (u.hasPassword !== false && !deleteForm.controls.password.value)">Delete account permanently</button>
               </div>
             </form>
           </details>
         } @else {
-          <div class="tabs" role="tablist" aria-label="Account">
-            <button type="button" role="tab" [attr.aria-selected]="mode() === 'login'" (click)="mode.set('login')">Sign in</button>
-            <button type="button" role="tab" [attr.aria-selected]="mode() === 'register'" (click)="mode.set('register')">Create account</button>
+          <p>Sign in to see your projects, tasks and invoices on every device. Changes made on one device show up on the others.</p>
+          <div class="row">
+            <a class="btn primary" routerLink="/welcome">Sign in</a>
+            <a class="btn" routerLink="/welcome" [queryParams]="{ mode: 'register' }">Create account</a>
           </div>
-          <form class="stack" [formGroup]="form" (ngSubmit)="submit()" style="max-width: 420px">
-            @if (mode() === 'register') {
-              <div class="field"><label for="acc-name">Name</label><input id="acc-name" class="input" formControlName="name" autocomplete="name" /></div>
-            }
-            <div class="field"><label for="acc-email">Email</label><input id="acc-email" class="input" type="email" formControlName="email" autocomplete="email" required /></div>
-            <div class="field">
-              <label for="acc-pass">Password</label>
-              <input id="acc-pass" class="input" type="password" formControlName="password" [attr.autocomplete]="mode() === 'register' ? 'new-password' : 'current-password'" required />
-              @if (mode() === 'register') { <span class="hint">At least 10 characters.</span> }
-            </div>
-            @if (authError()) { <p class="banner danger" role="alert">{{ authError() }}</p> }
-            <div class="row">
-              <button class="btn primary" type="submit" [disabled]="auth.busy() || form.invalid">{{ mode() === 'register' ? 'Create account' : 'Sign in' }}</button>
-            </div>
-          </form>
-          <p class="muted small">Your token is stored in {{ secureDescription }}.</p>
+          <p class="muted small">Your sign-in token is stored in {{ secureDescription }}.</p>
         }
       </section>
 
@@ -101,6 +93,20 @@ export function conflictDiff(c: Pick<SyncConflict, 'local' | 'server'>): FieldDi
           <div class="row">
             <button class="btn primary" type="button" [disabled]="!auth.isSignedIn() || enabling()" (click)="enable()">Enable sync for this workspace</button>
             @if (!auth.isSignedIn()) { <span class="muted small">Sign in first.</span> }
+          </div>
+        }
+        @if (store.workspaces().length > 1) {
+          <div class="stack" role="group" aria-labelledby="ws-list-h">
+            <h3 id="ws-list-h">Workspaces on this device</h3>
+            <ul class="list">
+              @for (w of store.workspaces(); track w.id) {
+                <li class="list-item">
+                  <span class="grow">{{ w.name }} <span class="muted small">({{ w.mode === 'synced' ? 'synced' : 'this device only' }})</span></span>
+                  @if (w.id === store.activeWorkspaceId()) { <span class="chip done">Open</span> }
+                  @else { <button class="btn sm" type="button" (click)="switchTo(w.id)" [attr.aria-label]="'Switch to ' + w.name">Switch</button> }
+                </li>
+              }
+            </ul>
           </div>
         }
         @if (auth.isSignedIn()) {
@@ -207,11 +213,10 @@ export class SyncSettingsPage implements OnInit {
   protected readonly auth = inject(AuthService);
   protected readonly sync = inject(SyncService);
   private readonly toast = inject(ToastService);
+  private readonly router = inject(Router);
   private readonly confirm = inject(ConfirmService);
   protected readonly secureDescription = inject(PLATFORM).secure.description;
 
-  protected readonly mode = signal<'login' | 'register'>('login');
-  protected readonly authError = signal<string | null>(null);
   protected readonly enabling = signal(false);
   protected readonly remote = signal<{ id: string; name: string; role: string | null }[]>([]);
   protected readonly pendingCount = computed(() => this.store.pendingOps());
@@ -230,12 +235,6 @@ export class SyncSettingsPage implements OnInit {
     }
   });
 
-  protected readonly form = inject(FormBuilder).nonNullable.group({
-    name: [''],
-    email: ['', [Validators.required, Validators.email]],
-    password: ['', [Validators.required, Validators.minLength(1)]],
-  });
-
   protected readonly deleteError = signal<string | null>(null);
   protected readonly deleteForm = inject(FormBuilder).nonNullable.group({
     password: ['', [Validators.required]],
@@ -245,10 +244,11 @@ export class SyncSettingsPage implements OnInit {
   protected async deleteAccount() {
     this.deleteError.set(null);
     const { password, confirm } = this.deleteForm.getRawValue();
-    if (confirm !== 'DELETE' || !password) return;
+    if (confirm !== 'DELETE' || (this.auth.user()?.hasPassword !== false && !password)) return;
     try {
       await this.auth.deleteAccount(password);
       this.deleteForm.reset();
+      this.auth.chooseOffline();
       this.toast.success('Account deleted. Your data stays on this device.');
     } catch (e) {
       this.deleteError.set((e as Error).message);
@@ -259,20 +259,6 @@ export class SyncSettingsPage implements OnInit {
     void this.sync.refreshStatus();
   }
 
-  protected async submit() {
-    this.authError.set(null);
-    const { name, email, password } = this.form.getRawValue();
-    try {
-      if (this.mode() === 'register') await this.auth.register(email.trim(), password, name.trim());
-      else await this.auth.login(email.trim(), password);
-      this.form.reset();
-      this.toast.success('Signed in.');
-      void this.sync.syncNow();
-    } catch (e) {
-      this.authError.set((e as Error).message);
-    }
-  }
-
   protected async signOut() {
     const n = this.store.pendingOps();
     if (n > 0) {
@@ -281,6 +267,12 @@ export class SyncSettingsPage implements OnInit {
     }
     await this.auth.logout();
     this.toast.success('Signed out. Your data stays on this device.');
+    await this.router.navigateByUrl('/welcome');
+  }
+
+  protected async switchTo(id: string) {
+    await this.store.setActiveWorkspace(id);
+    this.toast.success(`Switched to ${this.store.workspace()?.name ?? 'workspace'}.`);
   }
 
   protected async enable() {

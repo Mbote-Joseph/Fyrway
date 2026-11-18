@@ -120,8 +120,9 @@ class Invoice(models.Model):
                                    name="invoice_amounts_nonneg"),
             models.CheckConstraint(condition=Q(status="draft") | Q(paid__lte=F("total")), name="invoice_paid_le_total"),
             models.UniqueConstraint(fields=["series", "number"], name="invoice_series_number_unique"),
-            models.UniqueConstraint(fields=["workspace", "number"], condition=Q(number__isnull=False),
-                                    name="invoice_workspace_number_unique"),
+            # Drafts have number NULL; NULLs never collide in a unique index (PostgreSQL and MySQL),
+            # so no partial condition is needed (MySQL/MariaDB can't do partial indexes).
+            models.UniqueConstraint(fields=["workspace", "number"], name="invoice_workspace_number_unique"),
         ]
         indexes = [models.Index(fields=["workspace", "status"], name="invoice_ws_status_idx")]
 

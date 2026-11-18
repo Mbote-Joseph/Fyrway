@@ -1,4 +1,4 @@
-"""Durable job queue on PostgreSQL (no Redis)."""
+"""Durable job queue in the database (PostgreSQL or MySQL/MariaDB; no Redis)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import socket
 from collections.abc import Callable
 from datetime import timedelta
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
 from .models import Job, JobStatus
@@ -56,13 +56,14 @@ def worker_id() -> str:
 
 def claim(worker: str | None = None) -> Job | None:
     now = timezone.now()
+    skip = connection.features.has_select_for_update_skip_locked  # False on MariaDB < 10.6
     with transaction.atomic():
-        job = (Job.objects.select_for_update(skip_locked=True)
+        job = (Job.objects.select_for_update(skip_locked=skip)
                .filter(status=JobStatus.QUEUED, run_after__lte=now)
                .order_by("run_after", "id").first())
         if job is None:
             # Reclaim jobs whose worker died mid-run.
-            job = (Job.objects.select_for_update(skip_locked=True)
+            job = (Job.objects.select_for_update(skip_locked=skip)
                    .filter(status=JobStatus.RUNNING, locked_at__lt=now - LOCK_TIMEOUT)
                    .order_by("locked_at", "id").first())
         if job is None:

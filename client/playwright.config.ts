@@ -16,6 +16,12 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: `http://localhost:${PORT}`,
+    // Tests start in the app as "Continue on this device" (no account). Specs that test the welcome /
+    // sign-in screen reset this with test.use({ storageState: { cookies: [], origins: [] } }).
+    storageState: {
+      cookies: [],
+      origins: [{ origin: `http://localhost:${PORT}`, localStorage: [{ name: 'fyrway.auth.offline', value: '1' }] }],
+    },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

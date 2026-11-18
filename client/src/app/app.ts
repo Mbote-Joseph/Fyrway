@@ -5,6 +5,7 @@ import { filter } from 'rxjs';
 import { StoreService } from './core/data/store.service';
 import { CommandsService } from './core/services/commands.service';
 import { ThemeService } from './core/services/theme.service';
+import { AuthService } from './core/services/auth.service';
 import { PLATFORM } from './core/platform/platform';
 import { QuickAddComponent } from './core/shell/quick-add.component';
 import { DialogHostComponent } from './core/shell/dialog-host.component';
@@ -44,6 +45,7 @@ export class App {
   protected readonly store = inject(StoreService);
   protected readonly commands = inject(CommandsService);
   protected readonly theme = inject(ThemeService);
+  protected readonly auth = inject(AuthService);
   private readonly platform = inject(PLATFORM);
   private readonly router = inject(Router);
   private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
@@ -52,6 +54,14 @@ export class App {
   protected readonly tabs = NAV.filter((n) => TABS.includes(n.path));
   protected readonly moreItems = NAV.filter((n) => !TABS.includes(n.path));
   protected readonly moreOpen = signal(false);
+  /** Full-screen account pages render without the app chrome. */
+  protected readonly bare = signal(isBareUrl(globalThis.location?.hash?.replace(/^#/, '') ?? ''));
+  protected readonly initials = computed(() => {
+    const u = this.auth.user();
+    const n = (u?.name || u?.username || u?.email || '').trim();
+    const parts = n.split(/[\s@._]+/).filter(Boolean);
+    return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[1][0] : '')).toUpperCase() || '?';
+  });
   protected readonly isMac = this.platform.kind === 'electron' || /Mac/.test(globalThis.navigator?.platform ?? '');
   protected query = '';
 
@@ -73,7 +83,10 @@ export class App {
         } else void this.router.navigateByUrl('/search');
       }
     });
-    this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => this.moreOpen.set(false));
+    this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e) => {
+      this.moreOpen.set(false);
+      this.bare.set(isBareUrl((e as NavigationEnd).urlAfterRedirects));
+    });
     // Deep links from notifications / fyrway:// URLs.
     this.platform.onDeepLink((path) => void this.router.navigateByUrl(path));
     // macOS menu commands (Electron preload).
@@ -94,4 +107,8 @@ export class App {
   protected toggleTheme() {
     this.theme.set(this.theme.effective() === 'dark' ? 'light' : 'dark');
   }
+}
+
+function isBareUrl(url: string): boolean {
+  return /^\/(welcome|auth\/)/.test(url);
 }

@@ -6,6 +6,7 @@ const SECTIONS = [
   { path: 'workspace', label: 'Workspace' },
   { path: 'invoicing', label: 'Invoicing' },
   { path: 'reminders', label: 'Reminders' },
+  { path: 'account', label: 'Account' },
   { path: 'sync', label: 'Sync & account' },
   { path: 'data', label: 'Data' },
   { path: 'trash', label: 'Trash' },

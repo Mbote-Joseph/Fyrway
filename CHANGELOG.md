@@ -16,4 +16,6 @@ First complete build. It is not published yet; see the release status in the REA
 - OS-scheduled reminders on iOS (local notifications, plus AlarmKit on iOS 26 and later), Android (channels, exact alarms with an inexact fallback, restored after reboot) and Mac (a native helper that delivers with the app quit).
 - Invoicing in USD, AED and KES with exact decimal arithmetic. Per-issuer atomic numbering, idempotent issue and payment actions, and no double billing.
 - Opt-in sync to the Django 5.2 LTS server, with outbox, idempotency keys, cursors, tombstones and explicit conflict resolution.
+- Accounts: a welcome screen to sign in or create an account (first and last name, username, email, phone, password) or continue on the device. Sign in with an email or username, or with Google (server-side OAuth with a PKCE-bound one-time code). Signing in syncs automatically: a new device downloads the account's workspace; the first device uploads its own. Settings → Account edits the profile and password and signs out other devices.
+- Today greets you ("Good morning/afternoon/evening, Name") with a one-line summary, shows a task card only when it has tasks, and offers sample tasks on a fresh workspace.
 - Electron arm64 Mac app with a sandboxed renderer and validated IPC. Capacitor iOS and Android apps.

@@ -12,7 +12,7 @@
 .brand img { height: 30px; width: auto; }
 .add-btn { width: 100%; justify-content: flex-start; }
 .add-btn .kbd { margin-left: auto; }
-.kbd { font-family: var(--fyr-font-numeric); font-size: 0.6875rem; padding: 1px 6px; border-radius: 6px; border: 1px solid currentColor; opacity: 0.7; }
+.kbd { font-family: var(--fyr-font-numeric); font-size: 0.6875rem; padding: 1px 6px; border-radius: 6px; border: 1px solid currentColor; }
 .nav-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .nav-list a {
   display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px;
@@ -39,7 +39,18 @@
   border: 1px solid var(--fyr-border); border-radius: 999px; background: var(--fyr-surface); color: var(--fyr-text-muted); }
 .search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fyr-text); font: inherit; outline: none; }
 .search:focus-within { outline: 2px solid var(--fyr-focus); }
+/* Large text: the search field shrinks; the icon buttons beside it stay on screen. */
+.search { min-width: 0; }
+.topbar > *:not(.search) { flex-shrink: 0; }
 main { flex: 1; outline: none; }
+.shell.bare { grid-template-columns: minmax(0, 1fr); }
+.me { display: flex; align-items: center; gap: 10px; padding: 6px; margin: 0 -6px 6px; border-radius: 10px; color: var(--fyr-text); text-decoration: none; min-width: 0; }
+.me:hover { background: color-mix(in srgb, var(--fyr-surface) 60%, transparent); }
+.me-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.me-text strong { font-size: 0.8125rem; }
+.avatar { flex: none; width: 34px; height: 34px; border-radius: 50%; object-fit: cover; }
+.avatar.initials { display: grid; place-items: center; background: linear-gradient(135deg, var(--fyr-brand-accent), var(--fyr-brand-highlight)); color: #211725; font: 800 0.75rem var(--fyr-font); }
+.signin { margin-bottom: 6px; justify-content: center; }
 .fab, .tabbar, .sheet, .sheet-backdrop { display: none; }
 
 @media (max-width: 900px) {
@@ -49,7 +60,7 @@ main { flex: 1; outline: none; }
   .hide-mobile { display: none; }
   .search { height: 40px; }
   .tabbar {
-    display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; z-index: 60; left: 0; right: 0; bottom: 0;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; z-index: 60; left: 0; right: 0; bottom: 0;
     height: calc(var(--fyr-tabbar-height) + var(--safe-bottom)); padding-bottom: var(--safe-bottom);
     background: var(--fyr-surface); border-top: 1px solid var(--fyr-border);
   }
@@ -57,6 +68,9 @@ main { flex: 1; outline: none; }
     position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
     color: var(--fyr-text-muted); text-decoration: none; font: 600 0.6875rem var(--fyr-font); background: none; border: 0; min-height: 44px;
   }
+  /* Labels are capped like iOS tab bars so 200% text still fits the fixed-height bar. */
+  .tabbar a, .tabbar button { min-width: 0; font-size: clamp(11px, 0.6875rem, 13px); }
+  .tabbar a > span:not(.badge), .tabbar button > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tabbar a.active { color: var(--fyr-action); }
   .tabbar .badge { position: absolute; top: 6px; left: calc(50% + 6px); margin: 0; }
   .fab {

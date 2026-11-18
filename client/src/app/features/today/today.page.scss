@@ -28,3 +28,32 @@ a.answer { color: var(--fyr-action); }
 
 .attention { border-left: 4px solid var(--fyr-due-soon); }
 .attn-item { align-items: flex-start; flex-wrap: nowrap; gap: 8px; padding: 6px 0; }
+
+/* Greeting hero */
+.hero {
+  position: relative; overflow: hidden; isolation: isolate;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: var(--fyr-space-16); flex-wrap: wrap;
+  margin-bottom: var(--fyr-space-24); padding: var(--fyr-space-24) var(--fyr-space-24) var(--fyr-space-24);
+  border-radius: var(--fyr-radius-20); border: 1px solid var(--fyr-border);
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--fyr-brand-highlight) 30%, transparent), transparent 55%),
+    radial-gradient(90% 120% at 0% 100%, color-mix(in srgb, var(--fyr-brand-accent) 18%, transparent), transparent 60%),
+    var(--fyr-surface);
+}
+.hero h1 { margin: 2px 0 6px; font-size: clamp(1.75rem, 3.2vw, 2.25rem); letter-spacing: -0.02em; }
+.summary { margin: 0; color: var(--fyr-text-muted); font-size: 0.9375rem; max-width: 60ch; }
+.hero-actions { display: flex; gap: var(--fyr-space-8); flex-wrap: wrap; }
+@media (max-width: 600px) {
+  .hero { padding: var(--fyr-space-16); }
+  .hero-actions .btn.primary { display: none; } /* the floating + button covers it on phones */
+}
+
+/* Nothing to show yet */
+.all-clear { text-align: center; padding: var(--fyr-space-32) var(--fyr-space-24); display: flex; flex-direction: column; align-items: center; }
+.all-clear h2 { font-size: 1.25rem; margin-bottom: 6px; }
+.all-clear p { max-width: 46ch; }
+.clear-art {
+  width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; margin-bottom: var(--fyr-space-12);
+  background: var(--fyr-complete-bg); color: var(--fyr-complete);
+}
+.row.center { justify-content: center; }

@@ -1,0 +1,172 @@
+<div class="welcome">
+  <aside class="brand-panel" aria-hidden="false">
+    <div class="glow g1" aria-hidden="true"></div>
+    <div class="glow g2" aria-hidden="true"></div>
+    <img class="logo" src="brand/Fyrway_Horizontal_Dark.svg" alt="Fyrway" height="34" />
+    <div class="pitch">
+      <h1>Keep work moving.</h1>
+      <p class="lead">Projects, tasks, notes and invoices in one calm workspace that follows you to every device.</p>
+      <ul class="perks">
+        <li><span class="perk-icon"><fy-icon name="sync" [size]="18" /></span>
+          <div><strong>Same work everywhere</strong><span>Sign in on your Mac, iPhone and Android. Changes sync in seconds.</span></div></li>
+        <li><span class="perk-icon"><fy-icon name="cloudOff" [size]="18" /></span>
+          <div><strong>Works offline</strong><span>Everything is saved on the device first and uploads when you're back online.</span></div></li>
+        <li><span class="perk-icon"><fy-icon name="today" [size]="18" /></span>
+          <div><strong>Know what's next</strong><span>Your day at a glance: what's due, what's blocked and what to do now.</span></div></li>
+      </ul>
+    </div>
+    <p class="fine">© {{ year }} Fyrway</p>
+  </aside>
+
+  <section class="form-panel">
+    <div class="form-card" [attr.aria-busy]="working() ? 'true' : null">
+      <img class="mobile-logo" [src]="theme.effective() === 'dark' ? 'brand/Fyrway_Horizontal_Dark.svg' : 'brand/Fyrway_Horizontal_Light.svg'" alt="Fyrway" height="30" />
+
+      <header class="form-head">
+        <h2>{{ mode() === 'login' ? 'Welcome back' : 'Create your account' }}</h2>
+        <p class="muted">{{ mode() === 'login' ? 'Sign in to pick up where you left off.' : 'One account for all your devices. It takes a minute.' }}</p>
+      </header>
+
+      <div class="segmented" role="tablist" aria-label="Account">
+        <button type="button" role="tab" [attr.aria-selected]="mode() === 'login'" (click)="setMode('login')">Sign in</button>
+        <button type="button" role="tab" [attr.aria-selected]="mode() === 'register'" (click)="setMode('register')">Create account</button>
+        <span class="thumb" [class.right]="mode() === 'register'" aria-hidden="true"></span>
+      </div>
+
+      @if (!serverReady) {
+        <p class="banner info" role="status"><fy-icon name="info" [size]="18" />
+          <span>Accounts are not connected in this build yet. You can use Fyrway on this device now and sign in once the server is online.</span></p>
+      }
+
+      <button type="button" class="btn google" (click)="google()" [disabled]="!!working() || !serverReady"
+              [attr.title]="serverReady && !googleEnabled() ? 'Google sign-in is not set up on the server yet' : null">
+        <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+          <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/>
+          <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+          <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+          <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/>
+        </svg>
+        <span>{{ working() === 'google' ? 'Opening Google…' : 'Continue with Google' }}</span>
+      </button>
+
+      <div class="divider" role="separator"><span>or {{ mode() === 'login' ? 'sign in' : 'sign up' }} with email</span></div>
+
+      @if (error()) { <p class="banner danger" role="alert"><fy-icon name="warning" [size]="18" /><span>{{ error() }}</span></p> }
+
+      @if (mode() === 'login') {
+        <form class="auth-form" [formGroup]="loginForm" (ngSubmit)="submitLogin()" novalidate aria-label="Sign in">
+          <div class="field">
+            <label for="li-id">Email or username</label>
+            <input id="li-id" class="input lg" formControlName="identifier" autocomplete="username" autocapitalize="none" spellcheck="false"
+                   placeholder="you@example.com or yourname" [attr.aria-invalid]="!!fieldError('login', 'identifier')" />
+            @if (fieldError('login', 'identifier'); as m) { <span class="error">{{ m }}</span> }
+          </div>
+          <div class="field">
+            <label for="li-pass">Password</label>
+            <div class="pw">
+              <input id="li-pass" class="input lg" [type]="showPassword() ? 'text' : 'password'" formControlName="password" autocomplete="current-password"
+                     [attr.aria-invalid]="!!fieldError('login', 'password')" />
+              <button type="button" class="pw-toggle" (click)="showPassword.set(!showPassword())" [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'" [attr.aria-pressed]="showPassword()">
+                @if (showPassword()) {
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                } @else {
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                }
+              </button>
+            </div>
+            @if (fieldError('login', 'password'); as m) { <span class="error">{{ m }}</span> }
+          </div>
+          <button class="btn primary lg block" type="submit" [disabled]="!!working() || !serverReady">
+            @if (working() === 'form' || working() === 'connecting') { <span class="spinner" aria-hidden="true"></span> }
+            {{ working() === 'connecting' ? 'Syncing your workspace…' : working() === 'form' ? 'Signing in…' : 'Sign in' }}
+          </button>
+          <p class="switch small muted">New to Fyrway? <button type="button" class="link" (click)="setMode('register')">Create an account</button></p>
+        </form>
+      } @else {
+        <form class="auth-form" [formGroup]="registerForm" (ngSubmit)="submitRegister()" novalidate aria-label="Create account">
+          <div class="two">
+            <div class="field">
+              <label for="rg-first">First name</label>
+              <input id="rg-first" class="input lg" formControlName="firstName" autocomplete="given-name" [attr.aria-invalid]="!!fieldError('register', 'firstName')" />
+              @if (fieldError('register', 'firstName'); as m) { <span class="error">{{ m }}</span> }
+            </div>
+            <div class="field">
+              <label for="rg-last">Last name</label>
+              <input id="rg-last" class="input lg" formControlName="lastName" autocomplete="family-name" [attr.aria-invalid]="!!fieldError('register', 'lastName')" />
+              @if (fieldError('register', 'lastName'); as m) { <span class="error">{{ m }}</span> }
+            </div>
+          </div>
+          <div class="field">
+            <label for="rg-email">Email</label>
+            <input id="rg-email" class="input lg" type="email" formControlName="email" autocomplete="email" autocapitalize="none" spellcheck="false"
+                   placeholder="you@example.com" [attr.aria-invalid]="!!fieldError('register', 'email')" />
+            @if (fieldError('register', 'email'); as m) { <span class="error">{{ m }}</span> }
+          </div>
+          <div class="field">
+            <label for="rg-user">Username</label>
+            <div class="prefixed">
+              <span class="prefix" aria-hidden="true">&#64;</span>
+              <input id="rg-user" class="input lg" formControlName="username" autocomplete="username" autocapitalize="none" spellcheck="false"
+                     placeholder="yourname" aria-describedby="rg-user-hint" [attr.aria-invalid]="!!fieldError('register', 'username') || usernameState() === 'taken'" />
+              <span class="status" [class]="'status ' + usernameState()" aria-hidden="true">
+                @switch (usernameState()) {
+                  @case ('checking') { <span class="spinner sm"></span> }
+                  @case ('available') { <fy-icon name="check" [size]="16" /> }
+                  @case ('taken') { <fy-icon name="close" [size]="16" /> }
+                }
+              </span>
+            </div>
+            @if (fieldError('register', 'username'); as m) { <span class="error">{{ m }}</span> }
+            @else {
+              <span id="rg-user-hint" class="hint" role="status" [class.ok]="usernameState() === 'available'" [class.bad]="usernameState() === 'taken'">
+                @switch (usernameState()) {
+                  @case ('available') { &#64;{{ registerForm.controls.username.value }} is available. }
+                  @case ('taken') { This username is taken. Try another. }
+                  @case ('invalid') { 3–30 lowercase letters, numbers, dots or underscores. }
+                  @default { You can sign in with this instead of your email. }
+                }
+              </span>
+            }
+          </div>
+          <div class="field">
+            <label for="rg-phone">Phone number</label>
+            <input id="rg-phone" class="input lg" type="tel" inputmode="tel" formControlName="phone" autocomplete="tel" placeholder="+254 712 345 678"
+                   [attr.aria-invalid]="!!fieldError('register', 'phone')" />
+            @if (fieldError('register', 'phone'); as m) { <span class="error">{{ m }}</span> } @else { <span class="hint">Include your country code.</span> }
+          </div>
+          <div class="field">
+            <label for="rg-pass">Password</label>
+            <div class="pw">
+              <input id="rg-pass" class="input lg" [type]="showPassword() ? 'text' : 'password'" formControlName="password" autocomplete="new-password"
+                     aria-describedby="rg-pass-meter" [attr.aria-invalid]="!!fieldError('register', 'password')" />
+              <button type="button" class="pw-toggle" (click)="showPassword.set(!showPassword())" [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'" [attr.aria-pressed]="showPassword()">
+                @if (showPassword()) {
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                } @else {
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                }
+              </button>
+            </div>
+            <div id="rg-pass-meter" class="meter" [attr.data-score]="strength()">
+              <span></span><span></span><span></span><span></span>
+              <em class="small">{{ registerForm.controls.password.value ? strengthLabel() : 'At least 10 characters' }}</em>
+            </div>
+            @if (fieldError('register', 'password'); as m) { <span class="error">{{ m }}</span> }
+          </div>
+          <button class="btn primary lg block" type="submit" [disabled]="!!working() || !serverReady">
+            @if (working() === 'form' || working() === 'connecting') { <span class="spinner" aria-hidden="true"></span> }
+            {{ working() === 'connecting' ? 'Setting up your workspace…' : working() === 'form' ? 'Creating account…' : 'Create account' }}
+          </button>
+          <p class="switch small muted">Already have an account? <button type="button" class="link" (click)="setMode('login')">Sign in</button></p>
+        </form>
+      }
+
+      <div class="offline">
+        <button type="button" class="btn ghost block" (click)="continueOffline()" [disabled]="!!working()">
+          <fy-icon name="cloudOff" [size]="18" /> Continue on this device without an account
+        </button>
+        <p class="small muted">Your work stays on this device. Sign in any time from Settings → Sync &amp; account.</p>
+      </div>
+    </div>
+  </section>
+</div>

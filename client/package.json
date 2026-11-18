@@ -10,6 +10,7 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "typecheck": "ng build --configuration development",
+    "set-api-url": "node scripts/set-api-url.mjs",
     "lint": "eslint src e2e"
   },
   "prettier": {
