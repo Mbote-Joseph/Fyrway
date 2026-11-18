@@ -1,0 +1,207 @@
+@if (quote(); as q) {
+  <div class="page">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow"><a routerLink="/invoices/quotes">Quotes</a></p>
+        <h1><span class="mono">{{ q.number }}</span> <span class="chip" [class]="'chip ' + statusUi[display()].cls" data-testid="quote-status">{{ statusUi[display()].label }}</span></h1>
+        <p class="muted" style="margin: 4px 0 0">{{ client()?.name ?? 'Unknown client' }}@if (project(); as p) { · {{ p.name }} } · <span class="mono">{{ q.currency }}</span></p>
+      </div>
+      <div class="row">
+        @if (waEnabled() && q.lines.length) { <button class="btn wa" (click)="whatsapp()"><fy-icon name="whatsapp" /> Send on WhatsApp</button> }
+        <button class="btn" (click)="showPreview.set(!showPreview())" [attr.aria-pressed]="showPreview()">{{ showPreview() ? 'Hide preview' : 'Preview' }}</button>
+        <button class="btn" (click)="downloadPdf()"><fy-icon name="download" /> PDF</button>
+        <button class="btn" (click)="print()"><fy-icon name="print" /> Print</button>
+        <button class="btn ghost" (click)="duplicate()">Duplicate</button>
+        @if (q.status !== 'invoiced') { <button class="btn danger" (click)="remove()"><fy-icon name="trash" /> Delete</button> }
+      </div>
+    </header>
+
+    <section class="card" aria-labelledby="flow-h" style="margin-bottom: 16px">
+      <h2 id="flow-h" class="sr-only">Next steps</h2>
+      <div class="flow">
+        @switch (q.status) {
+          @case ('draft') {
+            <span class="muted">Add items, then send it to {{ client()?.name ?? 'the client' }}.</span>
+            <button class="btn" (click)="setStatus('sent')" [disabled]="!q.lines.length">Mark as sent</button>
+            <button class="btn primary" (click)="setStatus('accepted')" [disabled]="!q.lines.length"><fy-icon name="check" /> Client accepted</button>
+          }
+          @case ('sent') {
+            <span class="muted">Waiting for {{ client()?.name ?? 'the client' }}@if (q.validUntil) { · valid until {{ date(q.validUntil) }} }.</span>
+            <button class="btn primary" (click)="setStatus('accepted')"><fy-icon name="check" /> Client accepted</button>
+            <button class="btn" (click)="setStatus('declined')">Client declined</button>
+          }
+          @case ('declined') {
+            <span class="muted">Declined{{ q.declinedAt ? ' on ' + date(q.declinedAt.slice(0, 10)) : '' }}.</span>
+            <button class="btn" (click)="setStatus('draft')">Reopen as draft</button>
+          }
+          @case ('accepted') {
+            <span><strong>Accepted</strong>{{ q.acceptedAt ? ' on ' + date(q.acceptedAt.slice(0, 10)) : '' }}.</span>
+            @if (deposit() && !depositInvoice()) {
+              <button class="btn" (click)="requestDeposit()">Request deposit ({{ m(deposit()!, q.currency) }})</button>
+            }
+            <button class="btn primary" (click)="convert()"><fy-icon name="invoices" /> Create invoice</button>
+            <button class="btn ghost" (click)="setStatus('draft')">Reopen for changes</button>
+          }
+          @case ('invoiced') {
+            <span><strong>Invoiced.</strong></span>
+          }
+        }
+      </div>
+      @if (depositInvoice() || finalInvoice()) {
+        <ul class="list" aria-label="Invoices from this quote" style="margin-top: 8px">
+          @if (depositInvoice(); as d) {
+            <li class="list-item"><span class="grow">Deposit invoice</span><a class="mono" [routerLink]="['/invoices', d.id]">{{ label(d) }}</a>
+              <span class="chip" [class]="'chip ' + chip(d.status)">{{ d.status === 'draft' ? 'Draft' : d.status === 'paid' ? 'Paid' : d.status === 'partially_paid' ? 'Partly paid' : d.status === 'void' ? 'Void' : 'Issued' }}</span></li>
+          }
+          @if (finalInvoice(); as f) {
+            <li class="list-item"><span class="grow">Invoice</span><a class="mono" [routerLink]="['/invoices', f.id]">{{ label(f) }}</a>
+              <span class="chip" [class]="'chip ' + chip(f.status)">{{ f.status === 'draft' ? 'Draft' : f.status === 'paid' ? 'Paid' : f.status === 'partially_paid' ? 'Partly paid' : f.status === 'void' ? 'Void' : 'Issued' }}</span></li>
+          }
+        </ul>
+      }
+    </section>
+
+    @if (showPreview()) {
+      <section class="card" aria-label="Quote preview" style="margin-bottom: 16px">
+        <iframe class="preview" title="Quote preview" sandbox="" [srcdoc]="previewSrc()"></iframe>
+      </section>
+    }
+
+    <div class="stack-lg">
+      <section class="card" aria-labelledby="q-det-h">
+        <h2 id="q-det-h">Details</h2>
+        <fieldset [disabled]="!editable()" style="border: 0; padding: 0; margin: 0">
+          <div class="grid-3">
+            <div class="field">
+              <label for="q-client">Client</label>
+              <fy-combobox inputId="q-client" [options]="clientOpts()" [value]="q.clientId" (valueChange)="setClient($event)" placeholder="Type a name or phone number" />
+            </div>
+            <div class="field">
+              <label for="q-project">Project (optional)</label>
+              <select id="q-project" class="select" (change)="patch({ projectId: $any($event.target).value || null })">
+                <option value="" [selected]="!q.projectId">No project</option>
+                @for (p of projects(); track p.id) { <option [value]="p.id" [selected]="p.id === q.projectId">{{ p.name }}</option> }
+              </select>
+            </div>
+            <div class="field">
+              <label for="q-cur">Currency</label>
+              <select id="q-cur" class="select" (change)="setCurrency($any($event.target).value)">
+                @for (c of currencies; track c) { <option [value]="c" [selected]="c === q.currency">{{ c }}</option> }
+              </select>
+            </div>
+            <div class="field">
+              <label for="q-date">Date</label>
+              <input id="q-date" class="input mono" type="date" [value]="q.issueDate" (change)="patch({ issueDate: $any($event.target).value || today })" />
+            </div>
+            <div class="field">
+              <label for="q-valid">Valid until</label>
+              <input id="q-valid" class="input mono" type="date" [value]="q.validUntil ?? ''" (change)="patch({ validUntil: $any($event.target).value || null })" />
+            </div>
+            <div class="field">
+              <label for="q-attn">Contact person (optional)</label>
+              <select id="q-attn" class="select" (change)="setAttention($any($event.target).value)">
+                <option value="" [selected]="!q.attention">No contact person</option>
+                @for (p of contacts(); track p.id) { <option [value]="p.id" [selected]="q.attention?.name === p.name">{{ p.label }}</option> }
+              </select>
+            </div>
+          </div>
+        </fieldset>
+      </section>
+
+      <section class="card" aria-labelledby="q-lines-h">
+        <h2 id="q-lines-h">Items</h2>
+        @if (q.lines.length === 0) {
+          <fy-empty icon="invoices" title="No items yet" message="Add what you will deliver: a title, quantity and price for each item." />
+        } @else {
+          <div class="table-wrap">
+            <table class="table lines" aria-label="Quote items">
+              <thead><tr><th>Title</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Discount %</th><th class="num">Amount</th>@if (editable()) { <th><span class="sr-only">Actions</span></th> }</tr></thead>
+              <tbody>
+                @for (l of q.lines; track l.id; let i = $index; let last = $last) {
+                  <tr>
+                    @if (editable()) {
+                      <td><input class="input desc" [attr.aria-label]="'Item ' + (i + 1) + ' title'" [value]="l.description" (change)="patchLine(l, { description: $any($event.target).value })" /></td>
+                      <td><input class="input mono qty" inputmode="decimal" [attr.aria-label]="'Item ' + (i + 1) + ' quantity'" [value]="l.quantity" (change)="patchLine(l, { quantity: $any($event.target).value.trim() || '1' })" /></td>
+                      <td><input class="input mono" inputmode="decimal" [attr.aria-label]="'Item ' + (i + 1) + ' price'" [attr.aria-invalid]="!valid(l.unitRate)" [value]="l.unitRate" (change)="patchLine(l, { unitRate: $any($event.target).value.trim() })" /></td>
+                      <td><input class="input mono" inputmode="decimal" [attr.aria-label]="'Item ' + (i + 1) + ' discount percent'" [value]="l.discountPercent" (change)="patchLine(l, { discountPercent: $any($event.target).value.trim() || '0' })" /></td>
+                      <td class="num mono">{{ m(amount(l), q.currency) }}</td>
+                      <td><div class="row" style="flex-wrap: nowrap">
+                        <button class="btn icon sm ghost" (click)="move(l, -1)" [disabled]="i === 0" [attr.aria-label]="'Move item ' + (i + 1) + ' up'"><fy-icon name="arrowUp" /></button>
+                        <button class="btn icon sm ghost" (click)="move(l, 1)" [disabled]="last" [attr.aria-label]="'Move item ' + (i + 1) + ' down'"><fy-icon name="arrowDown" /></button>
+                        <button class="btn icon sm ghost" (click)="removeLine(l)" [attr.aria-label]="'Remove item ' + (i + 1)"><fy-icon name="trash" /></button>
+                      </div></td>
+                    } @else {
+                      <td>{{ l.description }}</td><td class="num mono">{{ l.quantity }}</td><td class="num mono">{{ m(l.unitRate, q.currency) }}</td>
+                      <td class="num mono">{{ l.discountPercent !== '0' ? l.discountPercent + '%' : '' }}</td><td class="num mono">{{ m(amount(l), q.currency) }}</td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        @if (editable()) {
+          <form class="add-item" aria-label="Add quote item" (submit)="$event.preventDefault(); addItem()">
+            <div class="field title-field"><label for="qi-title">Item title</label>
+              <input id="qi-title" name="t" class="input" placeholder="e.g. Logo design" [value]="itemTitle()" (input)="itemTitle.set($any($event.target).value)" /></div>
+            <div class="field"><label for="qi-qty">Qty</label>
+              <input id="qi-qty" name="q" class="input mono" inputmode="decimal" [value]="itemQty()" (input)="itemQty.set($any($event.target).value)" /></div>
+            <div class="field"><label for="qi-price">Price ({{ q.currency }})</label>
+              <input id="qi-price" name="p" class="input mono" inputmode="decimal" placeholder="0.00" [value]="itemPrice()" (input)="itemPrice.set($any($event.target).value)" /></div>
+            <div class="field"><label for="qi-disc">Discount %</label>
+              <input id="qi-disc" name="d" class="input mono" inputmode="decimal" placeholder="0" [value]="itemDiscount()" (input)="itemDiscount.set($any($event.target).value)" /></div>
+            <div class="amount mono" aria-live="polite"><span class="muted small">Amount</span><br /><strong>{{ m(itemAmount(), q.currency) }}</strong></div>
+            <button type="submit" class="btn" [disabled]="!itemValid()"><fy-icon name="plus" /> Add item</button>
+          </form>
+        }
+      </section>
+
+      <div class="grid-2">
+        <section class="card stack" aria-labelledby="q-terms-h">
+          <h2 id="q-terms-h">Deposit, tax and terms</h2>
+          <fieldset [disabled]="!editable()" style="border: 0; padding: 0; margin: 0" class="stack">
+            <div class="grid-3">
+              <div class="field"><label for="q-dep">Deposit to start %</label>
+                <input id="q-dep" class="input mono" inputmode="decimal" placeholder="0" [value]="q.depositPercent" (change)="patch({ depositPercent: $any($event.target).value.trim() || '0' })" /></div>
+              <div class="field"><label for="q-disc">Quote discount %</label>
+                <input id="q-disc" class="input mono" inputmode="decimal" [value]="q.discountPercent" (change)="patch({ discountPercent: $any($event.target).value.trim() || '0' })" /></div>
+              <div class="field"><label for="q-tax">Tax rate %</label>
+                <input id="q-tax" class="input mono" inputmode="decimal" [value]="q.taxRate" (change)="patch({ taxRate: $any($event.target).value.trim() || '0' })" /></div>
+            </div>
+            <div class="field"><label for="q-taxl">Tax label</label>
+              <input id="q-taxl" class="input" [value]="q.taxLabel" (change)="patch({ taxLabel: $any($event.target).value })" /></div>
+            <div class="field"><label for="q-scope">Scope and terms</label>
+              <textarea id="q-scope" class="textarea" rows="4" [value]="q.terms" (change)="patch({ terms: $any($event.target).value })" placeholder="What's included, timeline, number of revisions…"></textarea></div>
+          </fieldset>
+          <div class="field"><label for="q-notes">Notes</label>
+            <textarea id="q-notes" class="textarea" rows="2" [value]="q.notes" (change)="patch({ notes: $any($event.target).value })"></textarea></div>
+        </section>
+
+        <section class="card" aria-labelledby="q-tot-h">
+          <h2 id="q-tot-h">Totals</h2>
+          @if (totals(); as t) {
+            <div class="totals mono" aria-live="polite" data-testid="quote-totals">
+              <div><span>Subtotal</span><span>{{ m(t.subtotal, q.currency) }}</span></div>
+              <div><span>Discount</span><span>-{{ m(t.discount, q.currency) }}</span></div>
+              <div><span>{{ q.taxLabel || 'Tax' }}</span><span>{{ m(t.tax, q.currency) }}</span></div>
+              <div class="grand"><span>Total</span><span data-testid="quote-total">{{ m(t.total, q.currency) }}</span></div>
+              @if (deposit(); as d) { <div class="dep"><span>Deposit to start ({{ q.depositPercent }}%)</span><span data-testid="quote-deposit">{{ m(d, q.currency) }}</span></div> }
+            </div>
+          }
+        </section>
+      </div>
+
+      <section class="card" aria-labelledby="q-hist-h">
+        <h2 id="q-hist-h">History</h2>
+        <fy-activity [entityId]="q.id" />
+      </section>
+    </div>
+  </div>
+} @else {
+  <div class="page">
+    <fy-empty icon="invoices" title="Quote not found" message="It may have been deleted. Check the Trash in Settings.">
+      <a class="btn" routerLink="/invoices/quotes">Back to quotes</a>
+    </fy-empty>
+  </div>
+}
+<fy-whatsapp-dialog />

@@ -61,7 +61,7 @@ export class InvoiceMessagesService {
     const s = whatsappSettings(ws?.issuer);
     const t = this.totals(inv);
     const issuer = inv.issuerSnapshot ?? ws?.issuer;
-    const template = kind === 'invoice' ? s.invoiceTemplate : kind === 'reminder' ? s.reminderTemplate : s.receiptTemplate;
+    const template = kind === 'invoice' ? s.invoiceTemplate : kind === 'reminder' ? s.reminderTemplate : kind === 'quote' ? s.quoteTemplate : s.receiptTemplate;
     return renderMessage(template, {
       clientName: inv.clientSnapshot?.name ?? this.store.get('client', inv.clientId)?.name ?? 'there',
       contactName: inv.attention?.name ?? null,

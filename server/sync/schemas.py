@@ -324,6 +324,14 @@ SCHEMAS: dict[str, dict] = {
         "skillIds": "list", "projectId": "uuid?", "targetDate": "date?", "criteria": "list", "resources": "list",
         "reflection": "str", "achievedAt": "datetime?", "taskIds": "list",
     },
+    "quote": {
+        "number": "str", "clientId": "uuid", "projectId": "uuid?", "currency": E(*CURRENCIES),
+        "status": E("draft", "sent", "accepted", "declined", "invoiced"), "issueDate": "date", "validUntil": "date?",
+        "lines": "list", "discountPercent": "percent", "taxRate": "percent", "taxLabel": "str", "notes": "str",
+        "terms": "str",
+        "paymentMethods": "list?", "attention": "dict?", "depositPercent": "percent", "depositInvoiceId": "uuid?",
+        "invoiceId": "uuid?", "sentAt": "datetime?", "acceptedAt": "datetime?", "declinedAt": "datetime?",
+    },
     "project_template": {
         "name": "str", "type": E(*PROJECT_TYPES), "description": "str", "phases": "list", "builtIn": "bool",
     },
@@ -445,6 +453,17 @@ def validate_document(entity: str, doc, record_id: str, workspace_id: str) -> No
         if att is not None:
             validate_fields(att, {"name": "str", "role": "str?", "phone": "str?", "email": "str?"}, "attention.")
             _phone(att.get("phone"), "attention.phone")
+    elif entity == "quote":
+        _payment_methods(doc, "paymentMethods")
+        lines = _objects(doc, "lines")
+        if len(lines) > 500:
+            raise DocumentInvalid("lines has too many entries")
+        for i, ln in enumerate(lines):
+            validate_fields(ln, {"id": "str", "description": "str", "quantity": "signed_decimal", "unitRate": "decimal",
+                                 "discountPercent": "percent"}, f"lines[{i}].")
+        from billing.self_client import is_self_client  # local import: billing depends on sync
+        if is_self_client(doc["workspaceId"], doc["clientId"]):
+            raise DocumentInvalid("quotes can't be addressed to your own work (Me)")
     elif entity == "skill":
         for i, e in enumerate(_objects(doc, "log")):
             validate_fields(e, {

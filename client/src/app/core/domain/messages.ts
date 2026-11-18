@@ -5,7 +5,7 @@
 import type { CurrencyCode, IssuerDetails } from '../model/types';
 import { formatMoney } from './money';
 
-export type MessageKind = 'invoice' | 'reminder' | 'receipt';
+export type MessageKind = 'invoice' | 'reminder' | 'receipt' | 'quote';
 
 export interface WhatsAppSettings {
   /** Show the WhatsApp buttons (they are always optional; nothing is sent automatically). */
@@ -13,6 +13,7 @@ export interface WhatsAppSettings {
   invoiceTemplate: string;
   reminderTemplate: string;
   receiptTemplate: string;
+  quoteTemplate: string;
 }
 
 export const DEFAULT_TEMPLATES: Record<MessageKind, string> = {
@@ -20,6 +21,7 @@ export const DEFAULT_TEMPLATES: Record<MessageKind, string> = {
   reminder:
     'Hi {name}, a friendly reminder that invoice {number} for {balance} {due_phrase}. If you have already paid, please ignore this message. Thank you!\n\n{payment_methods}\n\n{business}',
   receipt: 'Hi {name}, thank you! We received {paid_amount} on {paid_date} for invoice {number}. Your receipt is attached.\n\n{business}',
+  quote: 'Hi {name}, please find quote {number} for {total}, valid until {due_date}.{deposit_phrase}\n\nLet me know if you have any questions.\n{business}',
 };
 
 export const PLACEHOLDER_HELP: { key: string; meaning: string }[] = [
@@ -32,6 +34,7 @@ export const PLACEHOLDER_HELP: { key: string; meaning: string }[] = [
   { key: '{due_phrase}', meaning: '“is due on …” or “was due on … (N days ago)”' },
   { key: '{payment_methods}', meaning: 'how to pay (methods on the invoice)' },
   { key: '{paid_amount}', meaning: 'payment received (receipts)' },
+  { key: '{deposit_phrase}', meaning: '“A deposit of … is needed to start.” (quotes with a deposit)' },
   { key: '{paid_date}', meaning: 'payment date (receipts)' },
   { key: '{business}', meaning: 'your business name' },
 ];
@@ -43,6 +46,7 @@ export function whatsappSettings(issuer: Pick<IssuerDetails, 'whatsapp'> | null 
     invoiceTemplate: w?.invoiceTemplate?.trim() ? w.invoiceTemplate : DEFAULT_TEMPLATES.invoice,
     reminderTemplate: w?.reminderTemplate?.trim() ? w.reminderTemplate : DEFAULT_TEMPLATES.reminder,
     receiptTemplate: w?.receiptTemplate?.trim() ? w.receiptTemplate : DEFAULT_TEMPLATES.receipt,
+    quoteTemplate: w?.quoteTemplate?.trim() ? w.quoteTemplate : DEFAULT_TEMPLATES.quote,
   };
 }
 
@@ -60,6 +64,8 @@ export interface MessageContext {
   paymentMethods?: readonly { label: string; details: string }[] | null;
   paidAmount?: string | null;
   paidDate?: string | null;
+  /** Quotes: deposit needed to start (with tax). */
+  deposit?: string | null;
 }
 
 const LONG_DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -105,6 +111,7 @@ export function renderMessage(template: string, c: MessageContext): string {
     paid_amount: c.paidAmount ? formatMoney(c.paidAmount, c.currency) : '',
     paid_date: longDate(c.paidDate),
     business: c.business,
+    deposit_phrase: c.deposit && Number(c.deposit) > 0 ? ` A deposit of ${formatMoney(c.deposit, c.currency)} is needed to start.` : '',
   };
   return template
     .replace(/\{([a-z_]+)\}/g, (m, k: string) => (k in values ? values[k] : m))

@@ -53,6 +53,11 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
         </div>
       </header>
 
+      <nav class="tabs" aria-label="Billing documents" style="margin-bottom: 16px">
+        <a routerLink="/invoices" class="active" aria-current="page">Invoices</a>
+        <a routerLink="/invoices/quotes">Quotes</a>
+      </nav>
+
       <section class="card" aria-labelledby="subtotals-h" style="margin-bottom: 16px">
         <h2 id="subtotals-h" class="sr-only">Totals by currency</h2>
         @if (subtotals().length === 0) {

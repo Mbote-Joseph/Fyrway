@@ -87,3 +87,36 @@ def test_receipt_wording_stays_editable_after_issue(owner, workspace, billing_se
     bad = {**cur.data, "receipts": {"not-a-uuid": {"receivedFrom": "x"}}}
     [r2] = owner.push(ws, [docs.op("invoice", bad, base_version=r["version"])])
     assert r2["status"] == "rejected" and "receipts" in r2["error"]
+
+
+def quote_doc(ws_id, client_id, **extra):
+    return docs._merge(extra, docs.base(
+        ws_id, number="Q-261118-4F2", clientId=client_id, projectId=None, currency="AED", status="sent",
+        issueDate="2026-11-18", validUntil="2026-12-18",
+        lines=[{"id": "l1", "description": "Design", "quantity": "1", "unitRate": "1200.00", "discountPercent": "0"},
+               {"id": "l2", "description": "Discount", "quantity": "-1", "unitRate": "100", "discountPercent": "0"}],
+        discountPercent="0", taxRate="5", taxLabel="VAT", notes="", terms="Two revisions included.",
+        paymentMethods=METHODS[:1], attention=None, depositPercent="30", depositInvoiceId=None, invoiceId=None))
+
+
+def test_quotes_sync_and_are_validated(owner, workspace):
+    ws = workspace.pk
+    client = docs.client_doc(ws)
+    owner.push_ok(ws, docs.op("client", client), docs.op("quote", quote_doc(ws, client["id"])))
+    for mutate, needle in [
+        (lambda d: d.update(status="won"), "status must be one of"),
+        (lambda d: d["lines"][0].update(unitRate="lots"), "lines[0].unitRate"),
+        (lambda d: d.update(lines=["x"]), "lines[0] must be an object"),
+        (lambda d: d.update(depositPercent="150"), "depositPercent"),
+    ]:
+        doc = quote_doc(ws, client["id"])
+        mutate(doc)
+        [res] = owner.push(ws, [docs.op("quote", doc)])
+        assert res["status"] == "rejected" and needle in res["error"], res
+
+
+def test_quote_to_self_client_rejected(owner, workspace):
+    from billing.self_client import self_client_id
+    ws = workspace.pk
+    [res] = owner.push(ws, [docs.op("quote", quote_doc(ws, str(self_client_id(ws))))])
+    assert res["status"] == "rejected" and "Me" in res["error"]

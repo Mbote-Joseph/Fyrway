@@ -5,7 +5,7 @@ import { openApp } from './helpers';
 /** Every main screen, with realistic content (demo data), in both themes. */
 const ROUTES = [
   '/today', '/inbox', '/projects', '/projects/new', '/tasks', '/calendar', '/notes', '/clients', '/invoices', '/invoices/new',
-  '/reports', '/learning?tab=objectives', '/learning?tab=skills', '/learning?tab=retros', '/search?q=thesis',
+  '/reports', '/reports/income', '/invoices/quotes', '/learning?tab=objectives', '/learning?tab=skills', '/learning?tab=retros', '/search?q=thesis',
   '/settings/general', '/settings/invoicing', '/settings/data', '/settings/account',
 ];
 

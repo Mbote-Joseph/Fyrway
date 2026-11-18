@@ -50,7 +50,7 @@ export interface IssuerDetails {
   /** Saved ways to get paid (M-Pesa, bank, PayPal…), chosen per invoice. */
   paymentMethods?: PaymentMethod[];
   /** WhatsApp buttons and message templates (optional; nothing is sent automatically). */
-  whatsapp?: { enabled?: boolean; invoiceTemplate?: string; reminderTemplate?: string; receiptTemplate?: string };
+  whatsapp?: { enabled?: boolean; invoiceTemplate?: string; reminderTemplate?: string; receiptTemplate?: string; quoteTemplate?: string };
 }
 
 export interface PaymentMethod {
@@ -771,6 +771,49 @@ export interface InvoiceLine extends BaseRecord {
   sourceIds: UUID[];
 }
 
+// ---------------------------------------------------------------- quotes
+
+/** draft → sent → accepted → invoiced (or declined). "Expired" is derived from validUntil. */
+export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'declined' | 'invoiced';
+
+export interface QuoteLine {
+  id: UUID;
+  description: string;
+  quantity: DecimalString;
+  unitRate: DecimalString;
+  discountPercent: DecimalString;
+}
+
+/** A quote (estimate). Lines live inside the quote; accepting it can request a deposit and become an invoice. */
+export interface Quote extends BaseRecord {
+  /** e.g. "Q-261118-4F2" (unique without a server). */
+  number: string;
+  clientId: UUID;
+  projectId?: UUID | null;
+  currency: CurrencyCode;
+  status: QuoteStatus;
+  issueDate: ISODate;
+  validUntil?: ISODate | null;
+  lines: QuoteLine[];
+  discountPercent: DecimalString;
+  taxRate: DecimalString;
+  taxLabel: string;
+  notes: string;
+  /** Scope, timeline, what's included. */
+  terms: string;
+  paymentMethods?: Pick<PaymentMethod, 'id' | 'label' | 'details'>[] | null;
+  attention?: InvoiceContact | null;
+  /** Deposit asked for before work starts, percent of the total ("0" = none). */
+  depositPercent: DecimalString;
+  /** Draft/issued invoice for the deposit. */
+  depositInvoiceId?: UUID | null;
+  /** Final invoice made from this quote. */
+  invoiceId?: UUID | null;
+  sentAt?: ISODateTime | null;
+  acceptedAt?: ISODateTime | null;
+  declinedAt?: ISODateTime | null;
+}
+
 export interface Payment extends BaseRecord {
   invoiceId: UUID;
   date: ISODate;
@@ -808,6 +851,7 @@ export interface EntityMap {
   experiment: Experiment;
   skill: Skill;
   learning_objective: LearningObjective;
+  quote: Quote;
   project_template: ProjectTemplate;
   invoice: Invoice;
   invoice_line: InvoiceLine;
@@ -820,7 +864,7 @@ export const ENTITY_TYPES: EntityType[] = [
   'workspace', 'client', 'project', 'wbs_node', 'task', 'dependency', 'inbox_item',
   'requirement', 'trace_link', 'import_source', 'baseline', 'note', 'attachment',
   'reminder', 'time_entry', 'event', 'change_request', 'risk', 'issue', 'retrospective',
-  'decision', 'lesson', 'experiment', 'skill', 'learning_objective', 'project_template', 'invoice', 'invoice_line', 'payment',
+  'decision', 'lesson', 'experiment', 'skill', 'learning_objective', 'project_template', 'quote', 'invoice', 'invoice_line', 'payment',
 ];
 
 // ---------------------------------------------------------------- sync

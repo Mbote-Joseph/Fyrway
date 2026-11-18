@@ -7,7 +7,7 @@ ENTITY_TYPES = [
     "workspace", "client", "project", "wbs_node", "task", "dependency", "inbox_item",
     "requirement", "trace_link", "import_source", "baseline", "note", "attachment",
     "reminder", "time_entry", "event", "change_request", "risk", "issue", "retrospective",
-    "decision", "lesson", "experiment", "skill", "learning_objective", "project_template", "invoice",
+    "decision", "lesson", "experiment", "skill", "learning_objective", "project_template", "quote", "invoice",
     "invoice_line", "payment",
 ]
 ENTITY_CHOICES = [(e, e) for e in ENTITY_TYPES]

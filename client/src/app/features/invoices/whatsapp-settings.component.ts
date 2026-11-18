@@ -5,10 +5,11 @@ import { IconComponent } from '../../shared/ui/icon.component';
 import { ToastService } from '../../shared/ui/toast.service';
 import { localToday } from '../../shared/util/format';
 
-const KINDS: { kind: MessageKind; label: string; key: 'invoiceTemplate' | 'reminderTemplate' | 'receiptTemplate' }[] = [
+const KINDS: { kind: MessageKind; label: string; key: 'invoiceTemplate' | 'reminderTemplate' | 'receiptTemplate' | 'quoteTemplate' }[] = [
   { kind: 'invoice', label: 'Sending an invoice', key: 'invoiceTemplate' },
   { kind: 'reminder', label: 'Payment reminder', key: 'reminderTemplate' },
   { kind: 'receipt', label: 'Receipt after payment', key: 'receiptTemplate' },
+  { kind: 'quote', label: 'Sending a quote', key: 'quoteTemplate' },
 ];
 
 /** Settings → Invoicing → WhatsApp: optional buttons and the message templates. Saved immediately. */
@@ -72,7 +73,7 @@ export class WhatsAppSettingsComponent {
   protected preview(kind: MessageKind): string {
     const s = this.s();
     const issuer = this.store.workspace()?.issuer;
-    const t = kind === 'invoice' ? s.invoiceTemplate : kind === 'reminder' ? s.reminderTemplate : s.receiptTemplate;
+    const t = kind === 'invoice' ? s.invoiceTemplate : kind === 'reminder' ? s.reminderTemplate : kind === 'quote' ? s.quoteTemplate : s.receiptTemplate;
     const today = localToday();
     return renderMessage(t, {
       clientName: 'Saeed Alkhanbouli',
@@ -86,6 +87,7 @@ export class WhatsAppSettingsComponent {
       paymentMethods: (issuer?.paymentMethods ?? []).filter((m) => m.isDefault),
       paidAmount: '500.00',
       paidDate: today,
+      deposit: kind === 'quote' ? '285.00' : null,
     });
   }
 }

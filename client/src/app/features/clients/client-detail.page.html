@@ -9,6 +9,7 @@
       @if (!isSelf()) {
       <div class="row">
         <a class="btn primary" routerLink="/invoices/new" [queryParams]="{ client: c.id }"><fy-icon name="plus" /> New invoice</a>
+        <a class="btn" routerLink="/invoices/quotes" [queryParams]="{ client: c.id }"><fy-icon name="plus" /> New quote</a>
         <button class="btn" (click)="toggleArchive()"><fy-icon name="archive" /> {{ c.archivedAt ? 'Unarchive' : 'Archive' }}</button>
         <button class="btn danger" (click)="remove()"><fy-icon name="trash" /> Delete</button>
       </div>

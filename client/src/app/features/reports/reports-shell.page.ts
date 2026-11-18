@@ -19,6 +19,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
         <a routerLink="flow" routerLinkActive="active" ariaCurrentWhenActive="page">Flow</a>
         <a routerLink="workload" routerLinkActive="active" ariaCurrentWhenActive="page">Workload &amp; capacity</a>
         <a routerLink="estimates" routerLinkActive="active" ariaCurrentWhenActive="page">Estimate vs actual</a>
+        <a routerLink="income" routerLinkActive="active" ariaCurrentWhenActive="page">Income</a>
         <a routerLink="billing" routerLinkActive="active" ariaCurrentWhenActive="page">Billing</a>
       </nav>
       <router-outlet />

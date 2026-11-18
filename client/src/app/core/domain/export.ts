@@ -106,6 +106,8 @@ export interface InvoiceDocInput {
   client: Pick<Client, 'name'> & Partial<Pick<Client, 'email' | 'phone' | 'address' | 'taxId'>>;
   project?: { name: string } | null;
   statusLabel: string;
+  /** Quotes reuse the invoice layout with their own wording and a deposit line. */
+  kind?: { title: string; dueLabel: string; deposit?: { percent: string; amount: string } | null; noBalance?: boolean } | null;
 }
 
 export interface TotalsRow {
@@ -122,6 +124,11 @@ export function invoiceTotalsRows(input: InvoiceDocInput): TotalsRow[] {
   if (parseDecimal(t.discount) !== 0n) rows.push({ label: `Discount (${input.invoice.discountPercent}%)`, value: formatMoney(`-${t.discount}`.replace('--', ''), c) });
   rows.push({ label: `${input.invoice.taxLabel || 'Tax'} (${input.invoice.taxRate || '0'}%)`, value: formatMoney(t.tax, c) });
   rows.push({ label: 'Total', value: formatMoney(t.total, c), strong: true });
+  if (input.kind?.noBalance) {
+    const d = input.kind.deposit;
+    if (d && parseDecimal(d.amount) !== 0n) rows.push({ label: `Deposit to start (${d.percent}%)`, value: formatMoney(d.amount, c), strong: true });
+    return rows;
+  }
   if (parseDecimal(t.paid) !== 0n) rows.push({ label: 'Paid', value: formatMoney(t.paid, c) });
   rows.push({ label: 'Balance due', value: formatMoney(t.balance, c), strong: true });
   return rows;
@@ -184,7 +191,8 @@ export function invoicePdf(input: InvoiceDocInput, opts: PdfOptions = {}): Uint8
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(...MUTED);
-  doc.text(pdfSafe(`Invoice ${number}`), W - M, y + 14, { align: 'right' });
+  const title = input.kind?.title ?? 'Invoice';
+  doc.text(pdfSafe(`${title} ${number}`), W - M, y + 14, { align: 'right' });
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(...accent);
   doc.text(pdfSafe(input.statusLabel.toUpperCase()), W - M, y + 30, { align: 'right' });
@@ -193,13 +201,13 @@ export function invoicePdf(input: InvoiceDocInput, opts: PdfOptions = {}): Uint8
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(30);
   doc.setTextColor(...INK);
-  doc.text('Invoice', M, y);
+  doc.text(pdfSafe(title), M, y);
   y += 28;
 
   // Meta row
   const meta: [string, string][] = [
-    ['Issued', formatLongDate(input.invoice.issueDate)],
-    ['Payment due', formatLongDate(input.invoice.dueDate)],
+    [input.kind ? 'Date' : 'Issued', formatLongDate(input.invoice.issueDate)],
+    [input.kind?.dueLabel ?? 'Payment due', formatLongDate(input.invoice.dueDate)],
     ['Currency', cur],
     ['Status', input.statusLabel],
   ];
@@ -350,7 +358,7 @@ export function invoicePdf(input: InvoiceDocInput, opts: PdfOptions = {}): Uint8
   if (input.invoice.dueDate) section('Due date', `Please pay ${formatMoney(input.totals.balance, cur)} by ${formatLongDate(input.invoice.dueDate)}.`);
   section('Notes', input.invoice.notes || '');
 
-  footer(doc, `${input.issuer.businessName} - Invoice ${number}`, M);
+  footer(doc, `${input.issuer.businessName} - ${title} ${number}`, M);
   return toBytes(doc);
 }
 
@@ -376,11 +384,12 @@ export function invoiceHtml(input: InvoiceDocInput): string {
   const totals = invoiceTotalsRows(input)
     .map((r) => `<tr class="${r.label === 'Balance due' ? 'balance' : r.strong ? 'strong' : ''}"><th scope="row">${esc(r.label)}</th><td>${esc(r.value)}</td></tr>`)
     .join('');
+  const title = input.kind?.title ?? 'Invoice';
   const instructions = input.invoice.paymentInstructions || input.issuer.paymentInstructions || '';
   const methods = (input.invoice.paymentMethods ?? []).filter((m) => m.label.trim() || m.details.trim());
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Invoice ${esc(number)}</title>
+<title>${esc(title)} ${esc(number)}</title>
 <style>
 :root{--ink:#211725;--cream:#FFF7EF;--muted:#675668;--border:#E8D9E2;--accent:${accent}}
 body{font:15px/1.55 "Open Sans",system-ui,sans-serif;background:var(--cream);color:var(--ink);margin:0;padding:24px}
@@ -398,9 +407,9 @@ thead th{background:var(--cream)}.n{text-align:right;white-space:nowrap}
 @media print{body,main{padding:0;background:#fff}main{border:0;border-radius:0;max-width:none}}
 </style></head>
 <body><main>
-<header>${logo}<small>Invoice ${esc(number)} · <span class="status">${esc(input.statusLabel)}</span></small></header>
-<h1>Invoice</h1>
-<dl><div><dt>Issued</dt><dd>${esc(formatLongDate(input.invoice.issueDate))}</dd></div><div><dt>Payment due</dt><dd>${esc(formatLongDate(input.invoice.dueDate))}</dd></div><div><dt>Currency</dt><dd>${esc(cur)}</dd></div><div><dt>Status</dt><dd>${esc(input.statusLabel)}</dd></div></dl>
+<header>${logo}<small>${esc(title)} ${esc(number)} · <span class="status">${esc(input.statusLabel)}</span></small></header>
+<h1>${esc(title)}</h1>
+<dl><div><dt>${input.kind ? 'Date' : 'Issued'}</dt><dd>${esc(formatLongDate(input.invoice.issueDate))}</dd></div><div><dt>${esc(input.kind?.dueLabel ?? 'Payment due')}</dt><dd>${esc(formatLongDate(input.invoice.dueDate))}</dd></div><div><dt>Currency</dt><dd>${esc(cur)}</dd></div><div><dt>Status</dt><dd>${esc(input.statusLabel)}</dd></div></dl>
 <div class="parties">${party('From', partyLines({ name: input.issuer.businessName, contactName: input.issuer.contactName, address: input.issuer.address, email: input.issuer.email, phone: input.issuer.phone, taxId: input.issuer.taxId }))}${party('Bill to', billToLines(input))}${input.project ? party('Project', [input.project.name]) : ''}</div>
 <table><thead><tr><th scope="col">Description</th><th scope="col" class="n">Qty</th><th scope="col" class="n">Rate</th><th scope="col" class="n">Disc.</th><th scope="col" class="n">Amount</th></tr></thead>
 <tbody>
