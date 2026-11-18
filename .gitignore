@@ -36,3 +36,6 @@ keystore.properties
 signing/
 # Release outputs
 release-artifacts/
+
+# Agent worktrees
+.claude/

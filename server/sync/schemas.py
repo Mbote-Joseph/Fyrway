@@ -438,7 +438,8 @@ def validate_document(entity: str, doc, record_id: str, workspace_id: str) -> No
             if not _is_uuid(pid) or not isinstance(r, dict):
                 raise DocumentInvalid("receipts must map payment ids to objects")
             validate_fields(r, {"receivedFrom": "str?", "project": "str?", "note": "str?"}, f"receipts[{pid}].")
-            if len(r.get("receivedFrom") or "") > 200 or len(r.get("project") or "") > 200 or len(r.get("note") or "") > 1000:
+            limits = {"receivedFrom": 200, "project": 200, "note": 1000}
+            if any(len(r.get(k) or "") > n for k, n in limits.items()):
                 raise DocumentInvalid(f"receipts[{pid}] text is too long")
         att = doc.get("attention")
         if att is not None:
