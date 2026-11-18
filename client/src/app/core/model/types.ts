@@ -49,6 +49,8 @@ export interface IssuerDetails {
   defaultPaymentTermsDays: number;
   /** Saved ways to get paid (M-Pesa, bank, PayPal…), chosen per invoice. */
   paymentMethods?: PaymentMethod[];
+  /** WhatsApp buttons and message templates (optional; nothing is sent automatically). */
+  whatsapp?: { enabled?: boolean; invoiceTemplate?: string; reminderTemplate?: string; receiptTemplate?: string };
 }
 
 export interface PaymentMethod {
@@ -59,6 +61,15 @@ export interface PaymentMethod {
   details: string;
   /** Pre-selected on new invoices. */
   isDefault?: boolean;
+}
+
+/** What a payment's receipt says, when changed from the defaults. */
+export interface ReceiptOverride {
+  /** Name shown as "Received from" (default: contact person, else the client). */
+  receivedFrom?: string;
+  /** Project line; "" hides it (default: the invoice's project). */
+  project?: string;
+  note?: string;
 }
 
 /** Person an invoice is addressed to ("Attention"), copied from the client's contacts. */
@@ -518,7 +529,9 @@ export type EventType =
   | 'payment_recorded'
   | 'comment'
   | 'archived'
-  | 'handoff_missed';
+  | 'handoff_missed'
+  /** A WhatsApp message (invoice, reminder, receipt, quote) was prepared for the client. */
+  | 'message_sent';
 
 export interface ActivityEvent extends BaseRecord {
   entityType: EntityType;
@@ -728,6 +741,8 @@ export interface Invoice extends BaseRecord {
   paymentMethods?: Pick<PaymentMethod, 'id' | 'label' | 'details'>[] | null;
   /** Optional contact person at the client ("Attention"); locked once issued. */
   attention?: InvoiceContact | null;
+  /** Receipt wording per payment id (editable after issue). */
+  receipts?: Record<UUID, ReceiptOverride> | null;
   /** Locked snapshots once issued. */
   issuerSnapshot?: IssuerDetails | null;
   clientSnapshot?: Pick<Client, 'name' | 'email' | 'phone' | 'address' | 'taxId'> | null;

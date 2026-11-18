@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { StoreService } from '../../core/data/store.service';
@@ -19,6 +19,8 @@ import { UpcomingRemindersComponent } from '../reminders/upcoming-reminders.comp
 import { ageDays, findMissedHandoffs, isAging } from '../tasks/task-util';
 import { TaskActionsService } from '../tasks/task-actions.service';
 import { TodayTaskRowComponent } from './today-task-row.component';
+import { WhatsAppDialogComponent } from '../invoices/whatsapp-dialog.component';
+import { InvoiceMessagesService } from '../invoices/invoice-messages.service';
 
 type SortKey = 'due' | 'priority' | 'project';
 
@@ -33,7 +35,7 @@ export function greetingFor(d: Date): string {
 /** Today: what is due next, in progress, blocked, and what to do now. */
 @Component({
   selector: 'fy-today',
-  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent, UpcomingRemindersComponent, TodayTaskRowComponent],
+  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent, UpcomingRemindersComponent, TodayTaskRowComponent, WhatsAppDialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './today.page.html',
   styleUrl: './today.page.scss',
@@ -198,6 +200,15 @@ export class TodayPage {
   protected readonly inboxUnplanned = computed(() => this.inboxOpen().filter((i) => i.workType === 'unplanned').length);
 
   // ---------------------------------------------------------------- billing summary
+  private readonly messages = inject(InvoiceMessagesService);
+  private readonly waDialog = viewChild.required(WhatsAppDialogComponent);
+  protected readonly waEnabled = computed(() => {
+    this.store.workspace();
+    return this.messages.enabled();
+  });
+  protected remind(inv: Invoice) {
+    this.waDialog().show(this.messages.request(inv, 'reminder'));
+  }
   protected readonly billingRelevant = computed(
     () => this.store.list('project')().some((p) => p.billingEnabled && p.type !== 'personal') || this.store.list('invoice')().length > 0,
   );
@@ -211,6 +222,7 @@ export class TodayPage {
     const overdue: { currency: CurrencyCode; amount: string }[] = [];
     const overdueList: { inv: Invoice; balance: string; client: string }[] = [];
     let unpaidCount = 0;
+    const owing = new Set<string>();
     for (const inv of this.store.list('invoice')()) {
       if (inv.status === 'draft' || inv.status === 'void') continue;
       const l = linesBy.get(inv.id) ?? [];
@@ -219,6 +231,7 @@ export class TodayPage {
       const st = effectiveStatus(inv, totals, this.today);
       if (st === 'paid') continue;
       unpaidCount++;
+      owing.add(inv.clientId);
       unpaid.push({ currency: inv.currency, amount: totals.balance });
       if (st === 'overdue') {
         overdue.push({ currency: inv.currency, amount: totals.balance });
@@ -229,6 +242,7 @@ export class TodayPage {
       (Object.entries(m) as [CurrencyCode, string][]).sort((a, b) => a[0].localeCompare(b[0])).map(([c, v]) => ({ currency: c, text: formatMoney(v, c) }));
     return {
       unpaidCount,
+      clientsOwing: owing.size,
       overdueCount: overdueList.length,
       unpaid: fmt(sumByCurrency(unpaid)),
       overdue: fmt(sumByCurrency(overdue)),

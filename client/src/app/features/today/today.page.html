@@ -200,7 +200,9 @@
           @if (inv.unpaidCount === 0) {
             <p class="muted small">No unpaid invoices.</p>
           } @else {
-            <p class="small">{{ inv.unpaidCount }} unpaid · {{ inv.overdueCount }} overdue</p>
+            <p class="owe" data-testid="clients-owe"><strong>{{ inv.clientsOwing }} {{ inv.clientsOwing === 1 ? 'client owes' : 'clients owe' }} you&nbsp;</strong>
+              @for (u of inv.unpaid; track u.currency; let last = $last) { <span class="mono">{{ u.text }}</span>@if (!last) { · } }</p>
+            <p class="small muted">{{ inv.unpaidCount }} unpaid · {{ inv.overdueCount }} overdue</p>
             <table class="table compact" aria-label="Outstanding by currency">
               <thead><tr><th scope="col">Currency</th><th scope="col" class="num">Outstanding</th></tr></thead>
               <tbody>
@@ -212,7 +214,10 @@
               <ul class="list">
                 @for (o of inv.overdueList; track o.inv.id) {
                   <li class="row inv-item"><a [routerLink]="['/invoices', o.inv.id]" class="mono">{{ o.inv.number || 'Draft' }}</a>
-                    <span class="grow small muted truncate">{{ o.client }} · due {{ date(o.inv.dueDate) }}</span><span class="mono small">{{ o.balance }}</span></li>
+                    <span class="grow small muted truncate">{{ o.client }} · due {{ date(o.inv.dueDate) }}</span><span class="mono small">{{ o.balance }}</span>
+                    @if (waEnabled()) {
+                      <button type="button" class="btn icon sm ghost wa" (click)="remind(o.inv)" [attr.aria-label]="'Remind ' + o.client + ' about ' + (o.inv.number || 'the invoice') + ' on WhatsApp'" title="Remind on WhatsApp"><fy-icon name="whatsapp" [size]="16" /></button>
+                    }</li>
                 }
               </ul>
             }
@@ -279,3 +284,4 @@
     </aside>
   </div>
 </div>
+<fy-whatsapp-dialog />

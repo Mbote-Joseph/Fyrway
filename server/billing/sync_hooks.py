@@ -27,7 +27,7 @@ IMMUTABLE_AFTER_ISSUE = (
     "issuedAt", "voidedAt", "voidReason", "issueKey", "projectTypeAtIssue", "paymentInstructions", "deletedAt",
     "paymentMethods", "attention",
 )
-MUTABLE_AFTER_ISSUE = ("notes", "updatedAt")
+MUTABLE_AFTER_ISSUE = ("notes", "updatedAt", "receipts")
 LINE_MONEY_SPEC = {"quantity": "signed_decimal", "unitRate": "decimal", "discountPercent": "percent"}
 
 

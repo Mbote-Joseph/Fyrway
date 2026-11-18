@@ -946,3 +946,165 @@ function renderRichBlocks(doc: jsPDF, blocks: readonly RichBlock[], M: number, s
   doc.setTextColor(...INK);
   return y;
 }
+
+// ------------------------------------------------------------------ receipt
+
+export interface ReceiptDocInput {
+  /** e.g. "FYR-0007-R1" */
+  number: string;
+  issuer: IssuerDetails;
+  /** Who paid, as it should read on the receipt (editable). */
+  receivedFrom: string;
+  /** Project line on the receipt (editable; empty = not shown). */
+  project?: string | null;
+  invoiceNumber: string;
+  currency: string;
+  amount: string;
+  paidDate: string;
+  /** Method and reference, e.g. "M-Pesa Paybill · QJK3XY12AB". */
+  reference?: string | null;
+  invoiceTotal: string;
+  paidToDate: string;
+  balance: string;
+  note?: string | null;
+}
+
+/** Rows shown under the amount (same for PDF and HTML). */
+function receiptRows(r: ReceiptDocInput): [string, string][] {
+  const cur = r.currency as Invoice['currency'];
+  const rows: [string, string][] = [
+    ['Received from', r.receivedFrom],
+    ['Payment date', formatLongDate(r.paidDate)],
+    ['For invoice', r.invoiceNumber],
+  ];
+  if (r.project?.trim()) rows.push(['Project', r.project.trim()]);
+  if (r.reference?.trim()) rows.push(['Paid by', r.reference.trim()]);
+  rows.push(['Invoice total', formatMoney(r.invoiceTotal, cur)], ['Paid to date', formatMoney(r.paidToDate, cur)], ['Balance remaining', formatMoney(r.balance, cur)]);
+  return rows;
+}
+
+/** One-page payment receipt PDF with the business logo. */
+export function receiptPdf(r: ReceiptDocInput, opts: PdfOptions = {}): Uint8Array {
+  const doc = newDoc(false, opts);
+  const W = doc.internal.pageSize.getWidth();
+  const M = 48;
+  const accent = hexToRgb(r.issuer.accentColor, EMBER);
+  let y = M;
+  const logo = r.issuer.logoDataUrl;
+  const fmt = logo ? imageFormat(logo) : null;
+  let logoDrawn = false;
+  if (logo && fmt) {
+    try {
+      const props = doc.getImageProperties(logo);
+      const h = 40;
+      doc.addImage(logo, fmt, M, y, Math.min(160, (props.width / Math.max(1, props.height)) * h), h);
+      logoDrawn = true;
+    } catch {
+      logoDrawn = false;
+    }
+  }
+  if (!logoDrawn) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.setTextColor(...accent);
+    doc.text(pdfSafe(r.issuer.businessName), M, y + 24);
+  }
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.setTextColor(...MUTED);
+  doc.text(pdfSafe(`Receipt ${r.number}`), W - M, y + 14, { align: 'right' });
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(...accent);
+  doc.text('PAID', W - M, y + 30, { align: 'right' });
+  y += 76;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(30);
+  doc.setTextColor(...INK);
+  doc.text('Receipt', M, y);
+  y += 22;
+  const from = partyLines({ name: r.issuer.businessName, contactName: r.issuer.contactName, address: r.issuer.address, email: r.issuer.email, phone: r.issuer.phone ? formatPhone(r.issuer.phone) : undefined, taxId: r.issuer.taxId });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(...MUTED);
+  for (const l of from.slice(0, 6)) {
+    doc.text(pdfSafe(l), M, y);
+    y += 12;
+  }
+  y += 16;
+
+  // Amount box
+  doc.setFillColor(...CREAM);
+  doc.setDrawColor(...BORDER);
+  doc.roundedRect(M, y, W - 2 * M, 70, 8, 8, 'FD');
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.setTextColor(...MUTED);
+  doc.text('Amount received', M + 18, y + 24);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(24);
+  doc.setTextColor(...accent);
+  doc.text(pdfSafe(formatMoney(r.amount, r.currency as Invoice['currency'])), M + 18, y + 54);
+  y += 96;
+
+  for (const [k, v] of receiptRows(r)) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(...MUTED);
+    doc.text(k, M, y);
+    doc.setFont('helvetica', k === 'Balance remaining' ? 'bold' : 'normal');
+    doc.setFontSize(11);
+    doc.setTextColor(...INK);
+    const lines = doc.splitTextToSize(pdfSafe(v), W - 2 * M - 160) as string[];
+    doc.text(lines, W - M, y, { align: 'right' });
+    y += Math.max(1, lines.length) * 14 + 8;
+    doc.setDrawColor(...BORDER);
+    doc.line(M, y - 6, W - M, y - 6);
+  }
+  if (r.note?.trim()) {
+    y += 10;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(...MUTED);
+    doc.text(doc.splitTextToSize(pdfSafe(r.note.trim()), W - 2 * M) as string[], M, y);
+  }
+  y += 30;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(...INK);
+  doc.text('Thank you for your payment.', M, y);
+  footer(doc, `${r.issuer.businessName} - Receipt ${r.number}`, M);
+  return toBytes(doc);
+}
+
+/** Printable HTML receipt (escaped), same content as the PDF. */
+export function receiptHtml(r: ReceiptDocInput): string {
+  const accent = /^#[0-9a-f]{6}$/i.test(r.issuer.accentColor ?? '') ? (r.issuer.accentColor as string) : '#9F342E';
+  const logo = r.issuer.logoDataUrl && imageFormat(r.issuer.logoDataUrl) && /^[A-Za-z0-9+/=:;,.-]+$/.test(r.issuer.logoDataUrl)
+    ? `<img class="logo" src="${esc(r.issuer.logoDataUrl)}" alt="${esc(r.issuer.businessName)} logo">`
+    : `<strong class="brand">${esc(r.issuer.businessName)}</strong>`;
+  const rows = receiptRows(r).map(([k, v]) => `<tr${k === 'Balance remaining' ? ' class="strong"' : ''}><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
+  const from = partyLines({ name: r.issuer.businessName, contactName: r.issuer.contactName, address: r.issuer.address, email: r.issuer.email, phone: r.issuer.phone ? formatPhone(r.issuer.phone) : undefined, taxId: r.issuer.taxId });
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Receipt ${esc(r.number)}</title>
+<style>
+:root{--ink:#211725;--cream:#FFF7EF;--muted:#675668;--border:#E8D9E2;--accent:${accent}}
+body{font:15px/1.55 "Open Sans",system-ui,sans-serif;background:var(--cream);color:var(--ink);margin:0;padding:24px}
+main{box-sizing:border-box;max-width:640px;margin:auto;background:#fff;border:1px solid var(--border);padding:clamp(24px,6vw,52px);border-radius:16px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}.logo{max-height:44px;max-width:180px}.brand{color:var(--accent);font-size:1.3rem}
+small,.muted{color:var(--muted)}h1{margin:24px 0 4px;font-size:2.4rem}.paid{color:var(--accent);font-weight:700;letter-spacing:.04em}
+.amount{background:var(--cream);border:1px solid var(--border);border-radius:12px;padding:16px 20px;margin:20px 0}.amount strong{display:block;font-size:2rem;color:var(--accent)}
+table{width:100%;border-collapse:collapse}th,td{padding:10px 0;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}td{text-align:right}th{font-weight:400;color:var(--muted)}
+.strong td{font-weight:700}@media print{body,main{padding:0;background:#fff}main{border:0;border-radius:0;max-width:none}}
+</style></head>
+<body><main>
+<header>${logo}<small>Receipt ${esc(r.number)} · <span class="paid">PAID</span></small></header>
+<h1>Receipt</h1>
+<p class="muted">${from.map(esc).join('<br>')}</p>
+<div class="amount"><span class="muted">Amount received</span><strong>${esc(formatMoney(r.amount, r.currency as Invoice['currency']))}</strong></div>
+<table><tbody>${rows}</tbody></table>
+${r.note?.trim() ? `<p class="muted">${nl2br(r.note)}</p>` : ''}
+<p><strong>Thank you for your payment.</strong></p>
+</main></body></html>`;
+}

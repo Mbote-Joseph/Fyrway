@@ -19,6 +19,14 @@
         @if (payVerdict().ok) {
           <button class="btn primary" (click)="markPaid.show(inv)"><fy-icon name="check" /> Mark as paid</button>
         }
+        @if (waEnabled() && !draft() && inv.status !== 'void') {
+          @if (payVerdict().ok && (status() === 'overdue' || status() === 'issued' || status() === 'partially_paid')) {
+            <button class="btn wa" (click)="whatsapp(inv, 'reminder')"><fy-icon name="whatsapp" /> Remind on WhatsApp</button>
+          }
+          @if (status() !== 'overdue') {
+            <button class="btn wa" (click)="whatsapp(inv, 'invoice')"><fy-icon name="whatsapp" /> Send on WhatsApp</button>
+          }
+        }
         @if (voidVerdict().ok) {
           <button class="btn danger" (click)="voidInvoice()">Void</button>
         }
@@ -266,7 +274,8 @@
           } @else {
             <ul class="list" aria-label="Payments">
               @for (p of payments(); track p.id) {
-                <li class="list-item"><span class="mono">{{ date(p.date) }}</span><span class="grow">{{ p.reference || 'No reference' }}</span><span class="mono">{{ m(p.amount, inv.currency) }}</span></li>
+                <li class="list-item"><span class="mono">{{ date(p.date) }}</span><span class="grow">{{ p.reference || 'No reference' }}</span><span class="mono">{{ m(p.amount, inv.currency) }}</span>
+                  <button type="button" class="btn sm" (click)="receipt.show(inv, p)" [attr.aria-label]="'Receipt for payment of ' + m(p.amount, inv.currency) + ' on ' + date(p.date)"><fy-icon name="invoices" [size]="14" /> Receipt</button></li>
               }
             </ul>
           }
@@ -312,7 +321,9 @@
   </div>
 }
 
-<fy-mark-paid-dialog #markPaid />
+<fy-mark-paid-dialog #markPaid (paid)="afterPaid($event)" />
+<fy-receipt-dialog #receipt (sendWhatsApp)="waDialog().show($event)" />
+<fy-whatsapp-dialog #wa />
 
 <dialog #taskDlg class="fy-dialog" aria-labelledby="tp-title" (close)="pickerOpen.set(false)">
   @if (pickerOpen()) {

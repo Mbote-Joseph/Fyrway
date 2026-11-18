@@ -428,7 +428,7 @@ function bytesToBase64(data: Uint8Array): string {
 
 class CapacitorFiles implements FileBridge {
   /** Writes into the app cache and opens the native share sheet (Save to Files, AirDrop, Drive, email, Print…). */
-  async share(name: string, mime: string, data: Uint8Array | string): Promise<void> {
+  async share(name: string, mime: string, data: Uint8Array | string, opts: { text?: string } = {}): Promise<void> {
     const path = `exports/${Date.now()}-${safeFileName(name)}`;
     const written = await Filesystem.writeFile({
       path,
@@ -437,7 +437,7 @@ class CapacitorFiles implements FileBridge {
       ...(typeof data === 'string' ? { data, encoding: Encoding.UTF8 } : { data: bytesToBase64(data) }),
     });
     try {
-      await Share.share({ title: name, files: [written.uri], dialogTitle: `Share ${name}` });
+      await Share.share({ title: name, files: [written.uri], dialogTitle: `Share ${name}`, ...(opts.text ? { text: opts.text } : {}) });
     } catch (e) {
       if (!/cancel/i.test(String((e as Error)?.message ?? e))) throw e;
     }

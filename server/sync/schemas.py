@@ -30,6 +30,7 @@ EVENT_TYPES = (
     "created", "updated", "deleted", "restored", "status_changed", "blocked", "unblocked",
     "feedback_requested", "feedback_resolved", "requirement_changed", "wip_override", "rescheduled",
     "baseline_captured", "invoice_issued", "payment_recorded", "comment", "archived", "handoff_missed",
+    "message_sent",
 )
 INVOICE_STATUSES = ("draft", "issued", "partially_paid", "paid", "void")
 
@@ -330,7 +331,7 @@ SCHEMAS: dict[str, dict] = {
         "clientId": "uuid", "projectId": "uuid?", "number": "str?", "currency": E(*CURRENCIES),
         "status": E(*INVOICE_STATUSES), "issueDate": "date?", "dueDate": "date?",
         "discountPercent": "percent", "taxRate": "percent", "taxLabel": "str", "notes": "str",
-        "paymentInstructions": "str", "paymentMethods": "list?", "attention": "dict?",
+        "paymentInstructions": "str", "paymentMethods": "list?", "attention": "dict?", "receipts": "dict?",
         "issuerSnapshot": "dict?", "clientSnapshot": "dict?",
         "linesSnapshot": "list?", "totalsSnapshot": "dict?", "issuedAt": "datetime?", "voidedAt": "datetime?",
         "voidReason": "str?", "issueKey": "str?", "issuePending": "bool?",
@@ -430,6 +431,15 @@ def validate_document(entity: str, doc, record_id: str, workspace_id: str) -> No
         _uuid_list(doc, "requirementIds")
     elif entity == "invoice":
         _payment_methods(doc, "paymentMethods")
+        receipts = doc.get("receipts") or {}
+        if len(receipts) > 500:
+            raise DocumentInvalid("receipts has too many entries")
+        for pid, r in receipts.items():
+            if not _is_uuid(pid) or not isinstance(r, dict):
+                raise DocumentInvalid("receipts must map payment ids to objects")
+            validate_fields(r, {"receivedFrom": "str?", "project": "str?", "note": "str?"}, f"receipts[{pid}].")
+            if len(r.get("receivedFrom") or "") > 200 or len(r.get("project") or "") > 200 or len(r.get("note") or "") > 1000:
+                raise DocumentInvalid(f"receipts[{pid}] text is too long")
         att = doc.get("attention")
         if att is not None:
             validate_fields(att, {"name": "str", "role": "str?", "phone": "str?", "email": "str?"}, "attention.")

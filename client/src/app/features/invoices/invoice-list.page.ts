@@ -1,16 +1,19 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { StoreService } from '../../core/data/store.service';
 import { PLATFORM } from '../../core/platform/platform';
 import { INVOICE_STATUS_LABEL, invoicesCsv } from '../../core/domain/invoice';
-import { CURRENCIES, type InvoiceStatus } from '../../core/model/types';
+import { CURRENCIES, type Invoice, type InvoiceStatus } from '../../core/model/types';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { ToastService } from '../../shared/ui/toast.service';
 import { formatDate, localToday } from '../../shared/util/format';
 import { invoiceLabel, invoiceRows, money, statusChipClass, subtotalsByCurrency } from './billing-util';
 import { MarkPaidDialogComponent } from './mark-paid-dialog.component';
+import { WhatsAppDialogComponent } from './whatsapp-dialog.component';
+import { ReceiptDialogComponent } from './receipt-dialog.component';
+import { InvoiceMessagesService } from './invoice-messages.service';
 import { amountMatches } from '../../core/domain/search';
 import { canPerform } from '../../core/domain/invoice';
 import { ComboboxComponent } from '../../shared/ui/combobox.component';
@@ -20,7 +23,7 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
 
 @Component({
   selector: 'fy-invoice-list',
-  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent, MarkPaidDialogComponent, ComboboxComponent],
+  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent, MarkPaidDialogComponent, ComboboxComponent, WhatsAppDialogComponent, ReceiptDialogComponent],
   styles: [`
     .sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
     .sum { border: 1px solid var(--fyr-border); border-radius: 12px; padding: 12px 16px; }
@@ -32,6 +35,8 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
     .fig.pending .v { color: var(--fyr-due-soon); }
     .overdue-note { color: var(--fyr-blocked); }
     .paid-cell { color: var(--fyr-complete); }
+    .acts { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; }
+    .wa { color: var(--fyr-complete); }
     .pending-cell { font-weight: 700; }
   `],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -124,7 +129,10 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
                   <td class="num mono">{{ m(r.totals.total, r.invoice.currency) }}</td>
                   <td class="num mono paid-cell">{{ r.totals.paid !== '0.00' ? m(r.totals.paid, r.invoice.currency) : '—' }}</td>
                   <td class="num mono" [class.pending-cell]="r.status !== 'draft' && r.status !== 'void' && r.totals.balance !== '0.00'">{{ r.status === 'void' ? '—' : m(r.totals.balance, r.invoice.currency) }}</td>
-                  <td>@if (canPay(r)) { <button type="button" class="btn sm" (click)="markPaid.show(r.invoice)" [attr.aria-label]="'Mark paid: ' + label(r.invoice)"><fy-icon name="check" [size]="14" /> Mark paid</button> }</td>
+                  <td><div class="acts">@if (canPay(r)) {
+                    <button type="button" class="btn sm" (click)="markPaid.show(r.invoice)" [attr.aria-label]="'Mark paid: ' + label(r.invoice)"><fy-icon name="check" [size]="14" /> Mark paid</button>
+                    @if (waEnabled()) { <button type="button" class="btn icon sm ghost wa" (click)="remind(r.invoice)" [attr.aria-label]="'Remind on WhatsApp: ' + label(r.invoice)" title="Remind on WhatsApp"><fy-icon name="whatsapp" [size]="16" /></button> }
+                  }</div></td>
                 </tr>
               }
             </tbody>
@@ -132,7 +140,9 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
         </div>
       }
     </div>
-    <fy-mark-paid-dialog #markPaid />
+    <fy-mark-paid-dialog #markPaid (paid)="afterPaid($event)" />
+    <fy-receipt-dialog (sendWhatsApp)="waDialog().show($event)" />
+    <fy-whatsapp-dialog />
   `,
 })
 export class InvoiceListPage {
@@ -196,6 +206,20 @@ export class InvoiceListPage {
     const qd = q.replace(/\D/g, '');
     if (qd.length >= 6 && phones.some((p) => p.includes(qd.replace(/^0/, '')))) return true;
     return amountMatches(q, [r.totals.total, r.totals.balance, r.totals.paid]);
+  }
+  private readonly messages = inject(InvoiceMessagesService);
+  protected readonly waDialog = viewChild.required(WhatsAppDialogComponent);
+  private readonly receiptDialog = viewChild.required(ReceiptDialogComponent);
+  protected afterPaid(inv: Invoice) {
+    const latest = this.store.list('payment')().filter((p) => p.invoiceId === inv.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    if (latest) this.receiptDialog().show(inv, latest);
+  }
+  protected readonly waEnabled = computed(() => {
+    this.store.workspace();
+    return this.messages.enabled();
+  });
+  protected remind(inv: Invoice) {
+    this.waDialog().show(this.messages.request(inv, 'reminder'));
   }
   protected canPay(r: ReturnType<typeof invoiceRows>[number]) {
     return canPerform(r.invoice, r.totals, 'record_payment').ok;

@@ -8,6 +8,7 @@ import { formatInvoiceNumber } from '../../core/domain/invoice';
 import { isValidDecimal } from '../../core/domain/money';
 import { CURRENCIES, type CurrencyCode, type IssuerDetails } from '../../core/model/types';
 import { PaymentMethodsSettingsComponent } from '../invoices/payment-methods-settings.component';
+import { WhatsAppSettingsComponent } from '../invoices/whatsapp-settings.component';
 
 export const MAX_LOGO_BYTES = 200 * 1024;
 const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp'];
@@ -24,7 +25,7 @@ function toDataUrl(mime: string, data: Uint8Array): string {
 const DEFAULT_ACCENT = '#FF755F';
 @Component({
   selector: 'fy-invoicing-settings',
-  imports: [ReactiveFormsModule, PaymentMethodsSettingsComponent],
+  imports: [ReactiveFormsModule, PaymentMethodsSettingsComponent, WhatsAppSettingsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form class="stack-lg" [formGroup]="form" (ngSubmit)="save()">
@@ -44,6 +45,7 @@ const DEFAULT_ACCENT = '#FF755F';
       </section>
 
       <fy-payment-methods-settings />
+      <fy-whatsapp-settings />
 
       <section class="card stack">
         <h2>Branding</h2>

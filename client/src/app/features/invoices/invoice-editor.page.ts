@@ -21,13 +21,16 @@ import { invoiceLabel, money, safeTotals, statusChipClass } from './billing-util
 import { BillingActionError, InvoiceActionsService } from './invoice-actions.service';
 import { renderInvoiceHtml, renderInvoicePdf, type InvoiceDoc } from './invoice-render';
 import { MarkPaidDialogComponent } from './mark-paid-dialog.component';
+import { WhatsAppDialogComponent } from './whatsapp-dialog.component';
+import { ReceiptDialogComponent } from './receipt-dialog.component';
+import { InvoiceMessagesService } from './invoice-messages.service';
 import { formatPhone } from '../../core/domain/phone';
 import { ComboboxComponent } from '../../shared/ui/combobox.component';
 import { clientComboOptions } from '../../shared/ui/client-options';
 
 @Component({
   selector: 'fy-invoice-editor',
-  imports: [FormsModule, RouterLink, ActivityFeedComponent, EmptyStateComponent, IconComponent, ReminderEditorComponent, MarkPaidDialogComponent, ComboboxComponent],
+  imports: [FormsModule, RouterLink, ActivityFeedComponent, EmptyStateComponent, IconComponent, ReminderEditorComponent, MarkPaidDialogComponent, ComboboxComponent, WhatsAppDialogComponent, ReceiptDialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './invoice-editor.page.html',
   styles: `
@@ -36,6 +39,7 @@ import { clientComboOptions } from '../../shared/ui/client-options';
     .method.on { border-color: var(--fyr-active); background: var(--fyr-active-bg); }
     .method input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
     .method .details { display: block; white-space: pre-line; color: var(--fyr-text-muted); font-size: 0.875rem; overflow-wrap: anywhere; }
+    .btn.wa { color: var(--fyr-complete); }
     .lines td { vertical-align: top; }
     .lines .input { min-width: 70px; }
     .lines .desc { min-width: 200px; }
@@ -186,6 +190,21 @@ export class InvoiceEditorPage {
     ];
   });
   protected readonly selectedMethodIds = computed(() => new Set((this.invoice()?.paymentMethods ?? []).map((m) => m.id)));
+  private readonly messages = inject(InvoiceMessagesService);
+  protected readonly waDialog = viewChild.required(WhatsAppDialogComponent);
+  private readonly receiptDialog = viewChild.required(ReceiptDialogComponent);
+  /** After "Mark as paid": open the receipt for that payment, ready to send. */
+  protected afterPaid(inv: Invoice) {
+    const latest = [...this.payments()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    if (latest) this.receiptDialog().show(inv, latest);
+  }
+  protected readonly waEnabled = computed(() => {
+    this.store.workspace();
+    return this.messages.enabled();
+  });
+  protected whatsapp(inv: Invoice, kind: 'invoice' | 'reminder') {
+    this.waDialog().show(this.messages.request(inv, kind));
+  }
   protected readonly payVerdict = computed(() => {
     const inv = this.invoice();
     const t = this.totals();

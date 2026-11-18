@@ -68,3 +68,22 @@ def test_issued_invoice_locks_methods_and_attention_and_snapshots_client_phone(o
     for change in ({"paymentMethods": METHODS}, {"attention": {"name": "Someone else"}}):
         [r] = owner.push(ws, [docs.op("invoice", {**doc, **change}, base_version=version)])
         assert r["status"] == "rejected" and "is locked" in r["error"]
+
+
+def test_receipt_wording_stays_editable_after_issue(owner, workspace, billing_setup, make_draft):
+    from sync.models import SyncRecord
+    from tests.test_billing_commands import issue, pay
+    ws = workspace.pk
+    inv = make_draft()
+    issued = issue(owner, inv).json()
+    pay(owner, inv, "10.00")
+    cur = SyncRecord.objects.get(entity="invoice", record_id=inv)
+    payment_id = SyncRecord.objects.filter(entity="payment").first().record_id
+    receipts = {str(payment_id): {"receivedFrom": "Saeed Holdings LLC", "project": ""}}
+    [r] = owner.push(ws, [docs.op("invoice", {**cur.data, "receipts": receipts}, base_version=cur.version)])
+    assert r["status"] == "applied", r
+    assert SyncRecord.objects.get(entity="invoice", record_id=inv).data["receipts"] == receipts
+    assert issued["invoice"]["number"]
+    bad = {**cur.data, "receipts": {"not-a-uuid": {"receivedFrom": "x"}}}
+    [r2] = owner.push(ws, [docs.op("invoice", bad, base_version=r["version"])])
+    assert r2["status"] == "rejected" and "receipts" in r2["error"]

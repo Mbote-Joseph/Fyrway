@@ -81,7 +81,8 @@ export interface FileBridge {
   /** Save/export a file (download on web, save dialog on Mac, share sheet on mobile). */
   save(name: string, mime: string, data: Uint8Array | string): Promise<void>;
   pick(accept: string[]): Promise<PickedFile | null>;
-  share?(name: string, mime: string, data: Uint8Array | string): Promise<void>;
+  /** Share sheet with the file (and an optional caption, e.g. a WhatsApp message). */
+  share?(name: string, mime: string, data: Uint8Array | string, opts?: { text?: string }): Promise<void>;
   /** Print an HTML document (native print dialog where supported). */
   print(html: string, title: string): Promise<void>;
 }
