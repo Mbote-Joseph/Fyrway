@@ -6,6 +6,9 @@ import { CURRENCIES, type Client, type ClientKind, type CurrencyCode } from '../
 import { CLIENT_KIND_LABELS } from '../../core/data/defaults';
 import { cleanPhoneText, formatPhone, isInternationalPhone, phoneSearchForms, whatsappUrl } from '../../core/domain/phone';
 import { PLATFORM } from '../../core/platform/platform';
+import { clientCards } from '../../core/domain/vcard';
+import { chatOpening } from '../../core/domain/messages';
+import { ContactsService } from '../../core/services/contacts.service';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { PhoneInputComponent } from '../../shared/ui/phone-input.component';
@@ -76,7 +79,10 @@ interface ClientRow {
           <p class="eyebrow">Billing</p>
           <h1>Clients</h1>
         </div>
-        <label class="checkbox"><input type="checkbox" [checked]="showArchived()" (change)="showArchived.set(!showArchived())" /> Show archived</label>
+        <div class="row">
+          @if (contactCount()) { <button type="button" class="btn" (click)="saveContacts()" title="WhatsApp shows the name saved in your phone"><fy-icon name="contact" /> Save all to contacts</button> }
+          <label class="checkbox"><input type="checkbox" [checked]="showArchived()" (change)="showArchived.set(!showArchived())" /> Show archived</label>
+        </div>
       </header>
 
       <form class="card add" [formGroup]="form" (ngSubmit)="add()" aria-label="Add client">
@@ -175,7 +181,7 @@ interface ClientRow {
                           @if (r.client.phone) {
                             <span class="phone"><span class="mono">{{ fmtPhone(r.client.phone) }}</span>
                               @if (r.phoneOk) {
-                                <button type="button" class="btn icon sm ghost wa" (click)="whatsapp(r.client.phone)" [attr.aria-label]="'Chat with ' + r.client.name + ' on WhatsApp'" title="WhatsApp"><fy-icon name="whatsapp" [size]="18" /></button>
+                                <button type="button" class="btn icon sm ghost wa" (click)="whatsapp(r.client)" [attr.aria-label]="'Chat with ' + r.client.name + ' on WhatsApp'" title="WhatsApp"><fy-icon name="whatsapp" [size]="18" /></button>
                               }
                             </span>
                             @if (!r.phoneOk) { <a class="warn" [routerLink]="['/clients', r.client.id]">Fix number</a> }
@@ -206,6 +212,7 @@ export class ClientListPage {
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly platform = inject(PLATFORM);
+  private readonly contacts = inject(ContactsService);
   protected readonly currencies = CURRENCIES;
   protected readonly showArchived = signal(false);
   protected readonly kindLabels = CLIENT_KIND_LABELS;
@@ -304,9 +311,15 @@ export class ClientListPage {
   protected m = money;
   protected fmtPhone = formatPhone;
 
-  protected whatsapp(phone: string | undefined) {
-    const url = whatsappUrl(phone);
-    if (url) openOutside(this.platform, url);
+  protected readonly contactCount = computed(() => this.contactCards().length);
+  private readonly contactCards = computed(() => this.store.list('client')().filter((c) => !c.archivedAt).flatMap(clientCards));
+  protected saveContacts() {
+    void this.contacts.save(this.contactCards(), 'fyrway-clients');
+  }
+
+  protected whatsapp(c: Client) {
+    const url = whatsappUrl(c.phone);
+    if (url) openOutside(this.platform, `${url}?text=${encodeURIComponent(chatOpening(c.name, c.phone))}`);
   }
 
   protected clearFilters() {

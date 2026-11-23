@@ -140,7 +140,8 @@ export class ReceiptDialogComponent {
       title: `Send receipt ${d.number}`,
       what: `Receipt ${d.number}`,
       recipients: this.messages.recipients(inv),
-      message: this.messages.message(inv, 'receipt', { paidAmount: d.amount, paidDate: d.paidDate }),
+      clientName: this.messages.clientName(inv),
+      message: (to) => this.messages.message(inv, 'receipt', { paidAmount: d.amount, paidDate: d.paidDate }, to),
       pdf: () => this.file()!,
       log: { entity: 'invoice', id: inv.id },
     };

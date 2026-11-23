@@ -3,9 +3,11 @@ import { StoreService } from '../../core/data/store.service';
 import { PLATFORM } from '../../core/platform/platform';
 import { ToastService } from '../../shared/ui/toast.service';
 import { ConfirmService } from '../../shared/ui/confirm.service';
-import { BackupError, DataExportService, parseBackup, type Backup, type ImportPlan } from '../../core/services/data-export.service';
+import { BackupService } from '../../core/services/backup.service';
+import { IconComponent } from '../../shared/ui/icon.component';
+import { BackupError, DataExportService, parseBackup, readBackupBytes, type Backup, type ImportPlan } from '../../core/services/data-export.service';
 import { DemoDataService } from '../../core/services/demo-data.service';
-import { ENTITY_TYPES, type EntityType } from '../../core/model/types';
+import { ENTITY_TYPES, type AutomationSettings, type EntityType } from '../../core/model/types';
 import { formatDateTime } from '../../shared/util/format';
 
 export function entityLabel(e: EntityType): string {
@@ -22,13 +24,44 @@ function bytes(n: number): string {
 /** Settings → Data: backup, restore, CSV, demo data, deletion, storage. */
 @Component({
   selector: 'fy-data-settings',
+  imports: [IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [`.auto { border: 1px solid var(--fyr-border); border-radius: 12px; padding: 8px 16px 14px; margin: 0; display: grid; gap: 8px; min-width: 0; }`],
   template: `
     <div class="stack-lg">
       <section class="card stack">
         <h2>Back up and export</h2>
-        <p class="muted">The JSON backup contains every record in this workspace, including Trash, and can be restored on any device.</p>
-        <div class="row"><button class="btn primary" (click)="exportJson()">Export JSON backup</button></div>
+        <p class="muted">A backup holds every record in this workspace, including Trash, and can be restored on any device.
+          <strong data-testid="last-backup">{{ backups.lastAt() ? 'Last backup: ' + when(backups.lastAt()!) + '.' : 'No backup yet.' }}</strong></p>
+        <div class="row">
+          <button class="btn primary" (click)="exportJson()">Export JSON backup</button>
+          <button class="btn" (click)="toWhatsApp()"><fy-icon name="whatsapp" [size]="16" /> To my WhatsApp</button>
+          @if (backups.server()?.email?.available) { <button class="btn" (click)="send('email')" [disabled]="sending()"><fy-icon name="mail" [size]="16" /> Email it to me</button> }
+          @if (backups.server()?.whatsapp?.available) { <button class="btn" (click)="send('whatsapp')" [disabled]="sending()"><fy-icon name="whatsapp" [size]="16" /> Send it for me</button> }
+        </div>
+        <label class="checkbox"><input type="checkbox" [checked]="includeFiles()" (change)="includeFiles.set(!includeFiles())" /> Include attached files in the exported backup</label>
+        @if (!backups.mobile) { <p class="muted small" style="margin:0">On a computer, “To my WhatsApp” saves the file and opens your own chat. Drop the file in to keep it there.</p> }
+        <fieldset class="auto">
+          <legend class="label">Regular backups</legend>
+          <label class="checkbox"><input type="checkbox" [checked]="b().enabled" (change)="setBackup({ enabled: !b().enabled })" /> Back up regularly</label>
+          @if (b().enabled) {
+            <div class="row">
+              <label class="sr-only" for="bk-f">How often to back up</label>
+              <select id="bk-f" class="select" style="width:auto" [value]="b().frequency" (change)="setBackup({ frequency: $any($event.target).value })"><option value="daily" [selected]="b().frequency === 'daily'">Every day</option><option value="weekly" [selected]="b().frequency === 'weekly'">Every week</option></select>
+              <label class="sr-only" for="bk-t">Backup time</label>
+              <input id="bk-t" class="input" type="time" style="width:130px" [value]="b().time" (change)="setBackup({ time: $any($event.target).value })" />
+            </div>
+            @if (backups.server(); as sv) {
+              <label class="checkbox"><input type="checkbox" [checked]="b().email" [disabled]="!sv.email.available" (change)="setBackup({ email: !b().email })" />
+                <span>Email it to {{ sv.email.to }}@if (!sv.email.available) { <span class="muted small"> · email isn’t set up on your server yet</span> }</span></label>
+              <label class="checkbox"><input type="checkbox" [checked]="b().whatsapp" [disabled]="!sv.whatsapp.available" (change)="setBackup({ whatsapp: !b().whatsapp })" />
+                <span>Send it to my WhatsApp@if (sv.whatsapp.available) { <span class="mono"> {{ sv.whatsapp.to }}</span> } @else { <span class="muted small"> · {{ sv.whatsapp.reason }}</span> }</span></label>
+              @if (sv.lastError) { <p class="banner danger" role="status">The last automatic backup failed: {{ sv.lastError }}</p> }
+            }
+            <p class="muted small" style="margin:0">{{ backups.automatic() ? 'Sent by the server, even when Fyrway is closed.' : 'Fyrway reminds you when a backup is due. Automatic sending needs sync, and email or WhatsApp set up on your server.' }}
+              Backups hold client and billing details, so keep them private.</p>
+          }
+        </fieldset>
         <div class="row">
           <label for="csv-entity" class="label">CSV export</label>
           <select id="csv-entity" class="select" style="max-width:240px" [value]="csvEntity()" (change)="csvEntity.set($any($event.target).value)">
@@ -59,7 +92,7 @@ function bytes(n: number): string {
               </table>
             </div>
             <div class="row">
-              <button class="btn primary" (click)="applyImport()" [disabled]="p.totals.create + p.totals.update + p.totals.restore === 0">Restore backup</button>
+              <button class="btn primary" (click)="applyImport()" [disabled]="p.totals.create + p.totals.update + p.totals.restore === 0 && !backupFile()?.files?.length">Restore backup</button>
               <button class="btn ghost" (click)="cancelImport()">Cancel</button>
             </div>
           </div>
@@ -108,13 +141,17 @@ export class DataSettingsPage {
   private readonly platform = inject(PLATFORM);
   private readonly data = inject(DataExportService);
   protected readonly demo = inject(DemoDataService);
+  protected readonly backups = inject(BackupService);
+  protected readonly b = computed(() => this.backups.settings().backup);
+  protected readonly includeFiles = signal(false);
+  protected readonly sending = signal(false);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
 
   protected readonly entities = ENTITY_TYPES.filter((e) => e !== 'workspace');
   protected readonly csvEntity = signal<EntityType>('task');
   protected readonly plan = signal<ImportPlan | null>(null);
-  private readonly backupFile = signal<Backup | null>(null);
+  protected readonly backupFile = signal<Backup | null>(null);
   protected readonly backupName = signal('');
   protected readonly importError = signal<string | null>(null);
   protected readonly busy = signal(false);
@@ -138,8 +175,34 @@ export class DataSettingsPage {
   }
 
   protected async exportJson() {
-    const name = await this.data.exportJson();
+    const name = await this.backups.save(this.includeFiles());
     this.toast.success(`Backup saved as ${name}.`);
+  }
+  protected async toWhatsApp() {
+    try {
+      await this.backups.toWhatsApp();
+      if (!this.backups.mobile) this.toast.show(this.backups.myPhone() ? 'Backup saved. Drop it into your WhatsApp chat.' : 'Backup saved. Add your WhatsApp number in Settings → Reminders to open your chat too.', { timeoutMs: 8000 });
+    } catch (e) {
+      this.toast.error((e as Error).message);
+    }
+  }
+  protected async send(channel: 'email' | 'whatsapp') {
+    this.sending.set(true);
+    try {
+      await this.backups.sendNow('backup', channel);
+      this.toast.success(channel === 'email' ? 'Backup emailed.' : 'Backup sent on WhatsApp.');
+    } catch (e) {
+      this.toast.error((e as Error).message);
+    } finally {
+      this.sending.set(false);
+    }
+  }
+  protected setBackup(patch: Partial<AutomationSettings['backup']>) {
+    if (patch.time !== undefined && !/^\d{2}:\d{2}$/.test(patch.time)) return;
+    this.backups.update({ backup: { ...this.b(), ...patch } });
+  }
+  protected when(iso: string) {
+    return formatDateTime(iso);
   }
 
   protected async exportCsv() {
@@ -149,10 +212,10 @@ export class DataSettingsPage {
 
   protected async pickBackup() {
     this.importError.set(null);
-    const f = await this.platform.files.pick(['application/json', '.json']);
+    const f = await this.platform.files.pick(['application/json', '.json', 'text/plain', '.txt', 'application/gzip', '.gz']);
     if (!f) return;
     try {
-      const b = parseBackup(new TextDecoder().decode(f.data));
+      const b = parseBackup(await readBackupBytes(f.data));
       this.backupFile.set(b);
       this.backupName.set(f.name);
       this.plan.set(this.data.plan(b));
@@ -171,10 +234,11 @@ export class DataSettingsPage {
     const b = this.backupFile();
     if (!b) return;
     const done = this.data.apply(this.data.plan(b));
+    const files = await this.data.restoreFiles(b);
     await this.store.flush();
     this.plan.set(null);
     this.backupFile.set(null);
-    this.toast.success(`Backup restored: ${done.create} new, ${done.update} updated, ${done.restore} restored.`);
+    this.toast.success(`Backup restored: ${done.create} new, ${done.update} updated, ${done.restore} restored${files ? `, ${files} ${files === 1 ? 'file' : 'files'}` : ''}.`);
   }
 
   protected async loadDemo() {

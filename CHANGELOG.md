@@ -2,6 +2,16 @@
 
 All notable changes to Fyrway. Versions follow semantic versioning; platform build numbers are listed in `docs/release.md`.
 
+## Unreleased
+
+- Greetings follow the time of day (morning, afternoon, evening, Hello at night) on Today and in WhatsApp messages, with the recipient's own time zone and saved name.
+- Today's header changes with the time of day in light and dark themes.
+- "Done, not invoiced" on Today, a badge on Invoices, and reminders that repeat until the work is invoiced.
+- Reminders to plan the day, update the task list and back up. "Update these tasks", "Move all to today", and task reminders and the day's plan on WhatsApp.
+- Files: upload several at once to tasks, projects, clients or the workspace, shared with the people in it (Settings → People).
+- Save clients to phone contacts so WhatsApp shows their name.
+- Backups to WhatsApp and email, optional automatic sending from the server, attached files in backups. See docs/automation.md.
+
 ## 1.0.0 — unreleased
 
 First complete build. It is not published yet; see the release status in the README.

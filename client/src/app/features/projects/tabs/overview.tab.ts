@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { StoreService } from '../../../core/data/store.service';
 import { newId } from '../../../core/data/ids';
-import type { Attachment, Contact, CustomField, Project } from '../../../core/model/types';
+import type { Contact, CustomField, Project } from '../../../core/model/types';
 import { rankNextWork, detectConstraints } from '../../../core/domain/flow';
 import { estimateVsActual } from '../../../core/domain/capacity';
 import { buildWbsTree } from '../../../core/domain/wbs';
@@ -14,12 +14,12 @@ import { ProjectContext } from '../project-context';
 import { HEALTH_UI, healthFor } from '../project-ui';
 import { IconComponent } from '../../../shared/ui/icon.component';
 import { ReminderEditorComponent } from '../../reminders/reminder-editor.component';
-import { AttachmentService } from '../../tasks/attachment.service';
+import { FilesComponent } from '../../files/files.component';
 
 /** Project overview: brief, deliverables, people, dates, health, flow signals and settings. */
 @Component({
   selector: 'fy-project-overview',
-  imports: [FormsModule, RouterLink, StatusChipComponent, IconComponent, ReminderEditorComponent],
+  imports: [FormsModule, RouterLink, StatusChipComponent, IconComponent, ReminderEditorComponent, FilesComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './overview.tab.html',
   styles: [
@@ -34,7 +34,6 @@ import { AttachmentService } from '../../tasks/attachment.service';
 export class ProjectOverviewTab {
   private readonly store = inject(StoreService);
   private readonly toast = inject(ToastService);
-  protected readonly files = inject(AttachmentService);
   protected readonly ctx = inject(ProjectContext);
   protected readonly formatDate = formatDate;
   protected readonly formatMinutes = formatMinutes;
@@ -73,22 +72,6 @@ export class ProjectOverviewTab {
 
   /** Requirements edited after approval (need another review). */
   protected readonly changedReqs = computed(() => this.ctx.requirements().filter((r) => r.reviewStatus === 'changed').length);
-
-  protected readonly attachments = computed(() =>
-    this.store
-      .list('attachment')()
-      .filter((a) => a.ownerType === 'project' && a.ownerId === this.ctx.id())
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
-  );
-  protected attach() {
-    void this.files.pickAndAttach('project', this.ctx.id());
-  }
-  protected download(a: Attachment) {
-    void this.files.download(a);
-  }
-  protected removeAttachment(a: Attachment) {
-    this.files.remove(a);
-  }
 
   protected readonly estimates = computed(() => {
     const entries = this.store.list('time_entry')().filter((e) => e.projectId === this.ctx.id());

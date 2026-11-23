@@ -15,6 +15,7 @@
             <fy-icon [name]="item.icon" />
             <span>{{ item.label }}</span>
             @if (item.path === '/inbox' && openInbox() > 0) { <span class="badge" [attr.aria-label]="openInbox() + ' open'">{{ openInbox() }}</span> }
+            @if (item.path === '/invoices' && uninvoiced() > 0) { <span class="badge" [attr.aria-label]="uninvoiced() + ' not invoiced'" [title]="uninvoiced() + ' finished, not invoiced'">{{ uninvoiced() }}</span> }
           </a>
         </li>
       }
@@ -88,7 +89,8 @@
     <div class="sheet-backdrop" (click)="moreOpen.set(false)" aria-hidden="true"></div>
     <div id="more-sheet" class="sheet" role="dialog" aria-label="More destinations">
       @for (item of moreItems; track item.path) {
-        <a [routerLink]="item.path" class="list-item"><fy-icon [name]="item.icon" /> {{ item.label }}</a>
+        <a [routerLink]="item.path" class="list-item"><fy-icon [name]="item.icon" /> {{ item.label }}
+          @if (item.path === '/invoices' && uninvoiced() > 0) { <span class="badge" [attr.aria-label]="uninvoiced() + ' not invoiced'">{{ uninvoiced() }}</span> }</a>
       }
       <a routerLink="/search" class="list-item"><fy-icon name="search" /> Search</a>
     </div>

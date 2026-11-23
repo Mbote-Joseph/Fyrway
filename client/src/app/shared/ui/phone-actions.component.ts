@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { formatPhone, telUrl, whatsappUrl } from '../../core/domain/phone';
 import { PLATFORM } from '../../core/platform/platform';
+import { chatOpening } from '../../core/domain/messages';
+import { ContactsService } from '../../core/services/contacts.service';
 import { IconComponent } from './icon.component';
 import { ToastService } from './toast.service';
 import { openOutside } from '../util/open-chat';
@@ -16,6 +18,7 @@ import { openOutside } from '../util/open-chat';
       <button type="button" class="num-btn mono" (click)="whatsapp()" [attr.aria-label]="'WhatsApp ' + who() + ' on ' + d" title="Open in WhatsApp">{{ d }}</button>
       <button type="button" class="btn sm wa" (click)="whatsapp()" [attr.aria-label]="'Chat with ' + who() + ' on WhatsApp'"><fy-icon name="whatsapp" [size]="16" /> WhatsApp</button>
       @if (canCall && tel(); as t) { <a class="btn sm ghost" [href]="t" [attr.aria-label]="'Call ' + who()"><fy-icon name="phone" [size]="16" /> Call</a> }
+      @if (name()) { <button type="button" class="btn sm ghost icon" (click)="save()" [attr.aria-label]="'Save ' + who() + ' to your contacts'" title="Save to contacts, so WhatsApp shows the name"><fy-icon name="contact" [size]="16" /></button> }
       <button type="button" class="btn sm ghost icon" (click)="copy()" [attr.aria-label]="'Copy ' + who() + '’s number'" title="Copy number"><fy-icon name="copy" [size]="16" /></button>
     </span>
   }
@@ -29,6 +32,7 @@ import { openOutside } from '../util/open-chat';
 export class PhoneActionsComponent {
   private readonly platform = inject(PLATFORM);
   private readonly toast = inject(ToastService);
+  private readonly contacts = inject(ContactsService);
   readonly phone = input<string | null | undefined>(null);
   readonly name = input('');
 
@@ -39,8 +43,13 @@ export class PhoneActionsComponent {
 
   protected whatsapp() {
     const url = whatsappUrl(this.phone());
-    if (url) openOutside(this.platform, url);
+    // The chat opens with the right greeting and the name saved in Fyrway; edit or delete it before sending.
+    if (url) openOutside(this.platform, `${url}?text=${encodeURIComponent(chatOpening(this.name(), this.phone()))}`);
     else this.toast.error('This number can’t be opened in WhatsApp. Check it includes the country code.');
+  }
+
+  protected save() {
+    void this.contacts.save([{ name: this.name(), phone: this.phone() ?? '' }]);
   }
 
   protected async copy() {

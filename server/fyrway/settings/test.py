@@ -28,5 +28,6 @@ REST_FRAMEWORK = {
         "sync": "100000/min",
         "upload": "100000/min",
         "ai": "100000/min",
+        "automation": "100000/min",
     },
 }

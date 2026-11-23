@@ -15,6 +15,10 @@ import {
   type InAppReminder,
 } from '../domain/reminders';
 import { localToInstant } from '../domain/recurrence';
+import { NUDGE_LINKS, automationSettings, nudgeKindOf, planNudges } from '../domain/automation';
+import { defaultSettings } from '../data/defaults';
+import { BackupService } from './backup.service';
+import { WorkFactsService } from './work-facts.service';
 import { totalsForInvoice, statusAfterPayment } from '../domain/invoice';
 import { ToastService } from '../../shared/ui/toast.service';
 
@@ -125,6 +129,8 @@ export class ReminderSchedulerService {
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
+  private readonly facts = inject(WorkFactsService);
+  private readonly backups = inject(BackupService);
   private readonly engine = new ReminderEngine(this.platform.notifications);
 
   readonly permission = signal<PermissionState>('prompt');
@@ -152,7 +158,12 @@ export class ReminderSchedulerService {
       this.store.list('project')();
       this.store.list('invoice')();
       this.store.list('payment')();
-      void this.store.workspace()?.settings.privacyMode;
+      void this.store.workspace()?.settings;
+      // Nudges: uninvoiced work, stale tasks, Inbox, backups.
+      this.facts.uninvoiced();
+      this.facts.inboxOpen();
+      this.backups.lastAt();
+      this.backups.automatic();
       untracked(() => {
         this.trackTargets(tasks);
         this.schedule(800);
@@ -236,6 +247,8 @@ export class ReminderSchedulerService {
   }
 
   deepLinkFor = (r: Pick<Reminder, 'targetType' | 'targetId'>): string => {
+    const nudge = nudgeKindOf(r.targetId);
+    if (nudge) return NUDGE_LINKS[nudge];
     switch (r.targetType) {
       case 'task':
         return `/tasks/${r.targetId}`;
@@ -269,6 +282,35 @@ export class ReminderSchedulerService {
     return invoiceReminderEligible(inv, project, totals);
   };
 
+  /** Automatic nudges for the coming days (never stored; rebuilt from the data on every run). */
+  private nudges(now: Date): Reminder[] {
+    const ws = this.store.workspace();
+    if (!ws || ws.demo) return [];
+    const s = ws.settings ?? defaultSettings();
+    try {
+      return planNudges({
+        settings: automationSettings(s),
+        workingDays: s.workingDays,
+        holidays: s.holidays,
+        timezone: currentTz(),
+        now,
+        workspaceId: ws.id,
+        facts: {
+          groups: this.facts.uninvoiced(),
+          open: this.facts.open(),
+          stale: this.facts.stale().length,
+          inbox: this.facts.inboxOpen(),
+          lastBackupAt: this.backups.lastAt(),
+          hasData: this.facts.hasData(),
+          serverBackups: this.backups.automatic(),
+        },
+      });
+    } catch (e) {
+      console.error('[reminders] nudges failed', e);
+      return [];
+    }
+  }
+
   /** Run reconciliation now (serialized). */
   reconcileNow(): Promise<void> {
     if (this.running) {
@@ -290,7 +332,7 @@ export class ReminderSchedulerService {
     const ws = this.store.workspace();
     try {
       const res = await this.engine.run({
-        reminders: this.store.list('reminder')(),
+        reminders: [...this.store.list('reminder')(), ...untracked(() => this.nudges(new Date()))],
         now: nowIso(),
         privacyMode: !!ws?.settings.privacyMode,
         deepLinkFor: this.deepLinkFor,

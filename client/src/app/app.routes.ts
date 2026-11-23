@@ -17,6 +17,7 @@ export const routes: Routes = [
       { path: 'tasks', loadChildren: () => import('./features/tasks/tasks.routes').then((m) => m.TASK_ROUTES) },
       { path: 'calendar', title: 'Calendar · Fyrway', loadComponent: () => import('./features/calendar/calendar.page').then((m) => m.CalendarPage) },
       { path: 'notes', loadChildren: () => import('./features/notes/notes.routes').then((m) => m.NOTE_ROUTES) },
+      { path: 'files', title: 'Files · Fyrway', loadComponent: () => import('./features/files/files.page').then((m) => m.FilesPage) },
       { path: 'clients', loadChildren: () => import('./features/clients/clients.routes').then((m) => m.CLIENT_ROUTES) },
       { path: 'invoices', loadChildren: () => import('./features/invoices/invoices.routes').then((m) => m.INVOICE_ROUTES) },
       { path: 'reports', loadChildren: () => import('./features/reports/reports.routes').then((m) => m.REPORT_ROUTES) },

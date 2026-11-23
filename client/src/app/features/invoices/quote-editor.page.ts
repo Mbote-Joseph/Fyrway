@@ -21,7 +21,7 @@ import { ToastService } from '../../shared/ui/toast.service';
 import { formatDate, localToday } from '../../shared/util/format';
 import { invoiceLabel, money, statusChipClass } from './billing-util';
 import { QuoteActionsService } from './quote-actions.service';
-import { WhatsAppDialogComponent } from './whatsapp-dialog.component';
+import { WhatsAppDialogComponent, type WhatsAppRecipient } from './whatsapp-dialog.component';
 
 /** One quote: items, terms, deposit, then send → accept → deposit invoice → final invoice. */
 @Component({
@@ -267,14 +267,15 @@ export class QuoteEditorPage {
       ...(c?.phone ? [{ name: c.name, phone: c.phone, role: 'Client' }] : []),
       ...(c?.members ?? []).filter((m) => m.phone).map((m) => ({ name: m.name, phone: m.phone, role: m.role || 'Member' })),
     ];
-    const message = renderMessage(whatsappSettings(issuer).quoteTemplate, {
-      clientName: c?.name ?? 'there', contactName: q.attention?.name, number: q.number, currency: q.currency, total: t.total, balance: t.total,
+    const message = (to: WhatsAppRecipient | null) => renderMessage(whatsappSettings(issuer).quoteTemplate, {
+      clientName: c?.name ?? 'there', contactName: to?.name ?? q.attention?.name, recipientPhone: to?.phone ?? c?.phone, number: q.number, currency: q.currency, total: t.total, balance: t.total,
       dueDate: q.validUntil, today: this.today, business: issuer?.businessName || issuer?.contactName || '', paymentMethods: q.paymentMethods ?? [], deposit: this.deposit(),
     });
     this.waDialog().show({
       title: `Send quote ${q.number}`,
       what: `Quote ${q.number}`,
       recipients,
+      clientName: c?.kind === 'group' ? c.name : undefined,
       message,
       pdf: () => ({ name: this.fileName(), bytes: invoicePdf(d) }),
       log: { entity: 'quote', id: q.id },

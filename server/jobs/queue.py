@@ -112,8 +112,11 @@ def run_once(worker: str | None = None) -> Job | None:
 
 
 def schedule_periodic(now=None) -> None:
-    """Idempotently enqueue the daily maintenance jobs (dedupe per UTC day)."""
+    """Idempotently enqueue the daily maintenance jobs (per UTC day) and due plans and backups."""
     now = now or timezone.now()
     day = now.date().isoformat()
     enqueue("mark_overdue", {}, dedupe_key=f"mark_overdue:{day}")
     enqueue("purge_tombstones", {}, dedupe_key=f"purge_tombstones:{day}")
+    from automation.schedule import enqueue_due
+
+    enqueue_due(now)

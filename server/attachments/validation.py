@@ -5,12 +5,19 @@ from __future__ import annotations
 import codecs
 import hashlib
 
-ALLOWED_MIME = {
-    "image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/plain", "text/markdown",
-    "text/csv", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-}
-DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-TEXT_TYPES = {"text/plain", "text/markdown", "text/csv"}
+_OOXML = "application/vnd.openxmlformats-officedocument."
+#: Any other kind of file (design files, drawings…) is accepted as plain bytes, except programs.
+BINARY = "application/octet-stream"
+ZIP_TYPES = {"application/zip", _OOXML + "wordprocessingml.document", _OOXML + "spreadsheetml.sheet",
+             _OOXML + "presentationml.presentation"}
+OLE_TYPES = {"application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint"}
+TEXT_TYPES = {"text/plain", "text/markdown", "text/csv", "application/json"}
+MEDIA_TYPES = {"image/heic", "video/mp4", "video/quicktime", "audio/mpeg", "audio/mp4", "audio/ogg"}
+ALLOWED_MIME = {"image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", BINARY,
+                *ZIP_TYPES, *OLE_TYPES, *TEXT_TYPES, *MEDIA_TYPES}
+#: Windows, Linux and macOS programs.
+_PROGRAMS = (b"MZ", b"\x7fELF", b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe",
+             b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
 
 
 class UploadInvalid(Exception):
@@ -33,6 +40,14 @@ def sniff(head: bytes) -> str | None:
         return "application/pdf"
     if head.startswith(b"PK\x03\x04"):
         return "application/zip"
+    if head.startswith(b"\xd0\xcf\x11\xe0"):
+        return "application/ole"
+    if head[4:8] == b"ftyp":
+        return "media/iso"
+    if head.startswith(b"OggS"):
+        return "audio/ogg"
+    if head.startswith(b"ID3") or (len(head) > 1 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0):
+        return "audio/mpeg"
     if b"\x00" in head:
         return None
     try:
@@ -44,13 +59,23 @@ def sniff(head: bytes) -> str | None:
     return "text/*"
 
 
+def is_program(head: bytes) -> bool:
+    return head.startswith(_PROGRAMS)
+
+
 def mime_matches(declared: str, sniffed: str | None) -> bool:
+    if declared == BINARY:
+        return True
     if sniffed is None:
         return False
     if declared in TEXT_TYPES:
         return sniffed == "text/*"
-    if declared == DOCX:
+    if declared in ZIP_TYPES:
         return sniffed == "application/zip"
+    if declared in OLE_TYPES:
+        return sniffed == "application/ole"
+    if declared in ("image/heic", "video/mp4", "video/quicktime", "audio/mp4"):
+        return sniffed == "media/iso"
     return declared == sniffed
 
 
@@ -66,6 +91,8 @@ def validate_and_hash(upload, declared_mime: str, expected_sha256: str, max_byte
     head = upload.read(4096)
     if not mime_matches(declared_mime, sniff(head)):
         raise UploadInvalid("File contents do not match the declared type.", "mime_mismatch")
+    if is_program(head):
+        raise UploadInvalid("Programs can't be shared. Put it in a .zip if you need to.", "mime_not_allowed")
     upload.seek(0)
     digest = hashlib.sha256()
     decoder = codecs.getincrementaldecoder("utf-8")() if declared_mime in TEXT_TYPES else None

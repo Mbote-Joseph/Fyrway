@@ -111,6 +111,8 @@ export interface PlatformBridge {
    */
   openExternal(url: string): Promise<void>;
   appVersion(): string;
+  /** Android: opens the phone's "New contact" screen, filled in (the person presses Save). */
+  saveContact?(c: { name: string; phone: string; email?: string | null; org?: string | null; role?: string | null }): Promise<void>;
 }
 
 export const PLATFORM = new InjectionToken<PlatformBridge>('PLATFORM');

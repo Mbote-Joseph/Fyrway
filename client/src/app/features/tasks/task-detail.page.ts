@@ -1,12 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { StoreService } from '../../core/data/store.service';
 import { defaultSettings, taskDefaults } from '../../core/data/defaults';
-import { newId, nowIso } from '../../core/data/ids';
-import { PLATFORM } from '../../core/platform/platform';
+import { nowIso } from '../../core/data/ids';
 import { DEPENDENCY_LABELS, dependencyLabel, validateDependency } from '../../core/domain/schedule';
-import type { Attachment, ChecklistItem, CustomField, Dependency, DependencyType, Priority, RecurrenceRule, Task, TaskStatus } from '../../core/model/types';
+import type { ChecklistItem, CustomField, Dependency, DependencyType, Priority, RecurrenceRule, Task, TaskStatus } from '../../core/model/types';
 import { ActivityFeedComponent } from '../../shared/ui/activity-feed.component';
 import { ConfirmService } from '../../shared/ui/confirm.service';
 import { IconComponent } from '../../shared/ui/icon.component';
@@ -18,11 +17,15 @@ import { ReminderEditorComponent } from '../reminders/reminder-editor.component'
 import { ChecklistEditorComponent } from './checklist-editor.component';
 import { RecurrenceEditorComponent } from './recurrence-editor.component';
 import { TaskActionsService } from './task-actions.service';
-import { MAX_ATTACHMENT_BYTES, ageDays, customFieldKey, detectMissedHandoff, isAging, safeFilename } from './task-util';
+import { ageDays, customFieldKey, detectMissedHandoff, isAging } from './task-util';
+import { taskReminderText, whatsappSettings } from '../../core/domain/messages';
+import { BackupService } from '../../core/services/backup.service';
+import { AuthService } from '../../core/services/auth.service';
+import { FilesComponent } from '../files/files.component';
+import { WhatsAppDialogComponent, type WhatsAppRecipient } from '../invoices/whatsapp-dialog.component';
 import { CommentBoxComponent } from './comment-box.component';
 import { TimeLogComponent } from './time-log.component';
 import { ClientSelectComponent } from '../../shared/ui/client-select.component';
-import { AttachmentService } from '../../core/services/attachment.service';
 
 /** /tasks/:id — full task details next to the work (Flow + Feedback). */
 @Component({
@@ -30,7 +33,7 @@ import { AttachmentService } from '../../core/services/attachment.service';
   imports: [
     ClientSelectComponent,
     FormsModule, RouterLink, IconComponent, StatusChipComponent, ActivityFeedComponent, ChecklistEditorComponent,
-    RecurrenceEditorComponent, TimeLogComponent, NotebookComponent, ReminderEditorComponent, CommentBoxComponent,
+    RecurrenceEditorComponent, TimeLogComponent, NotebookComponent, ReminderEditorComponent, CommentBoxComponent, FilesComponent, WhatsAppDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './task-detail.page.html',
@@ -42,8 +45,8 @@ export class TaskDetailPage {
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
   private readonly router = inject(Router);
-  private readonly platform = inject(PLATFORM);
-  private readonly files = inject(AttachmentService);
+  private readonly backups = inject(BackupService);
+  private readonly auth = inject(AuthService);
 
   readonly id = input.required<string>();
 
@@ -394,43 +397,29 @@ export class TaskDetailPage {
     return (e.target as HTMLInputElement).value;
   }
 
-  // attachments
-  protected async attach() {
+  // WhatsApp
+  private readonly waDialog = viewChild.required(WhatsAppDialogComponent);
+  protected readonly waEnabled = computed(() => whatsappSettings(this.store.workspace()?.issuer).enabled);
+  /** A reminder about this task, to yourself, the client or one of its people. Never sent by itself. */
+  protected remindOnWhatsApp() {
     const t = this.task();
     if (!t) return;
-    const f = await this.platform.files.pick([]);
-    if (!f) return;
-    if (f.data.byteLength > MAX_ATTACHMENT_BYTES) {
-      this.toast.error(`“${f.name}” is larger than 25 MB.`);
-      return;
+    const c = this.client();
+    const recipients: WhatsAppRecipient[] = [];
+    const me = this.backups.myPhone();
+    if (me) recipients.push({ name: this.auth.user()?.name || 'Me', phone: me, role: 'You' });
+    if (c && c.kind !== 'self') {
+      if (c.phone) recipients.push({ name: c.name, phone: c.phone, role: 'Client' });
+      for (const m of c.members ?? []) if (m.phone) recipients.push({ name: m.name, phone: m.phone, role: m.role || 'Member' });
     }
-    const filename = safeFilename(f.name);
-    const key = newId();
-    let sha = '';
-    try {
-      const buf = await crypto.subtle.digest('SHA-256', f.data.slice().buffer as ArrayBuffer);
-      sha = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-    } catch {
-      /* digest unavailable */
-    }
-    await this.store.persist([
-      { sql: 'INSERT OR REPLACE INTO blobs (key, mime, size, data, created_at) VALUES (?, ?, ?, ?, ?)', params: [key, f.mime, f.data.byteLength, f.data, nowIso()] },
-    ]);
-    this.store.create('attachment', {
-      ownerType: 'task', ownerId: t.id, filename, mime: f.mime, size: f.data.byteLength, sha256: sha, localKey: key, remoteKey: null, uploadState: 'local',
+    this.waDialog().show({
+      title: 'Remind on WhatsApp',
+      what: `Reminder about “${t.title}”`,
+      recipients,
+      clientName: c?.kind === 'group' ? c.name : undefined,
+      message: (to) => taskReminderText({ title: t.title, dueDate: t.dueDate, dueTime: t.dueTime, today: localToday(), to, nextAction: to?.role === 'You' ? t.nextAction : null }),
+      log: { entity: 'task', id: t.id },
     });
-    this.toast.success(`Attached ${filename}.`);
-  }
-  protected async download(a: Attachment) {
-    const err = await this.files.openForUser(a, (m) => this.toast.show(m));
-    if (err) this.toast.error(err);
-  }
-  protected removeAttachment(a: Attachment) {
-    this.store.remove('attachment', a.id);
-    this.toast.success(`Removed ${a.filename}.`, { label: 'Undo', run: () => this.store.restore('attachment', a.id) });
-  }
-  protected size(n: number) {
-    return n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
   }
 
   protected async remove() {

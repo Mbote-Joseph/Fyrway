@@ -17,6 +17,15 @@ export interface Backup {
   workspaceName: string;
   /** entity → records (including Trash tombstones, so deletions are preserved). */
   records: Partial<Record<EntityType, BaseRecord[]>>;
+  /** Attached files (base64), when "Include files" was chosen. */
+  files?: BackupFile[];
+}
+
+export interface BackupFile {
+  /** `localKey` of the attachment. */
+  key: string;
+  mime: string;
+  data: string;
 }
 
 export type ImportAction = 'create' | 'update' | 'restore' | 'skip';
@@ -90,8 +99,32 @@ export function parseBackup(text: string): Backup {
       (r): r is BaseRecord => !!r && typeof r === 'object' && typeof (r as BaseRecord).id === 'string' && typeof (r as BaseRecord).updatedAt === 'string',
     );
   }
-  return { ...(b as Backup), records };
+  const files = (Array.isArray(b.files) ? b.files : []).filter(
+    (f): f is BackupFile => !!f && typeof f.key === 'string' && !!f.key && typeof f.mime === 'string' && typeof f.data === 'string',
+  );
+  return { ...(b as Backup), records, ...(files.length ? { files } : { files: undefined }) };
 }
+
+/** Text of a backup file; also reads the compressed copies the server sends for large workspaces. */
+export async function readBackupBytes(data: Uint8Array): Promise<string> {
+  if (data[0] !== 0x1f || data[1] !== 0x8b) return new TextDecoder().decode(data);
+  if (typeof DecompressionStream === 'undefined') throw new BackupError('This device can’t open a compressed backup. Unzip it first, then choose the .json file.');
+  try {
+    const stream = new Blob([data.slice().buffer as ArrayBuffer]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return await new Response(stream).text();
+  } catch {
+    throw new BackupError('The compressed backup is damaged.');
+  }
+}
+
+function toBase64(data: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < data.length; i += 0x8000) s += String.fromCharCode(...data.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** Files bigger than this in total are left out of a backup (they stay on the sync server). */
+export const MAX_BACKUP_FILES_BYTES = 60 * 1024 * 1024;
 
 /**
  * Merge plan: by id; the newer `updatedAt` wins. Records missing locally are
@@ -169,10 +202,51 @@ export class DataExportService {
     return `fyrway-backup-${now.toISOString().slice(0, 10)}.json`;
   }
 
-  async exportJson(): Promise<string> {
-    const name = this.backupFileName();
-    await this.platform.files.save(name, 'application/json', JSON.stringify(this.backup(), null, 2));
-    return name;
+  /** A backup ready to save or send. */
+  async backupFile(includeFiles: boolean): Promise<{ name: string; text: string; skippedFiles: number }> {
+    const b = this.backup();
+    let skipped = 0;
+    if (includeFiles) {
+      b.files = [];
+      let total = 0;
+      for (const a of this.store.list('attachment')()) {
+        const rows = a.localKey
+          ? await this.store.sql<{ data: Uint8Array | ArrayBuffer; mime: string }>('SELECT data, mime FROM blobs WHERE key = ?', [a.localKey])
+          : [];
+        if (!rows[0]) {
+          skipped++;
+          continue;
+        }
+        const data = rows[0].data instanceof Uint8Array ? rows[0].data : new Uint8Array(rows[0].data);
+        if (total + data.byteLength > MAX_BACKUP_FILES_BYTES) {
+          skipped++;
+          continue;
+        }
+        total += data.byteLength;
+        b.files.push({ key: a.localKey!, mime: rows[0].mime || a.mime, data: toBase64(data) });
+      }
+    }
+    return { name: this.backupFileName(), text: JSON.stringify(b), skippedFiles: skipped };
+  }
+
+  /** Put back attached files that are not on this device yet. */
+  async restoreFiles(backup: Backup): Promise<number> {
+    let n = 0;
+    for (const f of backup.files ?? []) {
+      const have = await this.store.sql<{ n: number }>('SELECT COUNT(*) AS n FROM blobs WHERE key = ?', [f.key]);
+      if (Number(have[0]?.n ?? 0) > 0) continue;
+      let data: Uint8Array;
+      try {
+        data = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0));
+      } catch {
+        continue;
+      }
+      await this.store.persist([
+        { sql: 'INSERT OR REPLACE INTO blobs (key, mime, size, data, created_at) VALUES (?, ?, ?, ?, ?)', params: [f.key, f.mime, data.byteLength, data, new Date().toISOString()] },
+      ]);
+      n++;
+    }
+    return n;
   }
 
   /** Live records of one entity type in the active workspace. */

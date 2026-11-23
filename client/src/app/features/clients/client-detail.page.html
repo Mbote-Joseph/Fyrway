@@ -10,6 +10,7 @@
       <div class="row">
         <a class="btn primary" routerLink="/invoices/new" [queryParams]="{ client: c.id }"><fy-icon name="plus" /> New invoice</a>
         <a class="btn" routerLink="/invoices/quotes" [queryParams]="{ client: c.id }"><fy-icon name="plus" /> New quote</a>
+        @if (cards().length) { <button class="btn" (click)="saveContacts()" title="WhatsApp shows the name saved in your phone"><fy-icon name="contact" /> Save to contacts</button> }
         <button class="btn" (click)="toggleArchive()"><fy-icon name="archive" /> {{ c.archivedAt ? 'Unarchive' : 'Archive' }}</button>
         <button class="btn danger" (click)="remove()"><fy-icon name="trash" /> Delete</button>
       </div>
@@ -124,6 +125,11 @@
           </form>
         </section>
       }
+
+      <section class="card stack" aria-labelledby="cf-h">
+        <h2 id="cf-h">Files</h2>
+        <fy-files ownerType="client" [ownerId]="c.id" emptyText="No files for this client yet." listLabel="Client files" />
+      </section>
 
       <section class="card" aria-labelledby="proj-h">
         <h2 id="proj-h">Projects</h2>

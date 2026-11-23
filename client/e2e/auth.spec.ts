@@ -74,7 +74,7 @@ test('new device shows the welcome screen; continuing offline shows a greeting a
   await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0); // no app chrome
 
   await page.getByRole('button', { name: 'Continue on this device without an account' }).click();
-  await expect(page.getByTestId('greeting')).toHaveText(/^Good (morning|afternoon|evening)$/);
+  await expect(page.getByTestId('greeting')).toHaveText(/^(Good (morning|afternoon|evening)|Hi there)$/);
   // No tasks yet: no empty task cards, one friendly starter card instead.
   await expect(page.getByRole('heading', { name: 'Your day starts here' })).toBeVisible();
   for (const name of ['Overdue', 'Due today', 'Upcoming', 'In progress', 'Blocked']) {
@@ -120,7 +120,7 @@ test('create account: validation, username check, profile fields, then Today gre
   await form.getByLabel('Password', { exact: true }).fill('correct-horse-Battery-9');
   await expect(form.getByText('Strong')).toBeVisible();
   await form.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByTestId('greeting')).toHaveText(/^Good (morning|afternoon|evening), Ada$/);
+  await expect(page.getByTestId('greeting')).toHaveText(/^(Good (morning|afternoon|evening)|Hello), Ada$/);
   const reg = calls.find((c) => c.path === '/api/auth/register')!.body as Record<string, string>;
   expect(reg).toMatchObject({ firstName: 'Ada', lastName: 'Lovelace', username: 'ada', email: 'ada.lovelace@example.com', phone: '+254712345678' });
   // Sync started for this device's workspace (account had none).

@@ -16,6 +16,9 @@ import { ToastService } from '../../shared/ui/toast.service';
 import { formatDate, localToday } from '../../shared/util/format';
 import { ClientTasksComponent } from './client-tasks.component';
 import { PhoneInputComponent } from '../../shared/ui/phone-input.component';
+import { clientCards, contactName } from '../../core/domain/vcard';
+import { ContactsService } from '../../core/services/contacts.service';
+import { FilesComponent } from '../files/files.component';
 import { PhoneActionsComponent } from '../../shared/ui/phone-actions.component';
 import { isInternationalPhone } from '../../core/domain/phone';
 import { invoiceLabel, invoiceRows, money, statusChipClass, subtotalsByCurrency } from '../invoices/billing-util';
@@ -24,7 +27,7 @@ const TYPES: ProjectType[] = ['freelance', 'thesis', 'senior', 'side', 'personal
 
 @Component({
   selector: 'fy-client-detail',
-  imports: [ReactiveFormsModule, FormsModule, RouterLink, EmptyStateComponent, IconComponent, ClientTasksComponent, PhoneInputComponent, PhoneActionsComponent],
+  imports: [ReactiveFormsModule, FormsModule, RouterLink, EmptyStateComponent, IconComponent, ClientTasksComponent, PhoneInputComponent, PhoneActionsComponent, FilesComponent],
   styles: [`
     .contact-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; }
     .warn-text { color: var(--fyr-due-soon); }
@@ -36,6 +39,7 @@ const TYPES: ProjectType[] = ['freelance', 'thesis', 'senior', 'side', 'personal
 export class ClientDetailPage {
   private readonly store = inject(StoreService);
   private readonly toast = inject(ToastService);
+  private readonly contacts = inject(ContactsService);
   private readonly confirm = inject(ConfirmService);
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder).nonNullable;
@@ -160,6 +164,15 @@ export class ClientDetailPage {
     });
     this.form.markAsPristine();
     this.toast.success('Client saved.');
+  }
+
+  protected readonly cards = computed(() => {
+    const c = this.client();
+    return c ? clientCards(c) : [];
+  });
+  protected saveContacts() {
+    const c = this.client();
+    if (c) void this.contacts.save(this.cards(), contactName(c.name));
   }
 
   protected addMember() {

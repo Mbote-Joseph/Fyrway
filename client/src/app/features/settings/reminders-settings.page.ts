@@ -4,6 +4,7 @@ import { StoreService } from '../../core/data/store.service';
 import { PLATFORM, type NotificationCapabilities } from '../../core/platform/platform';
 import { ReminderSchedulerService } from '../../core/services/reminder-scheduler.service';
 import { offsetLabel, parseReminderKey, upcomingReminders } from '../../core/domain/reminders';
+import { AutomationSettingsComponent } from './automation-settings.component';
 import { ToastService } from '../../shared/ui/toast.service';
 import { formatDateTime } from '../../shared/util/format';
 
@@ -19,10 +20,11 @@ interface UpcomingRow {
 /** Settings → Reminders: permission, platform capabilities, upcoming alerts, test notification. */
 @Component({
   selector: 'fy-reminders-settings',
-  imports: [RouterLink],
+  imports: [RouterLink, AutomationSettingsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="stack-lg">
+      <fy-automation-settings />
       <section class="card stack" aria-labelledby="perm-h">
         <h2 id="perm-h">Notification permission</h2>
         <p>Permission: <strong data-testid="notif-permission">{{ permissionLabel() }}</strong></p>

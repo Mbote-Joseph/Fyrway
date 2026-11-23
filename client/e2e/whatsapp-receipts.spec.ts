@@ -46,7 +46,7 @@ test('send an invoice and a reminder on WhatsApp (optional, editable message, lo
   const dlg = page.getByRole('dialog', { name: /Send FYR-0001 on WhatsApp/ });
   await expect(dlg.getByRole('radio', { name: /Saeed Alkhanbouli.*Client.*\+971 55 449 3363/ })).toBeChecked();
   const msg = dlg.getByLabel('Message');
-  await expect(msg).toHaveValue(/^Hi Saeed, please find invoice FYR-0001 for AED 950\.00, due on /);
+  await expect(msg).toHaveValue(/^(Good (morning|afternoon|evening)|Hello) Saeed, please find invoice FYR-0001 for AED 950\.00, due on /);
   await expect(msg).toHaveValue(/Bank transfer:\nEmirates NBD, IBAN AE07 0331 2345/);
   await expect(msg).toHaveValue(/Thank you,\nMbote Studio$/);
   await msg.fill('Hi Saeed, invoice FYR-0001 attached. Thanks!');
@@ -109,7 +109,7 @@ test('mark as paid opens a receipt; name and project on the receipt can be chang
   // Send it on WhatsApp with the receipt message.
   await rc.getByRole('button', { name: 'Send on WhatsApp' }).click();
   await expect(page.getByRole('dialog', { name: 'Send receipt FYR-0001-R1' }).getByLabel('Message')).toHaveValue(
-    /^Hi Saeed, thank you! We received AED 1,000\.00 on .+ for invoice FYR-0001\. Your receipt is attached\./,
+    /^(?:Good (?:morning|afternoon|evening)|Hello) Saeed, thank you! We received AED 1,000\.00 on .+ for invoice FYR-0001\. Your receipt is attached\./,
   );
   await page.getByRole('dialog', { name: 'Send receipt FYR-0001-R1' }).getByRole('button', { name: 'Cancel' }).click();
 

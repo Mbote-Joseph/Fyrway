@@ -52,11 +52,16 @@ export class InvoiceMessagesService {
     return out;
   }
 
+  clientName(inv: Invoice): string | undefined {
+    const c = this.store.get('client', inv.clientId);
+    return c?.kind === 'group' ? c.name : undefined;
+  }
+
   enabled(): boolean {
     return whatsappSettings(this.store.workspace()?.issuer).enabled;
   }
 
-  message(inv: Invoice, kind: MessageKind, extra: { paidAmount?: string; paidDate?: string } = {}): string {
+  message(inv: Invoice, kind: MessageKind, extra: { paidAmount?: string; paidDate?: string } = {}, to?: WhatsAppRecipient | null): string {
     const ws = this.store.workspace();
     const s = whatsappSettings(ws?.issuer);
     const t = this.totals(inv);
@@ -64,7 +69,8 @@ export class InvoiceMessagesService {
     const template = kind === 'invoice' ? s.invoiceTemplate : kind === 'reminder' ? s.reminderTemplate : kind === 'quote' ? s.quoteTemplate : s.receiptTemplate;
     return renderMessage(template, {
       clientName: inv.clientSnapshot?.name ?? this.store.get('client', inv.clientId)?.name ?? 'there',
-      contactName: inv.attention?.name ?? null,
+      contactName: to?.name ?? inv.attention?.name ?? null,
+      recipientPhone: to?.phone ?? inv.attention?.phone ?? this.store.get('client', inv.clientId)?.phone,
       number: invoiceLabel(inv),
       currency: inv.currency,
       total: t.total,
@@ -85,7 +91,8 @@ export class InvoiceMessagesService {
       title: kind === 'invoice' ? `Send ${label} on WhatsApp` : `Remind about ${label}`,
       what: kind === 'invoice' ? `Invoice ${label}` : `Payment reminder for ${label}`,
       recipients: this.recipients(inv),
-      message: this.message(inv, kind),
+      clientName: this.clientName(inv),
+      message: (to) => this.message(inv, kind, {}, to),
       pdf: () => ({ name: `${this.fileBase(inv)}.pdf`, bytes: renderInvoicePdf(this.doc(inv)) }),
       log: { entity: 'invoice', id: inv.id },
     };

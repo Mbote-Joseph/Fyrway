@@ -36,7 +36,7 @@ const usernameFor = (email: string) => email.split('@')[0].replace(/[^a-z0-9]/g,
 /** Create an account on the welcome screen; sync turns on for this device's workspace by itself. */
 async function register(page: Page, email: string) {
   await registerOnWelcome(page, { email, password: PASSWORD, username: usernameFor(email), firstName: 'Ada' });
-  await expect(page.getByTestId('greeting')).toHaveText(/^Good (morning|afternoon|evening), Ada$/);
+  await expect(page.getByTestId('greeting')).toHaveText(/^(Good (morning|afternoon|evening)|Hello), Ada$/);
   await page.goto('/#/settings/sync');
   await expect(page.getByText(`Signed in as ${email}.`)).toBeVisible();
   await expect(page.getByText(/Sync is on for/)).toBeVisible();

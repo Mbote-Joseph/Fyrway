@@ -5,6 +5,7 @@ import { filter } from 'rxjs';
 import { StoreService } from './core/data/store.service';
 import { CommandsService } from './core/services/commands.service';
 import { ThemeService } from './core/services/theme.service';
+import { WorkFactsService } from './core/services/work-facts.service';
 import { AuthService } from './core/services/auth.service';
 import { PLATFORM } from './core/platform/platform';
 import { QuickAddComponent } from './core/shell/quick-add.component';
@@ -24,6 +25,7 @@ const NAV: NavItem[] = [
   { path: '/projects', label: 'Projects', icon: 'projects', shortcut: '⌘3' },
   { path: '/calendar', label: 'Calendar', icon: 'calendar', shortcut: '⌘4' },
   { path: '/notes', label: 'Notes', icon: 'notes', shortcut: '⌘5' },
+  { path: '/files', label: 'Files', icon: 'files' },
   { path: '/clients', label: 'Clients', icon: 'clients', shortcut: '⌘6' },
   { path: '/invoices', label: 'Invoices', icon: 'invoices', shortcut: '⌘7' },
   { path: '/reports', label: 'Reports', icon: 'reports', shortcut: '⌘8' },
@@ -65,6 +67,8 @@ export class App {
   protected readonly isMac = this.platform.kind === 'electron' || /Mac/.test(globalThis.navigator?.platform ?? '');
   protected query = '';
 
+  /** Finished work waiting to be invoiced (badge on Invoices). */
+  protected readonly uninvoiced = inject(WorkFactsService).uninvoicedCount;
   protected readonly openInbox = computed(() => this.store.list('inbox_item')().filter((i) => i.state === 'open').length);
   protected readonly syncLabel = computed(() => {
     const ws = this.store.workspace();

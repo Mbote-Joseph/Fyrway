@@ -138,17 +138,7 @@
   <div class="grid-2" style="margin-top: 16px">
     <section class="card stack" aria-labelledby="ov-att">
       <h2 id="ov-att">Attachments</h2>
-      <ul class="list">
-        @for (a of attachments(); track a.id) {
-          <li class="row" style="padding:6px 0; flex-wrap: nowrap">
-            <fy-icon name="attach" />
-            <button type="button" class="btn ghost sm grow" style="justify-content:flex-start; min-width:0" (click)="download(a)" [attr.aria-label]="'Download ' + a.filename">{{ a.filename }}</button>
-            <span class="mono small muted">{{ files.size(a.size) }}</span>
-            <button type="button" class="btn ghost icon sm" (click)="removeAttachment(a)" [attr.aria-label]="'Remove ' + a.filename"><fy-icon name="trash" [size]="14" /></button>
-          </li>
-        } @empty { <li class="muted small">No project files. Files up to 25 MB stay on this device.</li> }
-      </ul>
-      <div><button type="button" class="btn sm" (click)="attach()"><fy-icon name="attach" /> Attach file</button></div>
+      <fy-files ownerType="project" [ownerId]="p.id" emptyText="No project files yet." listLabel="Project files" />
     </section>
 
     <section class="card stack" aria-labelledby="ov-rem">

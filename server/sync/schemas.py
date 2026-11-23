@@ -265,7 +265,8 @@ SCHEMAS: dict[str, dict] = {
         "conflictOf": "uuid?", "demo": "bool?",
     },
     "attachment": {
-        "ownerType": E("project", "task", "note", "requirement", "invoice"), "ownerId": "uuid",
+        "ownerType": E("project", "task", "note", "requirement", "invoice", "client", "workspace"),
+        "ownerId": "uuid",
         "filename": "str", "mime": "str", "size": F("int", lo=0), "sha256": "sha256", "localKey": "str?",
         "remoteKey": "str?", "uploadState": E("local", "pending", "uploaded", "failed"),
     },

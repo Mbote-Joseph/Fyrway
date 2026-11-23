@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "jobs",
     "reporting",
     "ai",
+    "automation",
 ]
 
 MIDDLEWARE = [
@@ -133,6 +134,27 @@ GOOGLE_OAUTH_CLIENT_SECRET = env_str("GOOGLE_OAUTH_CLIENT_SECRET", "")
 # Explicit callback URL (recommended behind a proxy); default is derived from the request.
 GOOGLE_OAUTH_REDIRECT_URI = env_str("GOOGLE_OAUTH_REDIRECT_URI", "")
 
+# ---------------------------------------------------------------- email (optional: backups and daily plan)
+EMAIL_HOST = env_str("EMAIL_HOST", "")  # empty = email off
+EMAIL_PORT = env_int("EMAIL_PORT", 587)
+EMAIL_HOST_USER = env_str("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env_str("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)  # port 465
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", not EMAIL_USE_SSL)  # port 587
+EMAIL_TIMEOUT = 20
+DEFAULT_FROM_EMAIL = env_str("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "fyrway@localhost")
+
+# ---------------------------------------------------------------- WhatsApp Cloud API (optional)
+WHATSAPP_TOKEN = env_str("WHATSAPP_TOKEN", "")
+WHATSAPP_PHONE_NUMBER_ID = env_str("WHATSAPP_PHONE_NUMBER_ID", "")
+WHATSAPP_API_VERSION = env_str("WHATSAPP_API_VERSION", "v23.0")
+# Accounts allowed to receive WhatsApp messages from this server (you pay for them).
+WHATSAPP_ALLOWED_EMAILS = [e.lower() for e in env_list("WHATSAPP_ALLOWED_EMAILS", [])]
+# Approved templates; without them WhatsApp only delivers within 24 h of a message from the person.
+WHATSAPP_TEMPLATE_DIGEST = env_str("WHATSAPP_TEMPLATE_DIGEST", "")
+WHATSAPP_TEMPLATE_BACKUP = env_str("WHATSAPP_TEMPLATE_BACKUP", "")
+WHATSAPP_TEMPLATE_LANGUAGE = env_str("WHATSAPP_TEMPLATE_LANGUAGE", "en")
+
 # ---------------------------------------------------------------- AI (optional)
 AI_PROVIDER_API_KEY = env_str("AI_PROVIDER_API_KEY", None)
 AI_PROVIDER_CLASS = env_str("AI_PROVIDER_CLASS", "ai.providers.OutlineStubProvider")
@@ -160,6 +182,7 @@ REST_FRAMEWORK = {
         "sync": env_str("THROTTLE_SYNC", "120/min"),
         "upload": env_str("THROTTLE_UPLOAD", "60/min"),
         "ai": env_str("THROTTLE_AI", "30/min"),
+        "automation": env_str("THROTTLE_AUTOMATION", "20/hour"),
     },
     "EXCEPTION_HANDLER": "core.errors.exception_handler",
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",

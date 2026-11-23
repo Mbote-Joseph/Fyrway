@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { StoreService } from '../../core/data/store.service';
 import { AuthService } from '../../core/services/auth.service';
 import { DemoDataService } from '../../core/services/demo-data.service';
@@ -10,10 +11,22 @@ import { rankNextWork } from '../../core/domain/flow';
 import { computeInvoiceTotals, formatMoney, sumByCurrency } from '../../core/domain/money';
 import { effectiveStatus, totalsForInvoice } from '../../core/domain/invoice';
 import type { CurrencyCode, InboxItem, Invoice, Priority, ProjectType, Task, TaskStatus } from '../../core/model/types';
+import { STALE_DAYS, digestText } from '../../core/domain/automation';
+import { salutation, type DayPeriod } from '../../core/domain/salutation';
+import { uninvoicedCount, type UninvoicedGroup } from '../../core/domain/uninvoiced';
+import { whatsappUrl } from '../../core/domain/phone';
+import { PLATFORM } from '../../core/platform/platform';
+import { BackupService } from '../../core/services/backup.service';
+import { ClockService } from '../../core/services/clock.service';
+import { ReminderSchedulerService } from '../../core/services/reminder-scheduler.service';
+import { WorkFactsService } from '../../core/services/work-facts.service';
+import { openOutside } from '../../shared/util/open-chat';
+import { InvoiceActionsService } from '../invoices/invoice-actions.service';
+import { SkySceneComponent } from './sky-scene.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { ToastService } from '../../shared/ui/toast.service';
-import { PRIORITY_LABELS, PRIORITY_RANK, STATUS_LABELS, TYPE_LABELS, addDaysISO, daysBetween, formatDate, formatDateTime, formatDue, localToday, relativeTime } from '../../shared/util/format';
+import { PRIORITY_LABELS, PRIORITY_RANK, STATUS_LABELS, TYPE_LABELS, addDaysISO, daysBetween, formatDate, formatDateTime, formatDue, relativeTime } from '../../shared/util/format';
 import { noteTitle } from '../notes/notes.service';
 import { UpcomingRemindersComponent } from '../reminders/upcoming-reminders.component';
 import { ageDays, findMissedHandoffs, isAging } from '../tasks/task-util';
@@ -24,18 +37,12 @@ import { InvoiceMessagesService } from '../invoices/invoice-messages.service';
 
 type SortKey = 'due' | 'priority' | 'project';
 
-/** "Good morning" before noon, "Good afternoon" until 5 pm, "Good evening" after. */
-export function greetingFor(d: Date): string {
-  const h = d.getHours();
-  if (h >= 5 && h < 12) return 'Good morning';
-  if (h >= 12 && h < 17) return 'Good afternoon';
-  return 'Good evening';
-}
+const PERIOD_ICON: Record<DayPeriod, string> = { morning: 'sunrise', afternoon: 'sun', evening: 'sunset', night: 'moonStars' };
 
 /** Today: what is due next, in progress, blocked, and what to do now. */
 @Component({
   selector: 'fy-today',
-  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent, UpcomingRemindersComponent, TodayTaskRowComponent, WhatsAppDialogComponent],
+  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent, UpcomingRemindersComponent, TodayTaskRowComponent, WhatsAppDialogComponent, SkySceneComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './today.page.html',
   styleUrl: './today.page.scss',
@@ -48,15 +55,24 @@ export class TodayPage {
   private readonly demo = inject(DemoDataService);
   protected readonly commands = inject(CommandsService);
 
-  /** Clock for the greeting; ticks every minute so it changes at noon and 5 pm. */
-  private readonly now = signal(new Date());
+  private readonly clock = inject(ClockService);
+  protected readonly facts = inject(WorkFactsService);
+  protected readonly backups = inject(BackupService);
+  protected readonly scheduler = inject(ReminderSchedulerService);
+  private readonly platform = inject(PLATFORM);
+  private readonly invoiceActions = inject(InvoiceActionsService);
+  private readonly router = inject(Router);
+
+  /** Changes exactly at 5:00, 12:00, 17:00 and 22:00 on this device's clock. */
+  protected readonly period = this.clock.period;
+  protected readonly periodIcon = computed(() => PERIOD_ICON[this.period()]);
   protected readonly greeting = computed(() => {
     const name = this.auth.firstName();
-    return `${greetingFor(this.now())}${name ? ', ' + name : ''}`;
+    return `${salutation(this.clock.now(), { named: !!name })}${name ? ', ' + name : ''}`;
   });
   protected readonly loadingDemo = signal(false);
 
-  protected readonly today = localToday();
+  protected readonly today = this.clock.today;
   protected readonly priorities: Priority[] = ['urgent', 'high', 'medium', 'low'];
   protected readonly priorityLabels = PRIORITY_LABELS;
   protected readonly typeLabels = TYPE_LABELS;
@@ -104,11 +120,11 @@ export class TodayPage {
     });
   }
 
-  protected readonly overdue = computed(() => this.sorted(this.open().filter((t) => t.dueDate && t.dueDate < this.today)));
-  protected readonly dueToday = computed(() => this.sorted(this.open().filter((t) => t.dueDate === this.today)));
+  protected readonly overdue = computed(() => this.sorted(this.open().filter((t) => t.dueDate && t.dueDate < this.today())));
+  protected readonly dueToday = computed(() => this.sorted(this.open().filter((t) => t.dueDate === this.today())));
   protected readonly upcoming = computed(() => {
-    const end = addDaysISO(this.today, this.fWindow());
-    return this.sorted(this.open().filter((t) => t.dueDate && t.dueDate > this.today && t.dueDate <= end));
+    const end = addDaysISO(this.today(), this.fWindow());
+    return this.sorted(this.open().filter((t) => t.dueDate && t.dueDate > this.today() && t.dueDate <= end));
   });
   protected readonly inProgress = computed(() => this.sorted(this.open().filter((t) => t.status === 'in_progress')));
   protected readonly blocked = computed(() =>
@@ -123,7 +139,7 @@ export class TodayPage {
       tasks: this.open(),
       deps: this.store.list('dependency')(),
       projects: [...this.projectMap().values()],
-      today: this.today,
+      today: this.today(),
       settings: this.settings(),
     }),
   );
@@ -142,7 +158,7 @@ export class TodayPage {
         if (!p || p.archivedAt || p.status === 'archived' || p.status === 'completed') return false;
         if (pj && n.projectId !== pj) return false;
         if (ty && p.type !== ty) return false;
-        return n.milestoneDate >= addDaysISO(this.today, -14);
+        return n.milestoneDate >= addDaysISO(this.today(), -14);
       })
       .sort((a, b) => (a.milestoneDate ?? '').localeCompare(b.milestoneDate ?? ''))
       .slice(0, 6);
@@ -178,7 +194,7 @@ export class TodayPage {
       const p = pm.get(t.projectId);
       return !!p && !p.deletedAt && !p.archivedAt && p.status !== 'archived';
     });
-    return findMissedHandoffs(tasks, this.store.list('dependency')(), this.store.list('event')(), this.today, {
+    return findMissedHandoffs(tasks, this.store.list('dependency')(), this.store.list('event')(), this.today(), {
       workingDays: s.workingDays,
       holidays: s.holidays,
     });
@@ -198,6 +214,106 @@ export class TodayPage {
   );
   protected readonly inboxOpen = computed(() => this.store.list('inbox_item')().filter((i) => i.state === 'open'));
   protected readonly inboxUnplanned = computed(() => this.inboxOpen().filter((i) => i.workType === 'unplanned').length);
+
+  // ---------------------------------------------------------------- finished work not invoiced
+  protected readonly uninvoiced = computed(() => {
+    const pj = this.fProject(), ty = this.fType();
+    if (!pj && !ty) return this.facts.uninvoiced();
+    const pm = this.projectMap();
+    return this.facts
+      .uninvoiced()
+      .map((g) => ({ ...g, tasks: g.tasks.filter((t) => (!pj || t.projectId === pj) && (!ty || pm.get(t.projectId)?.type === ty)) }))
+      .filter((g) => g.tasks.length);
+  });
+  protected readonly uninvoicedTotal = computed(() => uninvoicedCount(this.uninvoiced()));
+  protected readonly expanded = signal<ReadonlySet<string>>(new Set());
+  protected shownTasks(g: UninvoicedGroup): Task[] {
+    return this.expanded().has(g.client.id) ? g.tasks : g.tasks.slice(0, 3);
+  }
+  protected toggleGroup(id: string) {
+    this.expanded.update((s) => {
+      const n = new Set(s);
+      if (!n.delete(id)) n.add(id);
+      return n;
+    });
+  }
+  protected groupMoney(g: UninvoicedGroup): string {
+    return g.estimate ? `${g.partial ? 'from ' : 'about '}${formatMoney(g.estimate, g.currency)}` : '';
+  }
+  protected waiting(g: UninvoicedGroup): string {
+    const d = g.oldest ? daysBetween(g.oldest, this.today()) : 0;
+    return d <= 0 ? 'finished today' : `waiting ${d} ${d === 1 ? 'day' : 'days'}`;
+  }
+  protected clientLabel(g: UninvoicedGroup): string {
+    return g.client.name.replace(/^[~\s]+/, '');
+  }
+  protected invoiceGroup(g: UninvoicedGroup) {
+    try {
+      const inv = this.invoiceActions.createFromTasks(g.client.id, g.tasks.map((t) => t.id));
+      this.toast.success('Draft invoice created.');
+      void this.router.navigate(['/invoices', inv.id]);
+    } catch (e) {
+      this.toast.error((e as Error).message);
+    }
+  }
+  protected async allowReminders() {
+    const p = await this.scheduler.requestPermission();
+    if (p === 'granted') this.toast.success('Reminders are on. Change the time in Settings → Reminders.');
+    else this.toast.error('Notifications are blocked for Fyrway. Allow them in your system settings.');
+  }
+  protected notBillable(t: Task) {
+    this.store.update('task', t.id, { billable: false });
+    this.toast.success(`“${t.title}” won’t be invoiced.`, { label: 'Undo', run: () => this.store.update('task', t.id, { billable: true }) });
+  }
+
+  // ---------------------------------------------------------------- keep the list up to date
+  protected readonly staleDays = STALE_DAYS;
+  protected readonly stale = computed(() => {
+    const ids = new Set(this.open().map((t) => t.id));
+    return this.facts.stale().filter((t) => ids.has(t.id));
+  });
+  protected lastTouched(t: Task) {
+    return `No update since ${formatDateTime(t.updatedAt)}`;
+  }
+  /** "Still on it": records that the task is current, without changing anything else. */
+  protected stillOnIt(t: Task) {
+    this.store.update('task', t.id, {});
+    this.toast.show(`“${t.title}” is up to date.`);
+  }
+  protected moveOverdue(to: 'today' | 'tomorrow') {
+    const list = this.overdue();
+    const date = to === 'today' ? this.today() : addDaysISO(this.today(), 1);
+    const before = list.map((t) => ({ id: t.id, dueDate: t.dueDate }));
+    this.store.transaction(() => list.forEach((t) => this.store.update('task', t.id, { dueDate: date })));
+    this.toast.success(`Moved ${list.length} ${list.length === 1 ? 'task' : 'tasks'} to ${to}.`, {
+      label: 'Undo',
+      run: () => this.store.transaction(() => before.forEach((b) => this.store.update('task', b.id, { dueDate: b.dueDate }))),
+    });
+  }
+
+  /** The day's plan, to your own WhatsApp. */
+  protected sendPlan() {
+    const url = whatsappUrl(this.backups.myPhone());
+    if (!url) {
+      this.toast.show('Add your WhatsApp number in Settings → Reminders first.', { action: { label: 'Open', run: () => void this.router.navigateByUrl('/settings/reminders') } });
+      return;
+    }
+    const name = this.auth.firstName();
+    const text = digestText({
+      greeting: salutation(this.clock.now(), { named: !!name }),
+      name,
+      date: formatDate(this.today()),
+      today: this.today(),
+      open: this.facts.open().map((t) => ({ ...t, clientName: this.clientName(t) })),
+      groups: this.facts.uninvoiced(),
+      owed: this.facts.owed(),
+    });
+    openOutside(this.platform, `${url}?text=${encodeURIComponent(text)}`);
+  }
+  private clientName(t: Task): string {
+    const c = this.store.get('client', t.clientId);
+    return c && c.kind !== 'self' ? c.name.replace(/^[~\s]+/, '') : '';
+  }
 
   // ---------------------------------------------------------------- billing summary
   private readonly messages = inject(InvoiceMessagesService);
@@ -228,7 +344,7 @@ export class TodayPage {
       const l = linesBy.get(inv.id) ?? [];
       const p = payBy.get(inv.id) ?? [];
       const totals = inv.totalsSnapshot ? totalsForInvoice(inv, l, p) : computeInvoiceTotals(l, inv, p);
-      const st = effectiveStatus(inv, totals, this.today);
+      const st = effectiveStatus(inv, totals, this.today());
       if (st === 'paid') continue;
       unpaidCount++;
       owing.add(inv.clientId);
@@ -281,8 +397,13 @@ export class TodayPage {
   });
 
   constructor() {
-    const timer = setInterval(() => this.now.set(new Date()), 60_000);
-    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    this.clock.refresh();
+    // Reminders open Today at the section they are about (?show=uninvoiced | tidy).
+    const show = toSignal(inject(ActivatedRoute).queryParamMap);
+    effect(() => {
+      const id = { uninvoiced: 'h-uninv', tidy: 'h-tidy' }[show()?.get('show') ?? ''];
+      if (id) setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'center' }), 150);
+    });
     // Record each missed handoff once in the activity log (same rule as task detail).
     effect(() => {
       const list = this.missedHandoffs();
@@ -291,8 +412,8 @@ export class TodayPage {
   }
 
   private dueSentence(t: Task): string {
-    const f = formatDue(t.dueDate, t.dueTime, this.today);
-    if (t.dueDate && t.dueDate < this.today) return `“${t.title}” is overdue (due ${f}).`;
+    const f = formatDue(t.dueDate, t.dueTime, this.today());
+    if (t.dueDate && t.dueDate < this.today()) return `“${t.title}” is overdue (due ${f}).`;
     const rel = /^(Today|Tomorrow)/.test(f);
     return `“${t.title}” is due ${rel ? f.charAt(0).toLowerCase() + f.slice(1) : 'on ' + f}.`;
   }
@@ -334,14 +455,14 @@ export class TodayPage {
     return this.projectMap().get(id)?.name ?? '';
   }
   protected overdueBy(t: Task) {
-    const d = daysBetween(t.dueDate as string, this.today);
+    const d = daysBetween(t.dueDate as string, this.today());
     return `${d} ${d === 1 ? 'day' : 'days'} overdue`;
   }
   protected aging(t: Task) {
-    return isAging(t, this.today, this.agingDays());
+    return isAging(t, this.today(), this.agingDays());
   }
   protected age(t: Task) {
-    return ageDays(t, this.today);
+    return ageDays(t, this.today());
   }
   protected since(iso?: string | null) {
     return iso ? `${formatDateTime(iso)} (${relativeTime(iso)})` : 'unknown';
@@ -350,7 +471,7 @@ export class TodayPage {
     return formatDate(d);
   }
   protected due(d?: string | null) {
-    return formatDue(d, null, this.today);
+    return formatDue(d, null, this.today());
   }
   protected noteTitle = noteTitle;
   protected rel(iso: string) {

@@ -8,6 +8,7 @@ const SECTIONS = [
   { path: 'reminders', label: 'Reminders' },
   { path: 'account', label: 'Account' },
   { path: 'sync', label: 'Sync & account' },
+  { path: 'people', label: 'People' },
   { path: 'data', label: 'Data' },
   { path: 'trash', label: 'Trash' },
   { path: 'about', label: 'About' },

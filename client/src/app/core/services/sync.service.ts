@@ -67,6 +67,7 @@ export const UPLOAD_ORDER: EntityType[] = [
 /** Rejections caused by ordering (missing referenced record) are retried a few times. */
 const RETRYABLE_REJECTION = /does not exist|unknown|not found/i;
 const MAX_REFERENCE_RETRIES = 5;
+const OCTET_STREAM = 'application/octet-stream';
 
 interface OutboxRow {
   op_id: string;
@@ -626,15 +627,23 @@ export class SyncService {
     const rows = await this.store.sql<{ mime: string; data: Uint8Array }>('SELECT mime, data FROM blobs WHERE key = ?', [a.localKey]);
     const blob = rows[0];
     if (!blob) return;
-    const form = new FormData();
-    form.append('file', new Blob([blob.data.slice().buffer as ArrayBuffer], { type: a.mime || blob.mime }), a.filename);
-    form.append('id', a.id);
-    form.append('workspaceId', a.workspaceId);
-    form.append('sha256', a.sha256);
-    form.append('mime', a.mime || blob.mime);
-    form.append('filename', a.filename);
+    const post = (mime: string) => {
+      const form = new FormData();
+      form.append('file', new Blob([blob.data.slice().buffer as ArrayBuffer], { type: mime }), a.filename);
+      form.append('id', a.id);
+      form.append('workspaceId', a.workspaceId);
+      form.append('sha256', a.sha256);
+      form.append('mime', mime);
+      form.append('filename', a.filename);
+      return this.auth.request('POST', '/api/attachments', form);
+    };
+    const mime = a.mime || blob.mime || OCTET_STREAM;
     try {
-      await this.auth.request('POST', '/api/attachments', form);
+      // A type the server doesn't know (design files, text in another encoding…) goes up as plain bytes.
+      await post(mime).catch((e: unknown) => {
+        if (e instanceof ApiError && e.status === 415 && mime !== OCTET_STREAM) return post(OCTET_STREAM);
+        throw e;
+      });
       this.store.update('attachment', a.id, { uploadState: 'uploaded', remoteKey: a.id });
     } catch (e) {
       if (isNetworkError(e)) throw e;

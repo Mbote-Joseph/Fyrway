@@ -10,19 +10,9 @@ import { FakeSyncServer } from '../../core/domain/sync.fake-server';
 import { firstNameOf, pkceChallenge } from '../../core/services/auth.service';
 import { SyncEngine, SyncService } from '../../core/services/sync.service';
 import { authCallbackRoute, deepLinkPath } from '../../core/platform/capacitor-platform';
-import { greetingFor } from '../today/today.page';
 import { normalizePhone, passwordScore, PHONE_PATTERN, USERNAME_PATTERN } from './auth-ui';
 
 describe('greeting', () => {
-  const at = (h: number, m = 0) => new Date(2026, 10, 16, h, m);
-  it('follows the time of day', () => {
-    expect(greetingFor(at(5))).toBe('Good morning');
-    expect(greetingFor(at(11, 59))).toBe('Good morning');
-    expect(greetingFor(at(12))).toBe('Good afternoon');
-    expect(greetingFor(at(16, 59))).toBe('Good afternoon');
-    expect(greetingFor(at(17))).toBe('Good evening');
-    expect(greetingFor(at(2))).toBe('Good evening');
-  });
   it('uses the first name, then name, then username', () => {
     expect(firstNameOf({ id: '1', email: 'a@x', firstName: 'Ada', name: 'Ada Lovelace' })).toBe('Ada');
     expect(firstNameOf({ id: '1', email: 'a@x', name: 'Grace Hopper' })).toBe('Grace');

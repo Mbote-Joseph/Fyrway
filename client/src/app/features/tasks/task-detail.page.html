@@ -25,6 +25,7 @@
         @if (t.status !== 'done') {
           <button type="button" class="btn primary" (click)="markDone()"><fy-icon name="check" /> Mark done</button>
         }
+        @if (waEnabled()) { <button type="button" class="btn" (click)="remindOnWhatsApp()"><fy-icon name="whatsapp" /> Remind on WhatsApp</button> }
         <button type="button" class="btn danger" (click)="remove()"><fy-icon name="trash" /> Delete</button>
       </div>
     </header>
@@ -273,17 +274,7 @@
         <details class="card opt" [open]="isOpen('att', attachments().length > 0)" (toggle)="toggled('att', $event)">
           <summary><h2 id="h-att">Attachments</h2>@if (attachments().length ? attachments().length + '' : ''; as hint) { <span class="chip no-dot planned hint">{{ hint }}</span> }</summary>
           <div role="region" aria-labelledby="h-att">
-            <ul class="list">
-              @for (a of attachments(); track a.id) {
-                <li class="row sub">
-                  <fy-icon name="attach" />
-                  <button type="button" class="linkish grow" (click)="download(a)">{{ a.filename }}</button>
-                  <span class="mono small muted">{{ size(a.size) }}</span>
-                  <button type="button" class="btn ghost icon sm" (click)="removeAttachment(a)" [attr.aria-label]="'Remove ' + a.filename"><fy-icon name="trash" [size]="14" /></button>
-                </li>
-              } @empty { <li class="muted small">No attachments. Files up to 25 MB stay on this device.</li> }
-            </ul>
-            <button type="button" class="btn sm" (click)="attach()"><fy-icon name="attach" /> Attach file</button>
+            <fy-files ownerType="task" [ownerId]="t.id" emptyText="No attachments yet." listLabel="Attachments" />
           </div>
         </details>
 
@@ -400,3 +391,4 @@
     <a class="btn" routerLink="/tasks">All tasks</a>
   </div>
 }
+<fy-whatsapp-dialog />

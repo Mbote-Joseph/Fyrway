@@ -959,6 +959,61 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/workspaces/{workspace_id}/automation:
+    get:
+      operationId: workspaces_automation_retrieve
+      summary: What the server can send for this workspace, and the last backup
+      parameters:
+      - in: path
+        name: workspace_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - automation
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationStatus'
+          description: ''
+  /api/workspaces/{workspace_id}/automation/send:
+    post:
+      operationId: workspaces_automation_send_create
+      summary: Send the plan or a backup to the owner now (owner only)
+      parameters:
+      - in: path
+        name: workspace_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - automation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AutomationSendRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AutomationSendRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationSent'
+          description: ''
   /api/workspaces/{workspace_id}/export:
     get:
       operationId: workspaces_export_retrieve
@@ -1211,6 +1266,53 @@ components:
       - last_used_at
       - prefix
       - revoked_at
+    AutomationSendKindEnum:
+      enum:
+      - digest
+      - backup
+      type: string
+      description: |-
+        * `digest` - digest
+        * `backup` - backup
+    AutomationSendRequest:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/AutomationSendKindEnum'
+        channel:
+          $ref: '#/components/schemas/ChannelEnum'
+      required:
+      - channel
+      - kind
+    AutomationSent:
+      type: object
+      properties:
+        sent:
+          type: boolean
+      required:
+      - sent
+    AutomationStatus:
+      type: object
+      properties:
+        email:
+          $ref: '#/components/schemas/EmailChannel'
+        whatsapp:
+          $ref: '#/components/schemas/WhatsAppChannel'
+        owner:
+          type: boolean
+        lastBackupAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastError:
+          type: string
+          nullable: true
+      required:
+      - email
+      - lastBackupAt
+      - lastError
+      - owner
+      - whatsapp
     BillingSummary:
       type: object
       properties:
@@ -1239,6 +1341,14 @@ components:
           maxLength: 256
       required:
       - newPassword
+    ChannelEnum:
+      enum:
+      - email
+      - whatsapp
+      type: string
+      description: |-
+        * `email` - email
+        * `whatsapp` - whatsapp
     CurrencyTotal:
       type: object
       properties:
@@ -1278,6 +1388,16 @@ components:
       - predecessorTitle
       - successorTitle
       - type
+    EmailChannel:
+      type: object
+      properties:
+        available:
+          type: boolean
+        to:
+          type: string
+      required:
+      - available
+      - to
     EntityEnum:
       enum:
       - workspace
@@ -1303,7 +1423,10 @@ components:
       - decision
       - lesson
       - experiment
+      - skill
+      - learning_objective
       - project_template
+      - quote
       - invoice
       - invoice_line
       - payment
@@ -1332,7 +1455,10 @@ components:
         * `decision` - decision
         * `lesson` - lesson
         * `experiment` - experiment
+        * `skill` - skill
+        * `learning_objective` - learning_objective
         * `project_template` - project_template
+        * `quote` - quote
         * `invoice` - invoice
         * `invoice_line` - invoice_line
         * `payment` - payment
@@ -1595,12 +1721,14 @@ components:
           $ref: '#/components/schemas/JobStatusEnum'
         attempts:
           type: integer
-          maximum: 2147483647
+          maximum: 4294967295
           minimum: 0
+          format: int64
         max_attempts:
           type: integer
-          maximum: 2147483647
+          maximum: 4294967295
           minimum: 0
+          format: int64
         run_after:
           type: string
           format: date-time
@@ -2323,6 +2451,19 @@ components:
         reason:
           type: string
           maxLength: 2000
+    WhatsAppChannel:
+      type: object
+      properties:
+        available:
+          type: boolean
+        to:
+          type: string
+        reason:
+          type: string
+      required:
+      - available
+      - reason
+      - to
     Workspace:
       type: object
       properties:

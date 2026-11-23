@@ -74,6 +74,31 @@ def test_text_and_docx_accepted(owner, workspace):
     assert upload(owner, workspace.pk, docx, mime).status_code == 201
 
 
+@pytest.mark.parametrize("content,mime", [
+    (b"PK\x03\x04" + b"\x14\x00" * 20, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    (b"PK\x03\x04" + b"\x14\x00" * 20, "application/zip"),
+    (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 20, "application/msword"),
+    (b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 20, "video/mp4"),
+    (b"8BPS\x00\x01" + b"\x00" * 20, "application/octet-stream"),
+    (b'{"a": 1}', "application/json"),
+])
+def test_common_work_files_accepted(owner, workspace, content, mime):
+    assert upload(owner, workspace.pk, content, mime).status_code == 201
+
+
+@pytest.mark.parametrize("magic", [b"MZ\x90\x00", b"\x7fELF", b"\xcf\xfa\xed\xfe"])
+def test_programs_are_refused_under_any_type(owner, workspace, magic):
+    resp = upload(owner, workspace.pk, magic + b"\x00" * 20, "application/octet-stream")
+    assert resp.status_code == 415 and resp.json()["error"]["code"] == "mime_not_allowed"
+
+
+def test_members_can_open_each_others_files(owner, workspace, add_member):
+    body = upload(owner, workspace.pk, PDF, "application/pdf").json()
+    viewer = add_member(workspace, "viewer")
+    url = viewer.get(f"/api/attachments/{body['id']}/link").json()["url"]
+    assert APIClient().get(url.replace("http://testserver", "")).status_code == 200
+
+
 def test_object_level_access(owner, workspace, make_user, api_for, add_member):
     body = upload(owner, workspace.pk, PDF, "application/pdf").json()
     stranger = api_for(make_user())

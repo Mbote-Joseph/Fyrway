@@ -1,13 +1,17 @@
 <div class="page">
-  <header class="hero">
+  <header class="hero" [attr.data-period]="period()">
+    <fy-sky-scene class="sky" [period]="period()" />
     <div class="hero-text">
-      <p class="eyebrow mono">Today · {{ date(today) }}</p>
+      <p class="eyebrow mono"><span class="period-icon"><fy-icon [name]="periodIcon()" [size]="20" /></span> Today · {{ date(today()) }}</p>
       <h1 data-testid="greeting">{{ greeting() }}</h1>
       <p class="summary">{{ summary() }}</p>
     </div>
     <div class="hero-actions">
       <button type="button" class="btn primary" (click)="commands.run('new-task')"><fy-icon name="plus" /> New task</button>
-      <a routerLink="/tasks" [queryParams]="{ view: 'board' }" class="btn ghost"><fy-icon name="board" /> Board</a>
+      <a routerLink="/tasks" [queryParams]="{ view: 'board' }" class="btn soft"><fy-icon name="board" /> Board</a>
+      @if (waEnabled() && hasAnyTasks()) {
+        <button type="button" class="btn soft" (click)="sendPlan()" title="Send today’s plan to your own WhatsApp"><fy-icon name="whatsapp" /> Plan to my WhatsApp</button>
+      }
     </div>
   </header>
 
@@ -85,6 +89,39 @@
         </section>
       }
 
+      @if (uninvoicedTotal() || facts.billingOff().length) {
+        <section class="card uninv" aria-labelledby="h-uninv">
+          <div class="card-header"><h2 id="h-uninv"><fy-icon name="invoices" /> Done, not invoiced</h2>
+            @if (uninvoicedTotal()) { <span class="count mono warn" [attr.aria-label]="uninvoicedTotal() + ' tasks'">{{ uninvoicedTotal() }}</span> }</div>
+          @for (g of uninvoiced(); track g.client.id) {
+            <div class="ug" role="group" [attr.aria-label]="'Not invoiced: ' + clientLabel(g)">
+              <div class="row ug-head">
+                <div class="grow"><a [routerLink]="['/clients', g.client.id]" class="t-client">{{ clientLabel(g) }}</a>
+                  <div class="small muted">{{ g.tasks.length }} {{ g.tasks.length === 1 ? 'task' : 'tasks' }} · {{ waiting(g) }}@if (groupMoney(g)) { · <span class="mono">{{ groupMoney(g) }}</span> }</div></div>
+                <button type="button" class="btn sm primary" (click)="invoiceGroup(g)" [attr.aria-label]="'Create invoice for ' + clientLabel(g)">Create invoice</button>
+              </div>
+              <ul class="ug-list">
+                @for (t of shownTasks(g); track t.id) {
+                  <li class="row"><fy-icon name="check" [size]="14" /><a [routerLink]="['/tasks', t.id]" class="grow truncate">{{ t.title }}</a>
+                    <button type="button" class="btn sm ghost" (click)="notBillable(t)" [attr.aria-label]="'Don’t bill ' + t.title">Don’t bill</button></li>
+                }
+              </ul>
+              @if (g.tasks.length > 3) {
+                <button type="button" class="btn sm ghost" (click)="toggleGroup(g.client.id)" [attr.aria-expanded]="expanded().has(g.client.id)">{{ expanded().has(g.client.id) ? 'Show fewer' : 'Show all ' + g.tasks.length }}</button>
+              }
+            </div>
+          }
+          @if (uninvoicedTotal() && scheduler.permission() === 'prompt') {
+            <button type="button" class="btn sm ghost" (click)="allowReminders()"><fy-icon name="bell" [size]="16" /> Remind me until it’s invoiced</button>
+          }
+          @if (facts.billingOff().length) {
+            <p class="small muted off">Billing is turned off in:
+              @for (b of facts.billingOff(); track b.project.id; let last = $last) { <a [routerLink]="['/projects', b.project.id]">{{ b.project.name }}</a> ({{ b.count }} finished){{ last ? '.' : ', ' }} }
+              Turn it on in the project to invoice that work.</p>
+          }
+        </section>
+      }
+
       @if (!hasTaskCards()) {
         <section class="card all-clear" aria-labelledby="h-clear">
           <div class="clear-art" aria-hidden="true"><fy-icon name="check" [size]="28" /></div>
@@ -112,9 +149,23 @@
 
       @if (overdue().length) {
         <section class="card" aria-labelledby="h-overdue">
-          <div class="card-header"><h2 id="h-overdue">Overdue</h2><span class="count mono" [class.bad]="overdue().length">{{ overdue().length }}</span></div>
+          <div class="card-header"><h2 id="h-overdue">Overdue</h2><span class="count mono" [class.bad]="overdue().length">{{ overdue().length }}</span>
+            <span class="spacer"></span>
+            <button type="button" class="btn sm ghost" (click)="moveOverdue('today')">Move all to today</button>
+            <button type="button" class="btn sm ghost" (click)="moveOverdue('tomorrow')">Tomorrow</button></div>
           @for (t of overdue(); track t.id) {
             <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)" [detail]="overdueBy(t)" />
+          }
+        </section>
+      }
+
+      @if (stale().length) {
+        <section class="card tidy" aria-labelledby="h-tidy">
+          <div class="card-header"><h2 id="h-tidy"><fy-icon name="listCheck" /> Update these tasks</h2><span class="small muted">No change for {{ staleDays }}+ days</span></div>
+          @for (t of stale(); track t.id) {
+            <fy-today-task-row [task]="t" [projectName]="projectName(t.projectId)" [detail]="lastTouched(t)">
+              <button type="button" class="btn sm ghost still" (click)="stillOnIt(t)" [attr.aria-label]="'Still working on ' + t.title">Still on it</button>
+            </fy-today-task-row>
           }
         </section>
       }
@@ -194,6 +245,13 @@
     </div>
 
     <aside class="col stack-lg">
+      @if (backups.overdue() && facts.hasData()) {
+        <section class="card backup" aria-labelledby="h-bak">
+          <div class="card-header"><h2 id="h-bak"><fy-icon name="shield" /> Back up your data</h2></div>
+          <p class="small muted">{{ backups.lastAt() ? 'Last backup ' + rel(backups.lastAt()!) + '.' : 'No backup yet.' }} Send a copy to your WhatsApp or email so you can always recover.</p>
+          <a class="btn sm" routerLink="/settings/data">Back up now</a>
+        </section>
+      }
       @if (invoiceSummary(); as inv) {
         <section class="card" aria-labelledby="h-inv">
           <div class="card-header"><h2 id="h-inv">Unpaid invoices</h2><a routerLink="/invoices" class="small">All invoices</a></div>
@@ -232,7 +290,7 @@
             @for (m of milestones(); track m.id) {
               <li class="row ms"><fy-icon name="flag" [size]="16" />
                 <a [routerLink]="['/projects', m.projectId]" class="grow">{{ m.title }}</a>
-                <span class="mono small" [class.bad]="(m.milestoneDate ?? '') < today && !m.approved">{{ due(m.milestoneDate) }}</span></li>
+                <span class="mono small" [class.bad]="(m.milestoneDate ?? '') < today() && !m.approved">{{ due(m.milestoneDate) }}</span></li>
             }
           </ul>
         </section>

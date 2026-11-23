@@ -80,6 +80,26 @@ export interface InvoiceContact {
   email?: string;
 }
 
+/** How often something repeats in Settings → Reminders and Settings → Data. */
+export type NudgeFrequency = 'daily' | 'working_days' | 'weekly';
+
+/** Automatic reminders and backups (optional; see `automationSettings()` for the defaults). */
+export interface AutomationSettings {
+  /** Finished work that is not on an invoice yet. */
+  uninvoiced: { enabled: boolean; time: string; frequency: NudgeFrequency };
+  /** Morning plan: overdue, due today. */
+  morning: { enabled: boolean; time: string; frequency: NudgeFrequency };
+  /** End of day: bring the task list up to date. */
+  evening: { enabled: boolean; time: string; frequency: NudgeFrequency };
+  /** Your own WhatsApp number (+254…), for messages and backups to yourself. */
+  phone: string;
+  /** The server sends the morning plan by email / WhatsApp (synced workspaces). */
+  digestEmail: boolean;
+  digestWhatsapp: boolean;
+  /** Regular database backups: sent by the server, and a nudge when one is overdue. */
+  backup: { enabled: boolean; frequency: 'daily' | 'weekly'; time: string; email: boolean; whatsapp: boolean };
+}
+
 export interface WorkspaceSettings {
   /** 0=Sun..6=Sat */
   workingDays: number[];
@@ -94,6 +114,8 @@ export interface WorkspaceSettings {
   timezone: string;
   privacyMode: boolean;
   traceabilityExpected: boolean;
+  /** Missing until changed in Settings. */
+  automation?: Partial<AutomationSettings>;
 }
 
 export interface Workspace extends BaseRecord {
@@ -449,7 +471,8 @@ export interface Note extends BaseRecord {
 }
 
 export interface Attachment extends BaseRecord {
-  ownerType: 'project' | 'task' | 'note' | 'requirement' | 'invoice';
+  /** `workspace`: a general file shared with everyone in the workspace (ownerId = workspace id). */
+  ownerType: 'project' | 'task' | 'note' | 'requirement' | 'invoice' | 'client' | 'workspace';
   ownerId: UUID;
   filename: string;
   mime: string;

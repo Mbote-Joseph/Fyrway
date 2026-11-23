@@ -4,6 +4,7 @@
  */
 import type { CurrencyCode, IssuerDetails } from '../model/types';
 import { formatMoney } from './money';
+import { salutation, timezoneForPhone } from './salutation';
 
 export type MessageKind = 'invoice' | 'reminder' | 'receipt' | 'quote';
 
@@ -17,6 +18,15 @@ export interface WhatsAppSettings {
 }
 
 export const DEFAULT_TEMPLATES: Record<MessageKind, string> = {
+  invoice: '{greeting} {name}, please find invoice {number} for {total}, due on {due_date}.\n\n{payment_methods}\n\nThank you,\n{business}',
+  reminder:
+    '{greeting} {name}, a friendly reminder that invoice {number} for {balance} {due_phrase}. If you have already paid, please ignore this message. Thank you!\n\n{payment_methods}\n\n{business}',
+  receipt: '{greeting} {name}, thank you! We received {paid_amount} on {paid_date} for invoice {number}. Your receipt is attached.\n\n{business}',
+  quote: '{greeting} {name}, please find quote {number} for {total}, valid until {due_date}.{deposit_phrase}\n\nLet me know if you have any questions.\n{business}',
+};
+
+/** Defaults before greetings followed the time of day; a saved copy of one counts as "default". */
+const LEGACY_TEMPLATES: Record<MessageKind, string> = {
   invoice: 'Hi {name}, please find invoice {number} for {total}, due on {due_date}.\n\n{payment_methods}\n\nThank you,\n{business}',
   reminder:
     'Hi {name}, a friendly reminder that invoice {number} for {balance} {due_phrase}. If you have already paid, please ignore this message. Thank you!\n\n{payment_methods}\n\n{business}',
@@ -25,7 +35,8 @@ export const DEFAULT_TEMPLATES: Record<MessageKind, string> = {
 };
 
 export const PLACEHOLDER_HELP: { key: string; meaning: string }[] = [
-  { key: '{name}', meaning: 'first name of the contact person, else the client' },
+  { key: '{greeting}', meaning: '“Good morning / afternoon / evening” or “Hello”, by the time where the person is' },
+  { key: '{name}', meaning: 'first name of the person it is sent to' },
   { key: '{client}', meaning: 'client name' },
   { key: '{number}', meaning: 'invoice number' },
   { key: '{total}', meaning: 'invoice total' },
@@ -39,14 +50,18 @@ export const PLACEHOLDER_HELP: { key: string; meaning: string }[] = [
   { key: '{business}', meaning: 'your business name' },
 ];
 
+function template(kind: MessageKind, saved: string | undefined): string {
+  return saved?.trim() && saved !== LEGACY_TEMPLATES[kind] ? saved : DEFAULT_TEMPLATES[kind];
+}
+
 export function whatsappSettings(issuer: Pick<IssuerDetails, 'whatsapp'> | null | undefined): WhatsAppSettings {
   const w = issuer?.whatsapp;
   return {
     enabled: w?.enabled ?? true,
-    invoiceTemplate: w?.invoiceTemplate?.trim() ? w.invoiceTemplate : DEFAULT_TEMPLATES.invoice,
-    reminderTemplate: w?.reminderTemplate?.trim() ? w.reminderTemplate : DEFAULT_TEMPLATES.reminder,
-    receiptTemplate: w?.receiptTemplate?.trim() ? w.receiptTemplate : DEFAULT_TEMPLATES.receipt,
-    quoteTemplate: w?.quoteTemplate?.trim() ? w.quoteTemplate : DEFAULT_TEMPLATES.quote,
+    invoiceTemplate: template('invoice', w?.invoiceTemplate),
+    reminderTemplate: template('reminder', w?.reminderTemplate),
+    receiptTemplate: template('receipt', w?.receiptTemplate),
+    quoteTemplate: template('quote', w?.quoteTemplate),
   };
 }
 
@@ -64,6 +79,9 @@ export interface MessageContext {
   paymentMethods?: readonly { label: string; details: string }[] | null;
   paidAmount?: string | null;
   paidDate?: string | null;
+  /** When it is sent (default: now) and the recipient's number, for the greeting. */
+  at?: Date;
+  recipientPhone?: string | null;
   /** Quotes: deposit needed to start (with tax). */
   deposit?: string | null;
 }
@@ -85,6 +103,37 @@ export function firstName(name: string): string {
   return first.length >= 2 && /^[\p{L}'’-]+$/u.test(first) ? first : clean;
 }
 
+/** Opening line of a chat: "Good morning Saeed, ". */
+export function chatOpening(name: string | null | undefined, phone: string | null | undefined, at = new Date()): string {
+  const n = firstName(name ?? '');
+  return `${salutation(at, { timezone: timezoneForPhone(phone), named: !!n })}${n ? ' ' + n : ''}, `;
+}
+
+/** "Good morning Saeed, a reminder about “Logo”, due tomorrow." */
+export function taskReminderText(t: {
+  title: string;
+  dueDate?: string | null;
+  dueTime?: string | null;
+  today: string;
+  to: { name: string; phone?: string | null } | null;
+  nextAction?: string | null;
+  at?: Date;
+}): string {
+  const days = t.dueDate ? daysBetween(t.today, t.dueDate.slice(0, 10)) : 0;
+  const time = t.dueTime ? ` at ${t.dueTime}` : '';
+  const due = !t.dueDate
+    ? ''
+    : days === 0
+      ? `, due today${time}`
+      : days === 1
+        ? `, due tomorrow${time}`
+        : days > 1
+          ? `, due on ${longDate(t.dueDate)}${time}`
+          : `, which was due on ${longDate(t.dueDate)}`;
+  const next = t.nextAction?.trim() ? `\n\nNext step: ${t.nextAction.trim()}` : '';
+  return `${chatOpening(t.to?.name, t.to?.phone, t.at)}a reminder about “${t.title.trim()}”${due}.${next}`;
+}
+
 export function renderMessage(template: string, c: MessageContext): string {
   const days = c.dueDate ? daysBetween(c.dueDate.slice(0, 10), c.today) : 0;
   const due = longDate(c.dueDate);
@@ -100,6 +149,7 @@ export function renderMessage(template: string, c: MessageContext): string {
     .map((m) => `${m.label.trim()}:\n${m.details.trim()}`)
     .join('\n\n');
   const values: Record<string, string> = {
+    greeting: salutation(c.at ?? new Date(), { timezone: timezoneForPhone(c.recipientPhone) }),
     name: firstName(c.contactName?.trim() || c.clientName),
     client: c.clientName,
     number: c.number,

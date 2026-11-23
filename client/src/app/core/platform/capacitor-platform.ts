@@ -42,6 +42,10 @@ interface FyrwaySecureStoragePlugin {
 }
 
 const FyrwayAlarm = registerPlugin<FyrwayAlarmPlugin>('FyrwayAlarm');
+interface FyrwayContactsPlugin {
+  insert(o: { name: string; phone: string; email?: string; org?: string; role?: string }): Promise<void>;
+}
+const FyrwayContacts = registerPlugin<FyrwayContactsPlugin>('FyrwayContacts');
 const FyrwaySecure = registerPlugin<FyrwaySecureStoragePlugin>('FyrwaySecureStorage');
 
 const DB_NAME = 'fyrway';
@@ -569,5 +573,11 @@ export async function createCapacitorPlatform(): Promise<PlatformBridge> {
       window.open(url, '_blank');
     },
     appVersion: () => environment.appVersion,
+    ...(platform === 'android'
+      ? {
+          saveContact: (c) =>
+            FyrwayContacts.insert({ name: c.name, phone: c.phone, email: c.email ?? '', org: c.org ?? '', role: c.role ?? '' }),
+        }
+      : {}),
   };
 }

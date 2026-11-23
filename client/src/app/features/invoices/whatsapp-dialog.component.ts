@@ -7,6 +7,7 @@ import { PLATFORM } from '../../core/platform/platform';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { ToastService } from '../../shared/ui/toast.service';
 import { openOutside } from '../../shared/util/open-chat';
+import { ContactsService } from '../../core/services/contacts.service';
 
 export interface WhatsAppRecipient {
   name: string;
@@ -20,7 +21,10 @@ export interface WhatsAppRequest {
   /** What is being sent, for the activity log ("Invoice FYR-0007", "Reminder for FYR-0007"). */
   what: string;
   recipients: WhatsAppRecipient[];
-  message: string;
+  /** Organisation saved with a contact card, when the recipient is one of its people. */
+  clientName?: string;
+  /** Text, or a function that writes it for the chosen person (their name and time of day). */
+  message: string | ((to: WhatsAppRecipient | null) => string);
   /** Builds the PDF to send along (invoice, receipt, quote). */
   pdf?: () => { name: string; bytes: Uint8Array };
   log?: { entity: EntityType; id: string };
@@ -46,14 +50,18 @@ export interface WhatsAppRequest {
           <fieldset class="to">
             <legend class="label">Send to</legend>
             @for (p of withPhone(); track p.phone; let i = $index) {
-              <label class="checkbox"><input type="radio" name="wa-to" [checked]="i === to()" (change)="to.set(i)" />
+              <label class="checkbox"><input type="radio" name="wa-to" [checked]="i === to()" (change)="choose(i)" />
                 <span>{{ p.name }}@if (p.role) { <span class="muted"> · {{ p.role }}</span> } <span class="mono small">{{ fmt(p.phone) }}</span></span></label>
             }
           </fieldset>
+          @if (current(); as p) { @if (p.role !== 'You') {
+            <p class="save small muted"><span>If {{ p.name }} isn’t in your phone, WhatsApp shows only the number.</span>
+              <button type="button" class="btn sm ghost" (click)="saveContact(p)"><fy-icon name="contact" [size]="16" /> Save contact</button></p>
+          } }
         }
         <div class="field">
           <label for="wa-msg">Message</label>
-          <textarea id="wa-msg" class="textarea" rows="9" [ngModel]="message()" (ngModelChange)="message.set($event)"></textarea>
+          <textarea id="wa-msg" class="textarea" rows="9" [ngModel]="message()" (ngModelChange)="message.set($event); edited = true"></textarea>
           <span class="hint">Edit as you like. Templates are in Settings → Invoicing.</span>
         </div>
         @if (r.pdf && !mobileShare) {
@@ -78,17 +86,21 @@ export interface WhatsAppRequest {
     h2 { display: flex; align-items: center; gap: 8px; font-size: 1.125rem; }
     .to { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
     .wrap { flex-wrap: wrap; }
+    .save { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; }
   `],
 })
 export class WhatsAppDialogComponent {
   private readonly platform = inject(PLATFORM);
   private readonly store = inject(StoreService);
   private readonly toast = inject(ToastService);
+  private readonly contacts = inject(ContactsService);
   private readonly dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
 
   protected readonly req = signal<WhatsAppRequest | null>(null);
   protected readonly message = signal('');
   protected readonly to = signal(0);
+  /** The text was changed by hand: choosing another person no longer rewrites it. */
+  protected edited = false;
   /** Phones can hand the PDF and caption to WhatsApp through the share sheet. */
   protected readonly mobileShare = (this.platform.kind === 'ios' || this.platform.kind === 'android') && !!this.platform.files.share;
   protected readonly withPhone = computed(() => (this.req()?.recipients ?? []).filter((p) => isInternationalPhone(p.phone)));
@@ -100,9 +112,25 @@ export class WhatsAppDialogComponent {
     const seen = new Set<string>();
     const recipients = r.recipients.filter((p) => !p.phone || (!seen.has(p.phone) && !!seen.add(p.phone)));
     this.req.set({ ...r, recipients });
-    this.message.set(r.message);
     this.to.set(0);
+    this.edited = false;
+    this.compose();
     this.dlg().nativeElement.showModal();
+  }
+
+  private compose() {
+    const m = this.req()?.message ?? '';
+    this.message.set(typeof m === 'string' ? m : m(this.current()));
+  }
+
+  protected choose(i: number) {
+    this.to.set(i);
+    if (!this.edited) this.compose();
+  }
+
+  protected saveContact(p: WhatsAppRecipient) {
+    const org = this.req()?.clientName;
+    void this.contacts.save([{ name: p.name, phone: p.phone!, org: org && org !== p.name ? org : null }]);
   }
 
   protected close() {

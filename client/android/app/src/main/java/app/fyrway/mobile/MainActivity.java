@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // Local (app-module) plugins must be registered before super.onCreate.
         registerPlugin(FyrwaySecureStoragePlugin.class);
+        registerPlugin(FyrwayContactsPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
