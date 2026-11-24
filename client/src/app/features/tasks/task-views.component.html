@@ -32,6 +32,17 @@
       <label for="tv-client">Client</label>
       <fy-combobox inputId="tv-client" [options]="clientOpts()" emptyLabel="All clients" [value]="filter().clientId" (valueChange)="setFilter('clientId', $event)" placeholder="All clients" />
     </div>
+    @if (view() !== 'calendar') {
+      <div class="field">
+        <label for="tv-done">Completed tasks</label>
+        <select id="tv-done" class="select" [ngModel]="doneDays()" (ngModelChange)="doneDays.set($event)">
+          <option value="7">Last 7 days</option>
+          <option value="30">Last 30 days</option>
+          <option value="90">Last 90 days</option>
+          <option value="">All time</option>
+        </select>
+      </div>
+    }
     <div class="field">
       <label for="tv-wt">Work type</label>
       <select id="tv-wt" class="select" [ngModel]="filter().workType" (ngModelChange)="setFilter('workType', $event)">
@@ -90,11 +101,15 @@
   </form>
 }
 
+@if (view() !== 'calendar' && olderDone(); as n) {
+  <p class="older muted small" role="status">{{ n }} earlier completed {{ n === 1 ? 'task is' : 'tasks are' }} hidden. <button type="button" class="btn sm ghost" (click)="doneDays.set('')">Show all completed</button></p>
+}
+
 @switch (view()) {
   @case ('list') {
     @if (sorted().length === 0) {
-      <fy-empty icon="listView" [title]="hasFilter() ? 'No tasks match these filters' : 'No tasks yet'"
-                [message]="hasFilter() ? 'Clear a filter to see more work.' : 'Add a task or triage your Inbox to start.'" />
+      <fy-empty icon="listView" [title]="hasFilter() ? 'No tasks match these filters' : olderDone() ? 'Nothing open or recently completed' : 'No tasks yet'"
+                [message]="hasFilter() ? 'Clear a filter to see more work.' : olderDone() ? 'Earlier completed tasks are hidden.' : 'Add a task or triage your Inbox to start.'" />
     } @else {
       <div class="table-wrap">
         <table class="table" aria-label="Tasks">

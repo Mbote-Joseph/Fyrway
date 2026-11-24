@@ -20,7 +20,7 @@ import type {
  */
 export interface FyrwayDesktopApi {
   readonly isElectron: true;
-  readonly platform: 'darwin';
+  readonly platform: 'darwin' | 'win32';
   readonly config: { readonly apiBaseUrl: string; readonly version: string };
   readonly db: {
     query(sql: string, params?: unknown[]): Promise<Record<string, unknown>[]>;
@@ -103,6 +103,7 @@ class ElectronStorage implements StorageAdapter {
 }
 
 class ElectronNotifications implements NotificationBridge {
+  readonly maxPending = 200;
   constructor(private readonly api: FyrwayDesktopApi) {}
   permission() {
     return this.api.notifications.permission();
@@ -154,7 +155,7 @@ class ElectronFiles implements FileBridge {
 }
 
 class ElectronSecureStorage implements SecureStorage {
-  readonly description = 'macOS Keychain (Electron safeStorage)';
+  readonly description = desktopApi()?.platform === 'win32' ? 'Windows data protection (Electron safeStorage)' : 'macOS Keychain (Electron safeStorage)';
   constructor(private readonly api: FyrwayDesktopApi) {}
   get(key: string) {
     return this.api.secure.get(key);

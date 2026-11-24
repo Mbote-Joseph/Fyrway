@@ -105,6 +105,25 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: macos, path: out/, retention-days: 7 }
 
+  windows:
+    name: Windows x64 installer
+    needs: web
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.tag || github.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - uses: actions/download-artifact@v4
+        with: { name: web, path: client/dist/client/browser }
+      - run: cd desktop && npm ci && npm run dist:win
+        shell: bash
+        env: { FYRWAY_SKIP_CLIENT_BUILD: '1' }
+      - run: mkdir -p out && cp desktop/release/Fyrway-Windows-Setup.exe out/
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: out/, retention-days: 7 }
+
   ios:
     name: iOS archive → TestFlight
     needs: web
@@ -128,7 +147,7 @@ jobs:
 
   publish:
     name: Publish GitHub release
-    needs: [android, macos]
+    needs: [android, macos, windows]
     runs-on: ubuntu-24.04
     environment: release   # protected: requires maintainer approval
     permissions:
@@ -141,8 +160,8 @@ jobs:
       - name: Verify exact asset names and write checksums
         run: |
           cd dist
-          for f in Fyrway-Android.apk Fyrway-macOS-arm64.dmg; do test -f "$f" || { echo "::error::missing $f"; exit 1; }; done
-          sha256sum Fyrway-Android.apk Fyrway-macOS-arm64.dmg Fyrway-Android.aab > SHA256SUMS.txt
+          for f in Fyrway-Android.apk Fyrway-macOS-arm64.dmg Fyrway-Windows-Setup.exe; do test -f "$f" || { echo "::error::missing $f"; exit 1; }; done
+          sha256sum Fyrway-Android.apk Fyrway-macOS-arm64.dmg Fyrway-Windows-Setup.exe Fyrway-Android.aab > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - name: Create release (stable tags → latest; -beta/-rc tags → prerelease)
         env: { GH_TOKEN: '${{ github.token }}' }
@@ -151,7 +170,7 @@ jobs:
           PRE=""; case "$TAG" in *-beta*|*-rc*|*-alpha*) PRE="--prerelease";; esac
           NOTES="docs/release-notes/${TAG}.md"; test -f "$NOTES" || NOTES=CHANGELOG.md
           gh release create "$TAG" $PRE --title "Fyrway $TAG" --notes-file "$NOTES" \
-            dist/Fyrway-Android.apk dist/Fyrway-macOS-arm64.dmg dist/Fyrway-Android.aab dist/SHA256SUMS.txt
+            dist/Fyrway-Android.apk dist/Fyrway-macOS-arm64.dmg dist/Fyrway-Windows-Setup.exe dist/Fyrway-Android.aab dist/SHA256SUMS.txt
 
   verify:
     name: Verify published downloads

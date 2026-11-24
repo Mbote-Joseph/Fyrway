@@ -1,6 +1,8 @@
 import { Injectable, computed, inject } from '@angular/core';
 import { StoreService } from '../data/store.service';
 import { STALE_DAYS, staleTasks } from '../domain/automation';
+import { completedByDay, weekStats } from '../domain/productivity';
+import { defaultSettings } from '../data/defaults';
 import { uninvoicedCount, uninvoicedWork } from '../domain/uninvoiced';
 import { isClientBillable } from '../domain/task-billing';
 import { totalsForInvoice } from '../domain/invoice';
@@ -57,6 +59,12 @@ export class WorkFactsService {
   });
 
   readonly stale = computed(() => staleTasks(this.open(), this.clock.now(), STALE_DAYS));
+  private readonly doneByDay = computed(() => completedByDay(this.store.list('task')()));
+  /** This week against the one before, as of `date`. */
+  weekOn(date: string) {
+    return weekStats(this.doneByDay(), date, this.store.workspace()?.settings ?? defaultSettings());
+  }
+  readonly week = computed(() => this.weekOn(this.clock.today()));
   readonly inboxOpen = computed(() => this.store.list('inbox_item')().filter((i) => i.state === 'open').length);
 
   /** "KES 12,000.00" per currency still owed on issued invoices. */

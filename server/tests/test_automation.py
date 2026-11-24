@@ -4,6 +4,7 @@ import json
 import urllib.error
 import uuid
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from django.core import mail
@@ -109,6 +110,21 @@ def test_digest_lists_the_day_and_is_none_when_clear(owner, workspace, billing_s
     assert "*Overdue (1)*\n• Late" in text and "*Due today (1)*\n• Now" in text
     assert "In progress" not in text  # already under Due today
     assert "*Not invoiced (1)*\n• Acme Synthetic: 1 task" in text
+
+
+def test_digest_always_reports_last_weeks_average(owner, workspace, billing_setup):
+    ws, project = workspace.pk, billing_setup["project"]
+    now = datetime(2026, 11, 24, 8, 0, tzinfo=ZoneInfo("Africa/Nairobi"))
+    when = [
+        "2026-11-15T20:59:59.000Z",  # Sunday 23:59 in Nairobi: the week before
+        "2026-11-15T21:00:00.000Z",  # Monday 00:00: counts
+        "2026-11-18T09:00:00.000Z", "2026-11-22T20:59:59.000Z",
+        "2026-11-22T21:00:00.000Z",  # Monday of this week
+    ]
+    for w in when:
+        owner.push_ok(ws, docs.op("task", docs.task_doc(ws, project, title=w, status="done", completedAt=w)))
+    _, text = content.digest(ws, now, "Joseph")
+    assert text.endswith("Last week: 3 tasks finished, an average of 0.6 a working day.")
 
 
 def test_backup_restores_in_the_app_format(owner, workspace, billing_setup):

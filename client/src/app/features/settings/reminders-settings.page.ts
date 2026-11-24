@@ -71,7 +71,7 @@ interface UpcomingRow {
             @for (d of scheduler.inAppDue(); track d.reminder.id) {
               <li class="list-item">
                 <span class="grow"><strong>{{ d.reminder.title }}</strong> <span class="muted small">{{ d.missed ? 'Missed' : 'Due' }} at <span class="mono">{{ fmt(d.at) }}</span></span></span>
-                <a class="btn sm" [routerLink]="scheduler.deepLinkFor(d.reminder)">Open</a>
+                <button class="btn sm" type="button" (click)="scheduler.open(d.reminder)" [attr.aria-label]="'Open ' + d.reminder.title">Open</button>
                 <button class="btn sm" type="button" (click)="scheduler.snooze(d.reminder.id)" [attr.aria-label]="'Snooze ' + d.reminder.title + ' for 10 minutes'">Snooze 10 min</button>
                 <button class="btn sm ghost" type="button" (click)="scheduler.dismiss(d.reminder.id)" [attr.aria-label]="'Dismiss ' + d.reminder.title">Dismiss</button>
               </li>

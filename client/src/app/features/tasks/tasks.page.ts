@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { Router } from '@angular/router';
 import { CommandsService } from '../../core/services/commands.service';
 import { IconComponent } from '../../shared/ui/icon.component';
+import { TaskCountComponent } from './task-count.component';
 import { TaskViewsComponent } from './task-views.component';
 import type { TaskFilter } from './task-util';
 
@@ -10,7 +11,7 @@ type View = 'list' | 'board' | 'calendar';
 /** /tasks — all tasks with a view switcher and URL filters (?ids=&status=&project=&client=&blocked=1&q=&view=). */
 @Component({
   selector: 'fy-tasks-page',
-  imports: [TaskViewsComponent, IconComponent],
+  imports: [TaskViewsComponent, TaskCountComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
   <div class="page">
@@ -21,6 +22,7 @@ type View = 'list' | 'board' | 'calendar';
       </div>
       <button type="button" class="btn primary" (click)="commands.run('new-task')"><fy-icon name="plus" /> New task</button>
     </div>
+    <section class="card" style="margin-bottom: var(--fyr-space-16)" aria-label="Task count"><fy-task-count /></section>
     <div class="tabs" role="tablist" aria-label="Task view">
       @for (v of views; track v.id) {
         <button type="button" role="tab" [attr.aria-selected]="current() === v.id" (click)="setView(v.id)">

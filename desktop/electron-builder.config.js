@@ -1,5 +1,5 @@
 /**
- * electron-builder configuration for Fyrway (macOS, Apple Silicon).
+ * electron-builder configuration for Fyrway (macOS Apple Silicon; Windows 10/11 x64).
  *
  * Signing (first match wins):
  *   CSC_LINK (+ CSC_KEY_PASSWORD)  .p12 Developer ID Application cert (CI)
@@ -39,11 +39,12 @@ module.exports = {
   extraResources: [
     { from: 'build-out/client', to: 'client', filter: ['**/*'] },
     { from: 'config/app-config.json', to: 'app-config.json' },
+    { from: '../client/public/sounds/fyrway_reminder.wav', to: 'fyrway_reminder.wav' },
   ],
-  // Contents/Helpers/FyrwayReminders.app — OS-scheduled reminders while Fyrway is quit.
-  extraFiles: [{ from: 'build-out/FyrwayReminders.app', to: 'Helpers/FyrwayReminders.app' }],
   protocols: [{ name: 'Fyrway', schemes: ['fyrway'] }],
   mac: {
+    // Contents/Helpers/FyrwayReminders.app — OS-scheduled reminders while Fyrway is quit.
+    extraFiles: [{ from: 'build-out/FyrwayReminders.app', to: 'Helpers/FyrwayReminders.app' }],
     target: [{ target: 'dmg', arch: ['arm64'] }],
     category: 'public.app-category.productivity',
     icon: 'build/icon.icns',
@@ -62,6 +63,23 @@ module.exports = {
       NSUserNotificationAlertStyle: 'alert',
       NSHumanReadableCopyright: 'Fyrway. Keep work moving.',
     },
+  },
+  // Unsigned unless WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD are set (SmartScreen warns on unsigned installers).
+  win: {
+    target: [{ target: 'nsis', arch: ['x64'] }],
+    icon: 'build/icon.png',
+    extraResources: [{ from: 'build/tray.png', to: 'tray.png' }],
+  },
+  nsis: {
+    artifactName: 'Fyrway-Windows-Setup.${ext}',
+    oneClick: false,
+    perMachine: false,
+    allowToChangeInstallationDirectory: true,
+    createDesktopShortcut: true,
+    createStartMenuShortcut: true,
+    shortcutName: 'Fyrway',
+    // Uninstalling keeps your data.
+    deleteAppDataOnUninstall: false,
   },
   dmg: {
     artifactName: 'Fyrway-macOS-arm64.${ext}',

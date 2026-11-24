@@ -166,42 +166,42 @@ test('payment methods and contact person on the invoice; mark as paid on a chose
   await expect(page.getByRole('link', { name: /^Wanjiru Designs/ })).toBeVisible();
 });
 
-test('accepts a UAE number written as +971 54 710 0848 for a client, on its page and for a member @mobile', async ({ page }) => {
+test('accepts a UAE number written as +971 54 000 0848 for a client, on its page and for a member @mobile', async ({ page }) => {
   await page.context().route('https://wa.me/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: 'WhatsApp' }));
   // Country picker left on another country: the "+971" typed wins.
   await openApp(page, '/clients');
   const form = page.getByRole('form', { name: 'Add client' });
   await form.getByLabel('Client name').fill('Gulf Traders');
   await form.getByLabel('Country code for client phone').selectOption('254');
-  await form.getByLabel('Phone', { exact: true }).fill('+971 54 710 0848');
+  await form.getByLabel('Phone', { exact: true }).fill('+971 54 000 0848');
   await form.getByLabel('Phone', { exact: true }).blur();
   await expect(form.getByLabel('Country code for client phone')).toHaveValue('971');
-  await expect(form.getByLabel('Phone', { exact: true })).toHaveValue('54 710 0848');
+  await expect(form.getByLabel('Phone', { exact: true })).toHaveValue('54 000 0848');
   await expect(form.getByText('Enter a phone number')).toHaveCount(0);
   await form.getByRole('button', { name: 'Add client' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /Gulf Traders/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'WhatsApp Gulf Traders on +971 54 710 0848' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'WhatsApp Gulf Traders on +971 54 000 0848' })).toBeVisible();
   const [popup] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'Chat with Gulf Traders on WhatsApp' }).click()]);
-  expect(popup.url()).toContain('wa.me/971547100848');
+  expect(popup.url()).toContain('wa.me/971540000848');
   await popup.close();
 
   // Editing on the client page keeps it, and saving works.
-  await expect(page.getByLabel('Phone', { exact: true })).toHaveValue('54 710 0848');
-  await page.getByLabel('Phone', { exact: true }).fill('+971 54 710 0849');
+  await expect(page.getByLabel('Phone', { exact: true })).toHaveValue('54 000 0848');
+  await page.getByLabel('Phone', { exact: true }).fill('+971 54 000 0849');
   await page.getByRole('button', { name: 'Save client' }).click();
-  await expect(page.getByRole('button', { name: 'WhatsApp Gulf Traders on +971 54 710 0849' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'WhatsApp Gulf Traders on +971 54 000 0849' })).toBeVisible();
 
   // Same for a member of a group client.
   await page.getByLabel('Client type').selectOption('group');
   await page.getByRole('button', { name: 'Save client' }).click();
   const add = page.getByRole('form', { name: 'Add member' });
   await add.getByLabel('Member name').fill('Omar');
-  await add.getByLabel('Member phone', { exact: true }).fill('+971 54 710 0848');
+  await add.getByLabel('Member phone', { exact: true }).fill('+971 54 000 0848');
   await add.getByRole('button', { name: 'Add member' }).click();
-  await expect(page.getByRole('list', { name: 'Group members' }).getByRole('button', { name: 'WhatsApp Omar on +971 54 710 0848' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Group members' }).getByRole('button', { name: 'WhatsApp Omar on +971 54 000 0848' })).toBeVisible();
 
   // Found by search however it is typed.
-  for (const q of ['+971 54 710 0848', '054 710 0848', '971547100849']) {
+  for (const q of ['+971 54 000 0848', '054 000 0848', '971540000849']) {
     await openApp(page, '/search?q=' + encodeURIComponent(q));
     await expect(page.getByRole('link', { name: /^Gulf Traders/ })).toBeVisible();
   }
@@ -211,12 +211,12 @@ test('a number copied from WhatsApp (hidden direction marks) or typed in Arabic 
   await openApp(page, '/clients');
   const form = page.getByRole('form', { name: 'Add client' });
   await form.getByLabel('Client name').fill('Copied Number LLC');
-  await form.getByLabel('Phone', { exact: true }).fill('\u202A+971 54 710 0848\u202C');
+  await form.getByLabel('Phone', { exact: true }).fill('\u202A+971 54 000 0848\u202C');
   await form.getByLabel('Phone', { exact: true }).blur();
   await expect(form.getByText('Enter a phone number')).toHaveCount(0);
-  await expect(form.getByLabel('Phone', { exact: true })).toHaveValue('54 710 0848');
+  await expect(form.getByLabel('Phone', { exact: true })).toHaveValue('54 000 0848');
   await form.getByRole('button', { name: 'Add client' }).click();
-  await expect(page.getByRole('button', { name: 'WhatsApp Copied Number LLC on +971 54 710 0848' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'WhatsApp Copied Number LLC on +971 54 000 0848' })).toBeVisible();
 
   await openApp(page, '/clients');
   await form.getByLabel('Client name').fill('Arabic Digits Co');

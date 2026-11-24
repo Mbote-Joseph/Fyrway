@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSign
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { StoreService } from '../../core/data/store.service';
+import { DONE_WINDOW_DAYS, doneSince } from '../../core/domain/productivity';
+import { ClockService } from '../../core/services/clock.service';
 import { defaultSettings, defaultTaskClientId, taskDefaults } from '../../core/data/defaults';
 import { ClientSelectComponent, taskClientOptions } from '../../shared/ui/client-select.component';
 import type { Priority, Task, TaskStatus } from '../../core/model/types';
@@ -49,6 +51,7 @@ export class TaskViewsComponent {
   private readonly store = inject(StoreService);
   private readonly actions = inject(TaskActionsService);
   private readonly toast = inject(ToastService);
+  private readonly clock = inject(ClockService);
 
   readonly projectId = input<string | null>(null);
   /** 'list' | 'board' | 'calendar' */
@@ -87,8 +90,20 @@ export class TaskViewsComponent {
   protected readonly assignees = computed(() => [...new Set(this.scoped().map((t) => t.assignee).filter((a): a is string => !!a))].sort());
   protected readonly tags = computed(() => [...new Set(this.scoped().flatMap((t) => t.tags))].sort());
   protected readonly filtered = computed(() => filterTasks(this.scoped(), this.filter()));
+  /** Completed tasks in the list and board: days back, or '' for all. Searches and report links look at everything. */
+  protected readonly doneDays = signal(String(DONE_WINDOW_DAYS));
+  private readonly doneFrom = computed(() => {
+    const f = this.filter();
+    const n = Number(this.doneDays());
+    return n && !f.ids && !f.q.trim() ? addDaysISO(this.clock.today(), 1 - n) : null;
+  });
+  protected readonly shown = computed(() => {
+    const from = this.doneFrom();
+    return from ? this.filtered().filter((t) => t.status !== 'done' || doneSince(t, from)) : this.filtered();
+  });
+  protected readonly olderDone = computed(() => this.filtered().length - this.shown().length);
   protected readonly sorted = computed(() =>
-    sortTasks(this.filtered(), this.sortKey(), this.sortDir(), (id) => this.projectMap().get(id)?.name ?? '', (id) => this.clientName(id)),
+    sortTasks(this.shown(), this.sortKey(), this.sortDir(), (id) => this.projectMap().get(id)?.name ?? '', (id) => this.clientName(id)),
   );
   protected readonly hasFilter = computed(() => {
     const f = this.filter();
@@ -97,7 +112,7 @@ export class TaskViewsComponent {
 
   protected readonly columns = computed(() => {
     const by = new Map<TaskStatus, Task[]>(BOARD_STATUSES.map((s) => [s, []]));
-    for (const t of this.filtered()) by.get(t.status)?.push(t);
+    for (const t of this.shown()) by.get(t.status)?.push(t);
     for (const list of by.values()) list.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
     const limits = this.settings().statusWipLimits;
     return BOARD_STATUSES.map((s) => ({ status: s, tasks: by.get(s) ?? [], limit: limits[s] ?? 0 }));

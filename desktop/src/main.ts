@@ -1,5 +1,5 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, protocol, session, shell, type IpcMainInvokeEvent, type WebContents } from 'electron';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, protocol, session, shell, Tray, type IpcMainInvokeEvent, type WebContents } from 'electron';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Db } from './ipc/db';
 import { htmlToPdf, pickFile, printHtml, saveFile, saveHtmlAsPdf } from './ipc/files';
@@ -29,6 +29,9 @@ import { serveAppRequest } from './protocol';
 import { ALLOWED_PERMISSIONS, secureWebPreferences } from './webprefs';
 
 const DEV = !app.isPackaged;
+const WIN = process.platform === 'win32';
+/** Started by Windows at sign-in: stay in the notification area. */
+const START_HIDDEN = WIN && process.argv.includes('--hidden');
 const APP_START_URL = `${APP_URL_PREFIX}`;
 const MAX_HTML = 20 * 1024 * 1024;
 const MAX_FILE = 100 * 1024 * 1024;
@@ -36,6 +39,8 @@ const MAX_FILE = 100 * 1024 * 1024;
 // ------------------------------------------------------------------ early setup (before ready)
 
 app.setName('Fyrway');
+// Same id as the installer's shortcut, so Windows shows notifications as Fyrway's.
+if (WIN) app.setAppUserModelId('app.fyrway.desktop');
 if (process.env['FYRWAY_USER_DATA']) app.setPath('userData', path.resolve(process.env['FYRWAY_USER_DATA']));
 
 protocol.registerSchemesAsPrivileged([
@@ -91,6 +96,8 @@ const connectOrigins = [
 // ------------------------------------------------------------------ state
 
 let mainWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let quitting = false;
 let db: Db;
 let secure: SecureStore;
 let engine: ReminderEngine;
@@ -160,7 +167,13 @@ function createWindow(): BrowserWindow {
   });
   win.on('page-title-updated', (e) => e.preventDefault());
   win.once('ready-to-show', () => {
-    if (!process.env['FYRWAY_HIDDEN']) win.show();
+    if (!process.env['FYRWAY_HIDDEN'] && !START_HIDDEN) win.show();
+  });
+  // Windows: closing hides to the notification area, so reminders keep firing.
+  win.on('close', (e) => {
+    if (!WIN || quitting || !tray) return;
+    e.preventDefault();
+    win.hide();
   });
   win.webContents.on('did-finish-load', () => {
     engine?.setRendererReady();
@@ -336,7 +349,11 @@ app.whenReady().then(() => {
   registerIpc();
   buildMenuNow();
   engine.start();
+  if (WIN) setUpWindows(userData);
   mainWindow = createWindow();
+  // Windows passes a fyrway:// link as an argument on a cold start.
+  const link = process.argv.find((a) => a.startsWith('fyrway://'));
+  if (WIN && link) handleDeepLink(link);
 
   app.on('activate', () => {
     engine.ingestHelperActions();
@@ -344,6 +361,32 @@ app.whenReady().then(() => {
   });
   app.on('browser-window-focus', () => engine.ingestHelperActions());
 });
+
+/** Notification-area icon and start with Windows (both needed for reminders while the window is closed). */
+function setUpWindows(userData: string) {
+  const login = (on: boolean) => app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
+  const startsWithWindows = () => app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin;
+  if (app.isPackaged) {
+    const asked = path.join(userData, 'start-with-windows.json');
+    if (!existsSync(asked)) {
+      login(true);
+      writeFileSync(asked, JSON.stringify({ setUp: true }));
+    }
+  }
+  const icon = path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'build'), 'tray.png');
+  if (!existsSync(icon)) return;
+  tray = new Tray(nativeImage.createFromPath(icon));
+  tray.setToolTip('Fyrway');
+  const menu = () =>
+    Menu.buildFromTemplate([
+      { label: 'Open Fyrway', click: () => void focusApp() },
+      { label: 'Start with Windows', type: 'checkbox', checked: startsWithWindows(), click: (i) => login(i.checked) },
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() },
+    ]);
+  tray.setContextMenu(menu());
+  tray.on('click', () => void focusApp());
+}
 
 function buildMenuNow() {
   Menu.setApplicationMenu(
@@ -362,7 +405,6 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-let quitting = false;
 app.on('before-quit', () => {
   if (quitting) return;
   quitting = true;

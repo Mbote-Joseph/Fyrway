@@ -9,8 +9,8 @@ const inv = (id: string, clientId: string, currency: CurrencyCode, issueDate: st
 const pay = (invoiceId: string, date: string, amount: string) => ({ invoiceId, date, amount, deletedAt: null });
 
 const invoices = [
-  inv('a', 'saeed', 'AED', '2026-10-05', 1000, 0, 'paid'),
-  inv('b', 'saeed', 'AED', '2026-11-02', 500, 200, 'partially_paid', true),
+  inv('a', 'karim', 'AED', '2026-10-05', 1000, 0, 'paid'),
+  inv('b', 'karim', 'AED', '2026-11-02', 500, 200, 'partially_paid', true),
   inv('c', 'beta', 'USD', '2026-11-10', 95, 95, 'issued'),
   inv('d', 'beta', 'USD', '2026-11-11', 50, 50, 'draft'),
   inv('e', 'beta', 'USD', '2026-11-12', 70, 70, 'void'),
@@ -34,7 +34,7 @@ describe('income report', () => {
 
   it('ranks clients by money received and totals each currency separately', () => {
     const rows = incomeByClient(invoices, payments, '2026-11-01', '2026-11-30');
-    expect(rows.map((r) => `${r.clientId}:${r.currency}`)).toEqual(['saeed:AED', 'beta:USD']);
+    expect(rows.map((r) => `${r.clientId}:${r.currency}`)).toEqual(['karim:AED', 'beta:USD']);
     expect(rows[0]).toMatchObject({ invoiced: 50000n, received: 70000n, pending: 20000n, overdue: 20000n });
     expect(totalsByCurrency(rows)).toEqual([
       { currency: 'AED', invoiced: 50000n, received: 70000n, pending: 20000n, overdue: 20000n, invoices: 1 },

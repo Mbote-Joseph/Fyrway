@@ -1,7 +1,7 @@
 /** Finished, billable work that is not on any invoice yet, grouped by client (oldest first). */
 import type { Client, CurrencyCode, Invoice, InvoiceLine, Project, Task, TimeEntry, UUID } from '../model/types';
 import { minutesToHours } from './invoice';
-import { computeInvoiceTotals } from './money';
+import { computeInvoiceTotals, formatMoney, sumByCurrency } from './money';
 import { activeInvoiceFor, buildBillingIndex, taskBillingStatus, taskInvoiceBlocker, taskLineRate } from './task-billing';
 
 export interface UninvoicedInput {
@@ -86,11 +86,17 @@ export function uninvoicedCount(groups: readonly UninvoicedGroup[]): number {
   return groups.reduce((n, g) => n + g.tasks.length, 0);
 }
 
-/** "3 finished tasks not invoiced: Acme (2), Saeed (1)". */
+/** "3 finished tasks not invoiced: Acme (2), Karim (1)". */
 export function uninvoicedSentence(groups: readonly UninvoicedGroup[], maxClients = 3): string {
   const n = uninvoicedCount(groups);
   if (!n) return '';
   const shown = groups.slice(0, maxClients).map((g) => `${g.client.name.replace(/^[~\s]+/, '')} (${g.tasks.length})`);
   const more = groups.length - shown.length;
   return `${n} finished ${n === 1 ? 'task' : 'tasks'} not invoiced: ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+}
+
+/** Estimated value per currency, e.g. ["KES 16,250.00", "USD 662.50"]. */
+export function uninvoicedTotals(groups: readonly UninvoicedGroup[]): string[] {
+  const rows = groups.flatMap((g) => (g.estimate ? [{ currency: g.currency, amount: g.estimate }] : []));
+  return (Object.entries(sumByCurrency(rows)) as [CurrencyCode, string][]).sort((a, b) => a[0].localeCompare(b[0])).map(([c, v]) => formatMoney(v, c));
 }

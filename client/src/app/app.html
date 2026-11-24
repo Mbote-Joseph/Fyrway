@@ -65,6 +65,7 @@
       </div>
     }
 
+    @if (!bare()) { <fy-ringing-bar /> }
     <main id="main" tabindex="-1">
       @if (store.ready()) { <router-outlet /> } @else { <p class="page muted" aria-busy="true">Opening your workspace…</p> }
     </main>

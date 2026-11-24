@@ -5,7 +5,7 @@ test('quote → accepted → deposit invoice (paid) → final invoice for the re
   await openApp(page, '/clients');
   const form = page.getByRole('form', { name: 'Add client' });
   await form.getByLabel('Client name').fill('Gulf Traders');
-  await form.getByLabel('Phone', { exact: true }).fill('+971 54 710 0848');
+  await form.getByLabel('Phone', { exact: true }).fill('+971 54 000 0848');
   await form.getByLabel('Default currency').selectOption('AED');
   await form.getByRole('button', { name: 'Add client' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /Gulf Traders/ })).toBeVisible();

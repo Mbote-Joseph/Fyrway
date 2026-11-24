@@ -163,7 +163,7 @@ export class WorkloadReportPage {
       categories: ws.map((w) => shortDate(w.weekStart)),
       series: [
         { name: 'Planned', color: VIZ.ember, values: ws.map((w) => hours(w.plannedMinutes)) },
-        { name: 'Actual', color: VIZ.aubergine, values: ws.map((w) => hours(w.actualMinutes)) },
+        { name: 'Actual', color: VIZ.active, values: ws.map((w) => hours(w.actualMinutes)) },
         { name: 'Capacity', color: VIZ.brick, values: ws.map((w) => hours(w.capacityMinutes)), line: true },
       ] as ChartSeries[],
     };

@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { WorkFactsService } from '../../core/services/work-facts.service';
 import { StoreService } from '../../core/data/store.service';
 import { PLATFORM } from '../../core/platform/platform';
 import { INVOICE_STATUS_LABEL, invoicesCsv } from '../../core/domain/invoice';
@@ -9,7 +10,10 @@ import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { ToastService } from '../../shared/ui/toast.service';
 import { formatDate, localToday } from '../../shared/util/format';
-import { invoiceLabel, invoiceRows, money, statusChipClass, subtotalsByCurrency } from './billing-util';
+import { invoiceDay, invoiceLabel, invoiceRows, money, periodTotals, statusChipClass } from './billing-util';
+import { InvoicePeriodService } from './invoice-period.service';
+import { PERIOD_GROUPS, inRange, rangeFor, type PeriodKey } from '../../core/domain/period';
+import { ClockService } from '../../core/services/clock.service';
 import { MarkPaidDialogComponent } from './mark-paid-dialog.component';
 import { WhatsAppDialogComponent } from './whatsapp-dialog.component';
 import { ReceiptDialogComponent } from './receipt-dialog.component';
@@ -31,8 +35,22 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
     .figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .fig { display: flex; flex-direction: column; min-width: 0; }
     .fig .v { font-weight: 700; font-size: 1.0625rem; overflow-wrap: anywhere; }
+    .hidden-note { margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
     .fig.paid .v { color: var(--fyr-complete); }
     .fig.pending .v { color: var(--fyr-due-soon); }
+    .period { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; margin-bottom: 12px; }
+    .period .field { flex: 0 1 190px; min-width: 0; }
+    .period .dates { margin: 0; align-self: center; flex: 1 1 160px; text-align: right; }
+    .notes { margin: 8px 0 0; display: flex; flex-direction: column; gap: 2px; }
+    .notes p { margin: 0; }
+    /* Phones: smaller amounts, kept whole; one that still doesn't fit moves to its own line instead of running into the next. */
+    @media (max-width: 600px) {
+      .sums { grid-template-columns: minmax(0, 1fr); } .sum { padding: 12px; }
+      .figs { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+      .fig { flex: 1 0 auto; max-width: 100%; }
+      .fig .v { font-size: clamp(0.75rem, 3vw, 0.875rem); white-space: nowrap; }
+    }
+    @media (max-width: 600px) { .period .field { flex: 1 1 130px; } .period .dates { text-align: left; flex-basis: 100%; } }
     .overdue-note { color: var(--fyr-blocked); }
     .paid-cell { color: var(--fyr-complete); }
     .acts { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; }
@@ -56,12 +74,26 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
       <nav class="tabs" aria-label="Billing documents" style="margin-bottom: 16px">
         <a routerLink="/invoices" class="active" aria-current="page">Invoices</a>
         <a routerLink="/invoices/quotes">Quotes</a>
+        <a routerLink="/invoices/not-invoiced">Not invoiced@if (uninvoiced() > 0) { <span class="chip no-dot due-soon" style="margin-left:6px">{{ uninvoiced() }}</span> }</a>
       </nav>
 
       <section class="card" aria-labelledby="subtotals-h" style="margin-bottom: 16px">
         <h2 id="subtotals-h" class="sr-only">Totals by currency</h2>
+        <div class="period" role="group" aria-label="Period of the totals">
+          <div class="field"><label for="f-period">Period</label>
+            <select id="f-period" class="select" [ngModel]="period.key()" (ngModelChange)="choosePeriod($event)">
+              @for (g of periodGroups; track g.label) {
+                <optgroup [label]="g.label">@for (o of g.options; track o.key) { <option [value]="o.key">{{ o.label }}</option> }</optgroup>
+              }
+            </select></div>
+          @if (period.key() === 'custom') {
+            <div class="field"><label for="f-from">From</label><input id="f-from" class="input mono" type="date" [ngModel]="period.from()" (ngModelChange)="period.from.set($event)" /></div>
+            <div class="field"><label for="f-to">To</label><input id="f-to" class="input mono" type="date" [ngModel]="period.to()" (ngModelChange)="period.to.set($event)" /></div>
+          }
+          <p class="muted small dates" data-testid="period-dates" aria-live="polite">{{ periodDates() }}</p>
+        </div>
         @if (subtotals().length === 0) {
-          <p class="muted">No invoices match these filters.</p>
+          <p class="muted">{{ hidden().length ? 'No invoices in this period.' : 'No invoices match these filters.' }}</p>
         } @else {
           <div class="sums" role="list" aria-label="Totals by currency">
             @for (s of subtotals(); track s.currency) {
@@ -72,11 +104,15 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
                   <div class="fig paid"><span class="muted small">Paid</span><span class="v mono" [attr.data-testid]="'sum-paid-' + s.currency">{{ m(s.paid, s.currency) }}</span></div>
                   <div class="fig pending"><span class="muted small">Pending</span><span class="v mono" [attr.data-testid]="'sum-pending-' + s.currency">{{ m(s.balance, s.currency) }}</span></div>
                 </div>
-                @if (s.overdue !== '0.00') { <p class="small overdue-note" style="margin:8px 0 0">Overdue: <span class="mono">{{ m(s.overdue, s.currency) }}</span></p> }
+                <div class="notes small">
+                  @if (s.overdue !== '0.00') { <p class="overdue-note">Overdue: <span class="mono">{{ m(s.overdue, s.currency) }}</span></p> }
+                  @if (s.received !== s.paid) { <p class="muted">Payments received in this period, for any invoice: <span class="mono" [attr.data-testid]="'sum-received-' + s.currency">{{ m(s.received, s.currency) }}</span></p> }
+                  @if (s.otherPendingCount) { <p class="muted">Also pending from outside this period: <span class="mono" [attr.data-testid]="'sum-other-' + s.currency">{{ m(s.otherPending, s.currency) }}</span> ({{ s.otherPendingCount }} {{ s.otherPendingCount === 1 ? 'invoice' : 'invoices' }})</p> }
+                </div>
               </div>
             }
           </div>
-          <p class="muted small" style="margin: 8px 0 0">Amounts are subtotaled per currency. Fyrway never adds different currencies together.</p>
+          <p class="muted small" style="margin: 8px 0 0">Totals count invoices by invoice date. Amounts are subtotaled per currency. Fyrway never adds different currencies together.</p>
         }
       </section>
 
@@ -118,6 +154,15 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
           <a class="btn primary" routerLink="/invoices/new">New invoice</a>
         </fy-empty>
       } @else {
+        @if (hidden().length) {
+          <p class="hidden-note small" data-testid="period-hidden">
+            <span class="muted">{{ wholeList() ? 'Showing every invoice, including ' + hidden().length + ' outside this period.' : hidden().length + (hidden().length === 1 ? ' invoice' : ' invoices') + ' outside this period not listed' + (hiddenUnpaid() ? ', ' + hiddenUnpaid() + ' unpaid.' : '.') }}</span>
+            <button type="button" class="btn sm" (click)="wholeList.set(!wholeList())">{{ wholeList() ? 'Only this period' : 'Show all invoices' }}</button>
+          </p>
+        }
+        @if (rows().length === 0 && !wholeList() && hidden().length) {
+          <p class="muted">No invoices in this period.</p>
+        } @else {
         <div class="table-wrap">
           <table class="table" aria-label="Invoices">
             <thead>
@@ -143,6 +188,7 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
             </tbody>
           </table>
         </div>
+        }
       }
     </div>
     <fy-mark-paid-dialog #markPaid (paid)="afterPaid($event)" />
@@ -152,6 +198,7 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
 })
 export class InvoiceListPage {
   private readonly store = inject(StoreService);
+  protected readonly uninvoiced = inject(WorkFactsService).uninvoicedCount;
   private readonly platform = inject(PLATFORM);
   private readonly toast = inject(ToastService);
 
@@ -185,7 +232,8 @@ export class InvoiceListPage {
       (a, b) => (b.invoice.issueDate ?? b.invoice.createdAt).localeCompare(a.invoice.issueDate ?? a.invoice.createdAt),
     ),
   );
-  protected readonly rows = computed(() => {
+  /** Matches every filter except the period. */
+  private readonly matching = computed(() => {
     const st = this.status();
     const cl = this.client();
     const cu = this.currency();
@@ -201,7 +249,37 @@ export class InvoiceListPage {
         (!q || this.matches(r, q)),
     );
   });
-  protected readonly subtotals = computed(() => subtotalsByCurrency(this.rows()));
+  protected readonly periodGroups = PERIOD_GROUPS;
+  protected readonly period = inject(InvoicePeriodService);
+  private readonly clock = inject(ClockService);
+  private readonly range = computed(() => rangeFor(this.period.key(), this.clock.today(), { from: this.period.from(), to: this.period.to() }));
+  protected readonly subtotals = computed(() => periodTotals(this.matching(), this.store.list('payment')(), this.range()));
+  protected readonly rows = computed(() => (this.wholeList() ? this.matching() : this.matching().filter((r) => inRange(invoiceDay(r), this.range()))));
+  /** Invoices left out of the list by the period, and how many of them are unpaid. */
+  protected readonly wholeList = signal(false);
+  protected readonly hidden = computed(() => this.matching().filter((r) => !inRange(invoiceDay(r), this.range())));
+  protected readonly hiddenUnpaid = computed(() => this.hidden().filter((r) => r.status === 'issued' || r.status === 'partially_paid' || r.status === 'overdue').length);
+  protected readonly periodDates = computed(() => {
+    const { from, to } = this.range();
+    if (!from && !to) return 'All dates';
+    if (!from) return `Until ${formatDate(to)}`;
+    if (!to) return `Since ${formatDate(from)}`;
+    return from === to ? formatDate(from) : `${formatDate(from)} – ${formatDate(to)}`;
+  });
+  constructor() {
+    this.clock.refresh();
+  }
+
+  /** Custom dates start from the period on screen. */
+  protected choosePeriod(key: PeriodKey) {
+    if (key === 'custom') {
+      const { from, to } = this.range();
+      this.period.from.set(from ?? '');
+      this.period.to.set(to ?? '');
+    }
+    this.wholeList.set(false);
+    this.period.key.set(key);
+  }
 
   private matches(r: ReturnType<typeof invoiceRows>[number], q: string): boolean {
     const client = this.store.get('client', r.invoice.clientId);

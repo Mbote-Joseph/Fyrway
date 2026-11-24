@@ -128,3 +128,50 @@ test('permission denied shows fallback messaging and due reminders in-app @mobil
   const shown = await page.evaluate(() => (window as unknown as { __shown: string[] }).__shown);
   expect(shown).toEqual([]);
 });
+
+test('an unanswered reminder sounds, rings again every 10 minutes and stops when answered', async ({ page }) => {
+  await page.addInitScript(() => {
+    const played: number[] = [];
+    (window as unknown as { __played: number[] }).__played = played;
+    HTMLMediaElement.prototype.play = function () {
+      if (this.src.includes('fyrway_reminder.wav')) played.push(Date.now());
+      return Promise.resolve();
+    };
+  });
+  await instrumentNotifications(page, 'granted');
+  await page.clock.install({ time: new Date('2026-11-24T09:00:00') });
+  await issuedInvoice(page);
+  await addReminder(page, { date: '2026-11-24', time: '10:00' });
+  await openApp(page, '/settings/reminders');
+  const shown = () => page.evaluate(() => (window as unknown as { __shown: string[] }).__shown.filter((t) => t.includes('follow-up')).length);
+  const played = () => page.evaluate(() => (window as unknown as { __played: number[] }).__played.length);
+  await page.clock.runFor(61 * 60_000);
+  await expect.poll(shown).toBe(1);
+  expect(await played()).toBeGreaterThan(0);
+  await page.clock.runFor(10 * 60_000);
+  await expect.poll(shown).toBe(2);
+
+  // Snooze from the bar: quiet, then it comes back and rings again.
+  const bar = page.getByRole('status', { name: 'Unanswered reminders' });
+  await expect(bar).toContainText('Invoice FYR-0001 follow-up');
+  await bar.getByRole('button', { name: /^Snooze Invoice/ }).click();
+  await expect(bar.getByText('Invoice FYR-0001')).toHaveCount(0);
+  await page.clock.runFor(9 * 60_000);
+  expect(await shown()).toBe(2);
+  await page.clock.runFor(2 * 60_000);
+  await expect.poll(shown).toBe(3);
+
+  // Stop: never again.
+  await bar.getByRole('button', { name: /^Stop Invoice/ }).click();
+  await expect(bar.getByText('Invoice FYR-0001')).toHaveCount(0);
+  const quiet = await shown();
+  await page.clock.runFor(60 * 60_000);
+  expect(await shown()).toBe(quiet);
+
+  // The sound can be heard and the repeat changed in Settings.
+  const n = await played();
+  await page.getByRole('button', { name: 'Play sound' }).click();
+  await expect.poll(played).toBe(n + 1);
+  await page.getByLabel('Ring again every').selectOption('Don’t repeat');
+  await expect(page.getByLabel('Ring again every')).toHaveValue(/0$/);
+});

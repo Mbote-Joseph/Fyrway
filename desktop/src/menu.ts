@@ -46,25 +46,29 @@ export function buildMenu(send: (cmd: MenuCommand) => void, opts: { dev: boolean
       submenu: [
         { role: 'about' },
         { type: 'separator' },
-        cmd('Settings…', 'Cmd+,', 'nav.settings'),
+        cmd('Settings…', 'CmdOrCtrl+,', 'nav.settings'),
         { type: 'separator' },
-        { role: 'services' },
-        { type: 'separator' },
-        { role: 'hide' },
-        { role: 'hideOthers' },
-        { role: 'unhide' },
-        { type: 'separator' },
+        ...(process.platform === 'darwin'
+          ? ([
+              { role: 'services' },
+              { type: 'separator' },
+              { role: 'hide' },
+              { role: 'hideOthers' },
+              { role: 'unhide' },
+              { type: 'separator' },
+            ] as MenuItemConstructorOptions[])
+          : []),
         { role: 'quit' },
       ],
     },
     {
       label: 'File',
       submenu: [
-        cmd('New Task', 'Cmd+N', 'task.new'),
-        cmd('New Project', 'Shift+Cmd+N', 'project.new'),
-        cmd('Quick Capture to Inbox', 'Cmd+I', 'inbox.capture'),
+        cmd('New Task', 'CmdOrCtrl+N', 'task.new'),
+        cmd('New Project', 'Shift+CmdOrCtrl+N', 'project.new'),
+        cmd('Quick Capture to Inbox', 'CmdOrCtrl+I', 'inbox.capture'),
         { type: 'separator' },
-        { label: 'New Window', accelerator: 'Alt+Cmd+N', click: () => opts.newWindow() },
+        { label: 'New Window', accelerator: 'Alt+CmdOrCtrl+N', click: () => opts.newWindow() },
         { role: 'close' },
       ],
     },
@@ -72,9 +76,9 @@ export function buildMenu(send: (cmd: MenuCommand) => void, opts: { dev: boolean
     {
       label: 'View',
       submenu: [
-        cmd('Search…', 'Cmd+K', 'search'),
+        cmd('Search…', 'CmdOrCtrl+K', 'search'),
         { type: 'separator' },
-        ...NAV.map(([c, label], i) => cmd(label, `Cmd+${i + 1}`, c)),
+        ...NAV.map(([c, label], i) => cmd(label, `CmdOrCtrl+${i + 1}`, c)),
         { type: 'separator' },
         ...(opts.dev
           ? ([{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }] as MenuItemConstructorOptions[])

@@ -18,6 +18,7 @@ import type {
  * Reminders only fire while the page is open — the UI states this plainly.
  */
 class WebNotifications implements NotificationBridge {
+  readonly maxPending = 200;
   private timers = new Map<number, { item: OsNotification; handle: ReturnType<typeof setTimeout> }>();
   private listeners: ((a: NotificationAction) => void)[] = [];
 
@@ -57,9 +58,9 @@ class WebNotifications implements NotificationBridge {
 
   private fire(item: OsNotification) {
     this.timers.delete(item.osId);
-    this.emit({ reminderId: item.reminderId, key: item.key, action: 'delivered', deepLink: item.deepLink });
+    this.emit({ reminderId: item.reminderId, key: item.key, action: 'delivered', deepLink: item.deepLink, playSound: item.sound });
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      const n = new Notification(item.title, { body: item.body, tag: item.key, silent: !item.sound });
+      const n = new Notification(item.title, { body: item.body, tag: item.key, silent: true });
       n.onclick = () => {
         window.focus();
         this.emit({ reminderId: item.reminderId, key: item.key, action: 'open', deepLink: item.deepLink });

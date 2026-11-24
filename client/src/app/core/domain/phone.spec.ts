@@ -11,19 +11,19 @@ describe('phone numbers', () => {
     expect(normalizePhone('(050) 123 4567', '971')).toBe('+971501234567');
     expect(normalizePhone('415 555 0134', '1')).toBe('+14155550134');
     // The UAE mobile number from the user, in every way it is written.
-    for (const typed of ['+971 54 710 0848', '+971547100848', '00971 54 710 0848', '054 710 0848', '54 710 0848', '+971-54-710-0848', '(054) 710 0848'])
-      expect(normalizePhone(typed, typed.startsWith('+') || typed.startsWith('00') ? '254' : '971')).toBe('+971547100848');
+    for (const typed of ['+971 54 000 0848', '+971540000848', '00971 54 000 0848', '054 000 0848', '54 000 0848', '+971-54-000-0848', '(054) 000 0848'])
+      expect(normalizePhone(typed, typed.startsWith('+') || typed.startsWith('00') ? '254' : '971')).toBe('+971540000848');
   });
 
   it('accepts numbers pasted from WhatsApp, Contacts or an Arabic keyboard', () => {
-    expect(normalizePhone('\u202A+971 54 710 0848\u202C', '254')).toBe('+971547100848'); // WhatsApp "copy number"
-    expect(normalizePhone('\u200E+971 54 710 0848\u200F', '254')).toBe('+971547100848');
-    expect(normalizePhone('\u2066+971\u00A054\u202F710\u20090848\u2069', '254')).toBe('+971547100848');
-    expect(normalizePhone('+٩٧١ ٥٤ ٧١٠ ٠٨٤٨', '254')).toBe('+971547100848');
-    expect(normalizePhone('۰۵۴ ۷۱۰ ۰۸۴۸', '971')).toBe('+971547100848');
-    expect(normalizePhone('＋９７１ ５４ ７１０ ０８４８', '254')).toBe('+971547100848');
-    expect(normalizePhone('+971\u201154\u2013710\u20140848', '254')).toBe('+971547100848');
-    expect(phoneQueryDigits('\u202A+971 54 710 0848\u202C')).toBe('971547100848');
+    expect(normalizePhone('\u202A+971 54 000 0848\u202C', '254')).toBe('+971540000848'); // WhatsApp "copy number"
+    expect(normalizePhone('\u200E+971 54 000 0848\u200F', '254')).toBe('+971540000848');
+    expect(normalizePhone('\u2066+971\u00A054\u202F000\u20090848\u2069', '254')).toBe('+971540000848');
+    expect(normalizePhone('+٩٧١ ٥٤ ٠٠٠ ٠٨٤٨', '254')).toBe('+971540000848');
+    expect(normalizePhone('۰۵۴ ۰۰۰ ۰۸۴۸', '971')).toBe('+971540000848');
+    expect(normalizePhone('＋９７１ ５４ ０００ ０８４８', '254')).toBe('+971540000848');
+    expect(normalizePhone('+971\u201154\u2013000\u20140848', '254')).toBe('+971540000848');
+    expect(phoneQueryDigits('\u202A+971 54 000 0848\u202C')).toBe('971540000848');
   });
 
   it('shows older free-text numbers as entered and only links valid ones to WhatsApp', () => {
@@ -41,7 +41,7 @@ describe('phone numbers', () => {
   it('formats for display and splits the calling code', () => {
     expect(formatPhone('+254712345678')).toBe('+254 712 345 678');
     expect(formatPhone('+971501234567')).toBe('+971 50 123 4567');
-    expect(formatPhone('+971547100848')).toBe('+971 54 710 0848');
+    expect(formatPhone('+971540000848')).toBe('+971 54 000 0848');
     expect(formatPhone('+97142345678')).toBe('+971 4 234 5678');
     expect(formatPhone('+447700900123')).toBe('+44 7700 900123');
     expect(formatPhone('+97455123456')).toBe('+974 5512 3456');

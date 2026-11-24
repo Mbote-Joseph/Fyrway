@@ -79,29 +79,34 @@ test('the greeting changes by itself when the hour turns', async ({ page }) => {
   await expect(page.getByTestId('greeting')).toHaveText('Good afternoon');
 });
 
-test('finished work stays on Today until it is invoiced @mobile', async ({ page }) => {
+test('finished work waits in a small card and its own page until it is invoiced @mobile', async ({ page }) => {
   await addClient(page, 'Acme Studio', '+254712345678');
   await addProject(page, 'Rebrand');
   await openApp(page, '/today');
-  await addTask(page, 'Logo design', 'Rebrand', iso(0));
-  await addTask(page, 'Style guide', 'Rebrand', iso(0));
-  await addTask(page, 'Gift poster', 'Rebrand', iso(0));
+  for (const t of ['Logo design', 'Style guide', 'Gift poster', 'Still open']) await addTask(page, t, 'Rebrand', iso(0));
   await openApp(page, '/today');
   const due = page.getByRole('region', { name: 'Due today' });
-  const un = page.getByRole('region', { name: 'Done, not invoiced' });
-  await expect(un).toHaveCount(0);
+  const card = page.getByTestId('uninvoiced-card');
+  await expect(card).toHaveCount(0);
   for (const t of ['Logo design', 'Style guide', 'Gift poster']) await due.getByRole('button', { name: `Mark ${t} done` }).click();
-  await expect(un).toBeVisible();
-  const group = un.getByRole('group', { name: 'Not invoiced: Acme Studio' });
-  await expect(group).toContainText('3 tasks');
-  await expect(group).toContainText('about');
-  await group.getByRole('button', { name: 'Don’t bill Gift poster' }).click();
-  await expect(group).toContainText('2 tasks');
-  if ((page.viewportSize()?.width ?? 0) > 900) await expect(page.getByRole('navigation', { name: 'Main', exact: true }).getByLabel('2 not invoiced')).toBeVisible();
-  await group.getByRole('button', { name: 'Create invoice for Acme Studio' }).click();
+  await expect(card).toContainText('Done, not invoiced');
+  await expect(card).toContainText('3 tasks · 1 client · about');
+  // Below the current tasks and last in the side column.
+  const last = await page.locator('aside.col > :last-child').getAttribute('data-testid');
+  expect(last).toBe('uninvoiced-card');
+  await card.click();
+  await expect(page).toHaveURL(/#\/invoices\/not-invoiced$/);
+  const list = page.getByRole('list', { name: 'Tasks for Acme Studio' });
+  await expect(list.getByRole('listitem')).toHaveCount(3);
+  await list.getByRole('button', { name: 'Don’t bill Gift poster' }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Create invoice for Acme Studio' }).click();
   await expect(page).toHaveURL(/#\/invoices\/[0-9a-f-]{36}/);
+  await openApp(page, '/invoices');
+  await page.getByRole('link', { name: 'Not invoiced' }).click();
+  await expect(page.getByText('Everything is invoiced')).toBeVisible();
   await openApp(page, '/today');
-  await expect(un).toHaveCount(0);
+  await expect(card).toHaveCount(0);
 });
 
 test('work in a project with billing off is pointed out', async ({ page }) => {
@@ -113,7 +118,8 @@ test('work in a project with billing off is pointed out', async ({ page }) => {
   await addTask(page, 'Banner', 'Favour', iso(0));
   await openApp(page, '/today');
   await page.getByRole('region', { name: 'Due today' }).getByRole('button', { name: 'Mark Banner done' }).click();
-  await expect(page.getByRole('region', { name: 'Done, not invoiced' })).toContainText('Billing is turned off in: Favour (1 finished).');
+  await page.getByTestId('uninvoiced-card').click();
+  await expect(page.getByRole('note')).toContainText('Billing is turned off in: Favour (1 finished).');
 });
 
 test('overdue tasks move to today in one step, with undo', async ({ page }) => {
@@ -153,7 +159,7 @@ test('WhatsApp uses the saved name of whoever is chosen, and can save them as a 
   await addClient(page, 'Acme Group', '+254712345678', 'group');
   const m = page.getByRole('form', { name: 'Add member' });
   await m.getByLabel('Member name').fill('Amina Yusuf');
-  await m.getByLabel('Member phone', { exact: true }).fill('+971554493363');
+  await m.getByLabel('Member phone', { exact: true }).fill('+971550001234');
   await m.getByLabel('Member phone', { exact: true }).press('Tab');
   await m.getByRole('button', { name: 'Add member' }).click();
   await expect(page.getByRole('list', { name: 'Group members' })).toContainText('Amina Yusuf');
@@ -167,7 +173,7 @@ test('WhatsApp uses the saved name of whoever is chosen, and can save them as a 
   const card = await text(page, () => page.getByRole('button', { name: 'Save to contacts', exact: true }).click());
   expect(card.name).toBe('Acme-Group.vcf');
   expect(card.body).toContain('FN:Amina Yusuf');
-  expect(card.body).toContain('waid=971554493363:+971554493363');
+  expect(card.body).toContain('waid=971550001234:+971550001234');
 
   await addProject(page, 'Rebrand');
   await addTask(page, 'Approve logo', 'Rebrand', '2026-11-24');
@@ -258,4 +264,68 @@ test('automatic reminders and my number are saved', async ({ page }) => {
   const url = new URL(popup.url());
   expect(url.pathname).toBe('/254712345678');
   expect(url.searchParams.get('text')).toContain('*Due today (1)*\n• Logo design (Acme Studio)');
+});
+
+test('counts tasks from a chosen day, shows a week of completed work and last week’s average', async ({ page }) => {
+  // Finish one task last week, one this week, then look on Tuesday 24 Nov 2026.
+  await page.clock.setFixedTime(new Date('2026-11-16T10:00:00'));
+  await addClient(page, 'Acme', '+254712345678');
+  await addProject(page, 'Site');
+  await addTask(page, 'Old logo', 'Site');
+  await addTask(page, 'New copy', 'Site');
+  await addTask(page, 'Still open', 'Site');
+  const tick = async (title: string, day: string) => {
+    await openApp(page, '/tasks');
+    await page.reload();
+    await expect(page.locator('main')).not.toHaveAttribute('aria-busy', 'true');
+    await page.getByRole('checkbox', { name: `Mark done ${title}` }).click();
+    await expect(page.getByRole('checkbox', { name: `Reopen ${title}` })).toBeChecked();
+    await waitForPersisted(page, `"completedAt":"${day}`);
+  };
+  await waitForPersisted(page, 'Still open');
+  await tick('Old logo', '2026-11-16');
+  await page.clock.setFixedTime(new Date('2026-11-24T10:00:00'));
+  await tick('New copy', '2026-11-24');
+
+  // The list: open work and the last 7 days of completed work.
+  const table = page.getByRole('table', { name: 'Tasks' });
+  await expect(table.getByRole('link', { name: 'Still open' })).toBeVisible();
+  await expect(table.getByRole('link', { name: 'New copy' })).toBeVisible();
+  await expect(table.getByRole('link', { name: 'Old logo' })).toHaveCount(0);
+  await expect(page.getByText('1 earlier completed task is hidden.')).toBeVisible();
+  // Searching still finds it, and it is one tap away.
+  await page.getByLabel('Filter tasks').fill('Old logo');
+  await expect(table.getByRole('link', { name: 'Old logo' })).toBeVisible();
+  await page.getByLabel('Filter tasks').fill('');
+  await page.getByRole('button', { name: 'Show all completed' }).click();
+  await expect(table.getByRole('link', { name: 'Old logo' })).toBeVisible();
+
+  // The count starts where you say and stays that way.
+  const counts = page.getByTestId('task-counts');
+  await expect(counts).toContainText(/Completed\s*1/);
+  await page.getByLabel('Count from').selectOption('All time');
+  await expect(counts).toContainText(/Completed\s*2/);
+  await page.getByLabel('Count from').selectOption('A date…');
+  await page.getByLabel('Start date').fill('2026-11-17');
+  await page.getByLabel('Start date').blur();
+  await expect(counts).toContainText(/Completed\s*1\s*Added\s*0|1\s*Completed\s*0\s*Added/);
+  await waitForPersisted(page, '"taskCountFrom":"2026-11-17"');
+  await openApp(page, '/today');
+  await expect(page.getByLabel('Start date')).toHaveValue('2026-11-17');
+
+  // Today reports last week's average (1 task over 5 working days) and what beats it.
+  const week = page.getByTestId('week-card');
+  await expect(week).toContainText('0.2');
+  await expect(week).toContainText('1 finished last week');
+  await expect(week).toContainText('You’ve matched last week’s total. One more beats it.');
+  await week.getByText('Completed in the last 7 days (1)').click();
+  await expect(week.getByRole('link', { name: 'New copy' })).toBeVisible();
+  if (process.env['WEEK_SHOT']) {
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((t) => (document.documentElement.dataset['theme'] = t), theme);
+      await page.screenshot({ path: `${process.env['WEEK_SHOT']}/today-${theme}-${page.viewportSize()!.width}.png`, fullPage: true });
+    }
+    await openApp(page, '/tasks');
+    await page.screenshot({ path: `${process.env['WEEK_SHOT']}/tasks-${page.viewportSize()!.width}.png` });
+  }
 });

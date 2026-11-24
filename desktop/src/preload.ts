@@ -36,7 +36,7 @@ const invoke = (channel: string, arg?: unknown) => ipcRenderer.invoke(channel, a
 
 const api = {
   isElectron: true as const,
-  platform: 'darwin' as const,
+  platform: process.platform === 'win32' ? ('win32' as const) : ('darwin' as const),
   config: Object.freeze({ apiBaseUrl: config?.apiBaseUrl ?? '', version: config?.version ?? '' }),
 
   db: Object.freeze({

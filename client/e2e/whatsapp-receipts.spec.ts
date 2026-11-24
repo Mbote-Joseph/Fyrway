@@ -20,16 +20,16 @@ async function setup(page: Page) {
 
   await openApp(page, '/clients');
   const form = page.getByRole('form', { name: 'Add client' });
-  await form.getByLabel('Client name').fill('~Saeed Alkhanbouli');
-  await form.getByLabel('Phone', { exact: true }).fill('+971 55 449 3363');
+  await form.getByLabel('Client name').fill('~Karim Haddad');
+  await form.getByLabel('Phone', { exact: true }).fill('+971 55 000 1234');
   await form.getByLabel('Default currency').selectOption('AED');
   await form.getByRole('button', { name: 'Add client' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /Saeed Alkhanbouli/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /Karim Haddad/ })).toBeVisible();
 }
 
 async function issueInvoice(page: Page, amount: string, due: string) {
   await openApp(page, '/invoices/new');
-  await pick(page, 'Client', '~Saeed Alkhanbouli');
+  await pick(page, 'Client', '~Karim Haddad');
   await page.getByRole('button', { name: 'Create draft' }).click();
   await addItem(page, 'Villa design', amount);
   await page.getByLabel('Due date').fill(due);
@@ -44,20 +44,20 @@ test('send an invoice and a reminder on WhatsApp (optional, editable message, lo
 
   await page.getByRole('button', { name: 'Send on WhatsApp' }).click();
   const dlg = page.getByRole('dialog', { name: /Send FYR-0001 on WhatsApp/ });
-  await expect(dlg.getByRole('radio', { name: /Saeed Alkhanbouli.*Client.*\+971 55 449 3363/ })).toBeChecked();
+  await expect(dlg.getByRole('radio', { name: /Karim Haddad.*Client.*\+971 55 000 1234/ })).toBeChecked();
   const msg = dlg.getByLabel('Message');
-  await expect(msg).toHaveValue(/^(Good (morning|afternoon|evening)|Hello) Saeed, please find invoice FYR-0001 for AED 950\.00, due on /);
+  await expect(msg).toHaveValue(/^(Good (morning|afternoon|evening)|Hello) Karim, please find invoice FYR-0001 for AED 950\.00, due on /);
   await expect(msg).toHaveValue(/Bank transfer:\nEmirates NBD, IBAN AE07 0331 2345/);
   await expect(msg).toHaveValue(/Thank you,\nMbote Studio$/);
-  await msg.fill('Hi Saeed, invoice FYR-0001 attached. Thanks!');
+  await msg.fill('Hi Karim, invoice FYR-0001 attached. Thanks!');
   // On a computer the PDF can be saved to drop into the chat.
   await expect(dlg.getByRole('button', { name: 'Save PDF' })).toBeVisible();
   const [popup] = await Promise.all([page.waitForEvent('popup'), dlg.getByRole('button', { name: 'Open WhatsApp' }).click()]);
   const url = new URL(popup.url());
-  expect(url.pathname).toBe('/971554493363');
-  expect(url.searchParams.get('text')).toBe('Hi Saeed, invoice FYR-0001 attached. Thanks!');
+  expect(url.pathname).toBe('/971550001234');
+  expect(url.searchParams.get('text')).toBe('Hi Karim, invoice FYR-0001 attached. Thanks!');
   await popup.close();
-  await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Invoice FYR-0001 sent on WhatsApp to ~Saeed Alkhanbouli');
+  await expect(page.getByRole('list', { name: 'Activity' })).toContainText('Invoice FYR-0001 sent on WhatsApp to ~Karim Haddad');
 
   // A reminder for a pending invoice, with the balance and due date.
   await issueInvoice(page, '450', daysFromToday(10));
@@ -95,13 +95,13 @@ test('mark as paid opens a receipt; name and project on the receipt can be chang
   await expect(rc).toBeVisible();
   const preview = rc.frameLocator('iframe[title="Receipt preview"]');
   await expect(preview.locator('body')).toContainText('AED 1,000.00');
-  await expect(preview.locator('body')).toContainText('~Saeed Alkhanbouli');
+  await expect(preview.locator('body')).toContainText('~Karim Haddad');
   await expect(preview.locator('body')).toContainText('Bank transfer · TT-7781');
-  await rc.getByLabel('Received from').fill('Saeed Holdings LLC');
+  await rc.getByLabel('Received from').fill('Karim Holdings LLC');
   await rc.getByLabel('Received from').press('Tab');
   await rc.getByLabel('Project shown').fill('Villa fit-out, phase 1');
   await rc.getByLabel('Project shown').press('Tab');
-  await expect(preview.locator('body')).toContainText('Saeed Holdings LLC');
+  await expect(preview.locator('body')).toContainText('Karim Holdings LLC');
   await expect(preview.locator('body')).toContainText('Villa fit-out, phase 1');
   const [download] = await Promise.all([page.waitForEvent('download'), rc.getByRole('button', { name: 'PDF', exact: true }).click()]);
   expect(download.suggestedFilename()).toBe('Receipt-FYR-0001-R1.pdf');
@@ -109,13 +109,13 @@ test('mark as paid opens a receipt; name and project on the receipt can be chang
   // Send it on WhatsApp with the receipt message.
   await rc.getByRole('button', { name: 'Send on WhatsApp' }).click();
   await expect(page.getByRole('dialog', { name: 'Send receipt FYR-0001-R1' }).getByLabel('Message')).toHaveValue(
-    /^(?:Good (?:morning|afternoon|evening)|Hello) Saeed, thank you! We received AED 1,000\.00 on .+ for invoice FYR-0001\. Your receipt is attached\./,
+    /^(?:Good (?:morning|afternoon|evening)|Hello) Karim, thank you! We received AED 1,000\.00 on .+ for invoice FYR-0001\. Your receipt is attached\./,
   );
   await page.getByRole('dialog', { name: 'Send receipt FYR-0001-R1' }).getByRole('button', { name: 'Cancel' }).click();
 
   // Reopened later from the payments list: the edits are kept.
   await page.reload();
   await page.getByRole('list', { name: 'Payments' }).getByRole('button', { name: /^Receipt for payment/ }).click();
-  await expect(page.getByRole('dialog', { name: 'Receipt FYR-0001-R1' }).getByLabel('Received from')).toHaveValue('Saeed Holdings LLC');
+  await expect(page.getByRole('dialog', { name: 'Receipt FYR-0001-R1' }).getByLabel('Received from')).toHaveValue('Karim Holdings LLC');
   await expect(page.getByRole('dialog', { name: 'Receipt FYR-0001-R1' }).getByLabel('Project shown')).toHaveValue('Villa fit-out, phase 1');
 });

@@ -103,13 +103,13 @@ export function firstName(name: string): string {
   return first.length >= 2 && /^[\p{L}'’-]+$/u.test(first) ? first : clean;
 }
 
-/** Opening line of a chat: "Good morning Saeed, ". */
+/** Opening line of a chat: "Good morning Karim, ". */
 export function chatOpening(name: string | null | undefined, phone: string | null | undefined, at = new Date()): string {
   const n = firstName(name ?? '');
   return `${salutation(at, { timezone: timezoneForPhone(phone), named: !!n })}${n ? ' ' + n : ''}, `;
 }
 
-/** "Good morning Saeed, a reminder about “Logo”, due tomorrow." */
+/** "Good morning Karim, a reminder about “Logo”, due tomorrow." */
 export function taskReminderText(t: {
   title: string;
   dueDate?: string | null;

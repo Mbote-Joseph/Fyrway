@@ -79,7 +79,7 @@ def test_receipt_wording_stays_editable_after_issue(owner, workspace, billing_se
     pay(owner, inv, "10.00")
     cur = SyncRecord.objects.get(entity="invoice", record_id=inv)
     payment_id = SyncRecord.objects.filter(entity="payment").first().record_id
-    receipts = {str(payment_id): {"receivedFrom": "Saeed Holdings LLC", "project": ""}}
+    receipts = {str(payment_id): {"receivedFrom": "Karim Holdings LLC", "project": ""}}
     [r] = owner.push(ws, [docs.op("invoice", {**cur.data, "receipts": receipts}, base_version=cur.version)])
     assert r["status"] == "applied", r
     assert SyncRecord.objects.get(entity="invoice", record_id=inv).data["receipts"] == receipts

@@ -59,12 +59,47 @@ export function reminderKey(reminderId: UUID, fireAt: ISODateTime): string {
   return `${reminderId}@${fireAt}`;
 }
 
-export function parseReminderKey(key: string): { reminderId: string; at: ISODateTime } | null {
+/** Minutes an unanswered reminder keeps ringing (phones limit how many alerts can be queued). */
+export const RING_WINDOW_MINUTES = 180;
+/** Repeats given to every queued reminder, soonest first, before any gets more. */
+const FIRST_REPEATS = 6;
+
+/** The `n`th repeat of an unanswered reminder: "<id>~r<n>@<instant of the repeat>". */
+export function repeatKey(reminderId: UUID, n: number, at: ISODateTime): string {
+  return `${reminderId}~r${n}@${at}`;
+}
+export function repeatCount(repeatMinutes: number): number {
+  return repeatMinutes > 0 ? Math.floor(RING_WINDOW_MINUTES / repeatMinutes) : 0;
+}
+
+/** OS ids of the reminder's alert at `base` (n = 0) and its repeats. */
+export function ringOsIds(reminderId: UUID, base: ISODateTime, repeatMinutes: number): number[] {
+  const ids = [osIdFor(reminderKey(reminderId, base))];
+  for (let n = 1; n <= repeatCount(repeatMinutes); n++) ids.push(osIdFor(repeatKey(reminderId, n, toIso(ms(base) + n * repeatMinutes * MIN))));
+  return ids;
+}
+
+/** When the reminder went off, while nobody has opened, snoozed or stopped it yet; else null. */
+export function ringingSince(r: Reminder, now: ISODateTime | Date): ISODateTime | null {
+  if (r.deletedAt || r.state === 'cancelled' || r.state === 'dismissed') return null;
+  const t = ms(now);
+  let base: ISODateTime | null = null;
+  const due = r.state === 'missed' ? (r.nextFireAt ?? null) : computeNextFire(r);
+  if (due && ms(due) <= t) base = due;
+  else if (r.state !== 'snoozed') base = r.lastDeliveredAt ?? null;
+  if (!base) return null;
+  const at = ms(base);
+  if (at > t || t - at >= RING_WINDOW_MINUTES * MIN) return null;
+  return r.ackAt && ms(r.ackAt) >= at ? null : toIso(at);
+}
+
+export function parseReminderKey(key: string): { reminderId: string; at: ISODateTime; repeat?: number } | null {
   const i = key.lastIndexOf('@');
   if (i <= 0) return null;
   const at = key.slice(i + 1);
   if (Number.isNaN(Date.parse(at))) return null;
-  return { reminderId: key.slice(0, i), at };
+  const m = /^(.+)~r(\d+)$/.exec(key.slice(0, i));
+  return m ? { reminderId: m[1], at, repeat: Number(m[2]) } : { reminderId: key.slice(0, i), at };
 }
 
 /** "Due now", "Due in 15 minutes", "Due in 1 hour 30 minutes", "Due in 2 days". */
@@ -167,10 +202,12 @@ export function computeNextFire(r: Reminder, _now?: ISODateTime | Date): ISODate
 export function snoozeReminder(r: Reminder, minutes: number, now: ISODateTime): Partial<Reminder> {
   if (!(minutes > 0)) throw new RangeError('Snooze minutes must be > 0');
   const until = toIso(ms(now) + Math.round(minutes) * MIN);
-  const patch: Partial<Reminder> = { state: 'snoozed', snoozedUntil: until, nextFireAt: until, updatedAt: now };
+  const patch: Partial<Reminder> = { state: 'snoozed', snoozedUntil: until, nextFireAt: until, ackAt: now, updatedAt: now };
   if (r.recurrence) {
     // The occurrence being snoozed counts as handled for the series cursor.
-    const cur = Math.max(r.lastDeliveredAt ? ms(r.lastDeliveredAt) : -Infinity, r.nextFireAt ? ms(r.nextFireAt) : -Infinity);
+    // After it rang, nextFireAt is already the following occurrence: that one must still come.
+    const rang = ringingSince(r, now);
+    const cur = rang ? ms(rang) : Math.max(r.lastDeliveredAt ? ms(r.lastDeliveredAt) : -Infinity, r.nextFireAt ? ms(r.nextFireAt) : -Infinity);
     if (Number.isFinite(cur)) patch.lastDeliveredAt = toIso(cur);
   }
   return patch;
@@ -178,15 +215,16 @@ export function snoozeReminder(r: Reminder, minutes: number, now: ISODateTime): 
 
 /** One-off → dismissed. Recurring → advance to the next future occurrence. */
 export function dismissReminder(r: Reminder, now: ISODateTime): Partial<Reminder> {
-  if (!r.recurrence) return { state: 'dismissed', snoozedUntil: null, nextFireAt: null, updatedAt: now };
+  if (!r.recurrence) return { state: 'dismissed', snoozedUntil: null, nextFireAt: null, ackAt: now, updatedAt: now };
   const cursor = Math.max(
     r.lastDeliveredAt ? ms(r.lastDeliveredAt) : -Infinity,
-    r.nextFireAt ? ms(r.nextFireAt) : -Infinity,
+    // Stopping one that rang keeps the next occurrence; dismissing an upcoming one skips it.
+    r.nextFireAt && !ringingSince(r, now) ? ms(r.nextFireAt) : -Infinity,
     ms(now),
   );
   const next = recurringFireAfter(r, cursor);
-  if (next === null) return { state: 'dismissed', snoozedUntil: null, nextFireAt: null, lastDeliveredAt: toIso(cursor), updatedAt: now };
-  return { state: 'scheduled', snoozedUntil: null, nextFireAt: toIso(next), lastDeliveredAt: toIso(cursor), updatedAt: now };
+  if (next === null) return { state: 'dismissed', snoozedUntil: null, nextFireAt: null, lastDeliveredAt: toIso(cursor), ackAt: toIso(cursor), updatedAt: now };
+  return { state: 'scheduled', snoozedUntil: null, nextFireAt: toIso(next), lastDeliveredAt: toIso(cursor), ackAt: toIso(cursor), updatedAt: now };
 }
 
 // ------------------------------------------------------------------ reconcile
@@ -206,6 +244,8 @@ export interface ReconcileInput {
   /** Keep below the OS limit (iOS allows 64 pending local notifications). */
   maxPending?: number;
   deepLinkFor?: (r: Reminder) => string;
+  /** Ring unanswered reminders again every N minutes (0 or missing = once). Silent reminders never repeat. */
+  repeatMinutes?: number;
   /** Reminder ids whose OS entries must be replaced (e.g. title edited). */
   forceReschedule?: readonly UUID[];
 }
@@ -234,6 +274,10 @@ export function reconcileReminders(input: ReconcileInput): ReconcileResult {
   const horizonEnd = now + (input.horizonDays ?? 30) * 86_400_000;
   const maxPending = input.maxPending ?? 60;
   const deepLinkFor = input.deepLinkFor ?? defaultDeepLink;
+  const every = input.repeatMinutes ?? 0;
+  const repeats = repeatCount(every);
+  // Keep room for repeats of the soonest reminders.
+  const maxFirst = repeats ? Math.max(1, maxPending - Math.ceil(maxPending * 0.4)) : maxPending;
   const force = new Set(input.forceReschedule ?? []);
   const reminders = [...input.reminders].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const byId = new Map(reminders.map((r) => [r.id, r]));
@@ -302,7 +346,7 @@ export function reconcileReminders(input: ReconcileInput): ReconcileResult {
     const dk = dedupKey(c.cur, c.at);
     const isDup = seenDedup.has(dk);
     seenDedup.add(dk);
-    const pick = !isDup && c.t <= horizonEnd && selected.length < maxPending;
+    const pick = !isDup && c.t <= horizonEnd && selected.length < maxFirst;
     if (pick) {
       selected.push(c);
       setPatch(c.r, c.cur, { scheduledKey: c.key });
@@ -312,18 +356,32 @@ export function reconcileReminders(input: ReconcileInput): ReconcileResult {
   }
 
   const wanted = new Map<string, OsNotification>();
-  for (const c of selected) {
-    wanted.set(c.key, {
-      osId: osIdFor(c.key),
-      reminderId: c.r.id,
-      key: c.key,
-      title: input.privacyMode ? PRIVATE_TITLE : c.cur.title,
-      body: input.privacyMode ? PRIVATE_BODY : c.cur.body,
-      at: c.at,
-      sound: c.cur.sound,
-      mode: c.cur.mode,
-      deepLink: deepLinkFor(c.cur),
+  const want = (r: Reminder, key: string, at: ISODateTime) =>
+    wanted.set(key, {
+      osId: osIdFor(key),
+      reminderId: r.id,
+      key,
+      title: input.privacyMode ? PRIVATE_TITLE : r.title,
+      body: input.privacyMode ? PRIVATE_BODY : r.body,
+      at,
+      sound: r.sound,
+      mode: r.mode,
+      deepLink: deepLinkFor(r),
     });
+  for (const c of selected) want(c.cur, c.key, c.at);
+  if (repeats) {
+    const wantRepeat = (r: Reminder, base: number, n: number) => {
+      const t = base + n * every * MIN;
+      if (t > now && wanted.size < maxPending) want(r, repeatKey(r.id, n, toIso(t)), toIso(t));
+    };
+    // Already went off and unanswered: these come first.
+    for (const orig of reminders) {
+      const r = { ...orig, ...patches.get(orig.id) };
+      const since = r.sound ? ringingSince(r, toIso(now)) : null;
+      if (since) for (let n = 1; n <= repeats; n++) wantRepeat(r, ms(since), n);
+    }
+    for (const [from, to] of [[1, FIRST_REPEATS], [FIRST_REPEATS + 1, repeats]])
+      for (const c of selected) if (c.cur.sound) for (let n = from; n <= Math.min(to, repeats); n++) wantRepeat(c.cur, c.t, n);
   }
   const wantedByOsId = new Map([...wanted.values()].map((w) => [w.osId, w]));
 
@@ -335,6 +393,12 @@ export function reconcileReminders(input: ReconcileInput): ReconcileResult {
     if (w && w.osId === p.osId) {
       if (force.has(w.reminderId)) cancel.add(p.osId);
       else present.add(w.key);
+      continue;
+    }
+    // Snoozed from the notification (same entry, moved later) while the reminder is queued again: keep one.
+    const moved = !!parsed && !!p.at && ms(parsed.at) <= now && ms(p.at) > now;
+    if (moved && [...wanted.values()].some((x) => x.reminderId === parsed.reminderId)) {
+      cancel.add(p.osId);
       continue;
     }
     // A past entry for a still-active reminder is firing / has fired: leave it.

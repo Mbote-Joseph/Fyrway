@@ -50,7 +50,7 @@ import { clientComboOptions } from '../../shared/ui/client-options';
     .more-sources { margin-top: 12px; }
     .more-sources summary { cursor: pointer; }
     @media (max-width: 720px) { .add-item { grid-template-columns: 1fr 1fr; } .add-item .title-field { grid-column: 1 / -1; } }
-    .totals { margin-left: auto; min-width: 280px; }
+    .totals { margin-left: auto; min-width: min(280px, 100%); }
     .totals div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; }
     .totals .grand { font-weight: 700; border-top: 2px solid var(--fyr-border); padding-top: 8px; }
     iframe.preview { width: 100%; height: 900px; border: 1px solid var(--fyr-border); border-radius: 12px; background: #fff; }

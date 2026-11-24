@@ -16,6 +16,7 @@ xcrun swiftc -O -swift-version 5 \
   "$SRC/main.swift" -o "$OUT/Contents/MacOS/FyrwayReminders"
 cp "$SRC/Info.plist" "$OUT/Contents/Info.plist"
 cp "$HERE/build/icon.icns" "$OUT/Contents/Resources/AppIcon.icns"
+cp "$HERE/../client/public/sounds/fyrway_reminder.wav" "$OUT/Contents/Resources/fyrway_reminder.wav"
 printf 'APPL????' > "$OUT/Contents/PkgInfo"
 codesign --force --timestamp=none --options runtime \
   --entitlements "$SRC/FyrwayReminders.entitlements" \

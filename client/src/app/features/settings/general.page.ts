@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { ThemeService, type ThemePref } from '../../core/services/theme.service';
-import { PLATFORM } from '../../core/platform/platform';
 
 /** Settings → General: theme, text size, keyboard shortcuts. */
 @Component({
@@ -44,9 +43,7 @@ import { PLATFORM } from '../../core/platform/platform';
 })
 export class GeneralSettingsPage {
   protected readonly theme = inject(ThemeService);
-  private readonly platform = inject(PLATFORM);
-  protected readonly mod =
-    this.platform.kind === 'electron' || /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '') ? '⌘' : 'Ctrl';
+  protected readonly mod = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '') ? '⌘' : 'Ctrl';
   protected readonly themes: { value: ThemePref; label: string }[] = [
     { value: 'system', label: 'Match system' },
     { value: 'light', label: 'Light' },

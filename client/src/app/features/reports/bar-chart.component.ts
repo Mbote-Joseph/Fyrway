@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { labelEvery } from './report-utils';
 
 export interface ChartSeries {
   name: string;
@@ -9,8 +10,8 @@ export interface ChartSeries {
   line?: boolean;
 }
 
-/** Brand data-viz palette (Ember, Glow, Brick, Aubergine) — always paired with text labels. */
-export const VIZ = { ember: '#FF755F', glow: '#FFC475', brick: '#9F342E', aubergine: '#322337', ink: '#211725' };
+/** Brand data-viz palette (Ember, Glow, Brick and the theme's blue, which stays visible on dark cards) — always paired with text labels. */
+export const VIZ = { ember: '#FF755F', glow: '#FFC475', brick: '#9F342E', active: 'var(--fyr-active)', ink: '#211725' };
 
 const W = 640;
 const H = 220;
@@ -153,8 +154,9 @@ export class BarChartComponent {
   protected readonly labels = computed(() => {
     const slot = this.slot();
     const cats = this.categories();
-    const every = Math.ceil(cats.length / 10);
-    return cats.map((c, i) => ({ x: PAD.l + i * slot + slot / 2, text: i % every === 0 ? c : '' }));
+    const every = labelEvery(cats, slot);
+    // Counted from the end, so the latest period is always named.
+    return cats.map((c, i) => ({ x: PAD.l + i * slot + slot / 2, text: (cats.length - 1 - i) % every === 0 ? c : '' }));
   });
 
   protected readonly summary = computed(() => {

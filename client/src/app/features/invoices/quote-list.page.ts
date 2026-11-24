@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { WorkFactsService } from '../../core/services/work-facts.service';
 import { StoreService } from '../../core/data/store.service';
 import { QUOTE_STATUS, depositGross, quoteDisplayStatus, quoteTotals, type QuoteDisplayStatus } from '../../core/domain/quote';
 import { clientComboOptions } from '../../shared/ui/client-options';
@@ -35,6 +36,7 @@ type Filter = '' | QuoteDisplayStatus | 'open';
       <nav class="tabs" aria-label="Billing documents" style="margin-bottom: 16px">
         <a routerLink="/invoices">Invoices</a>
         <a routerLink="/invoices/quotes" class="active" aria-current="page">Quotes</a>
+        <a routerLink="/invoices/not-invoiced">Not invoiced@if (uninvoiced() > 0) { <span class="chip no-dot due-soon" style="margin-left:6px">{{ uninvoiced() }}</span> }</a>
       </nav>
 
       <form class="card new" (submit)="$event.preventDefault(); create()" aria-label="New quote">
@@ -83,6 +85,7 @@ type Filter = '' | QuoteDisplayStatus | 'open';
 })
 export class QuoteListPage {
   private readonly store = inject(StoreService);
+  protected readonly uninvoiced = inject(WorkFactsService).uninvoicedCount;
   private readonly actions = inject(QuoteActionsService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);

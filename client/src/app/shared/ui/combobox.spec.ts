@@ -9,14 +9,14 @@ const client = (o: Partial<Client>): Client => ({ ...base, id: o.name ?? 'x', na
 
 describe('searchable picker', () => {
   const opts: ComboOption[] = [
-    { value: '1', label: 'Saeed Alkhanbouli', hint: 'Individual · +971 55 449 3363', keywords: '971554493363 554493363 0554493363' },
-    { value: '2', label: 'Abdullah Saeed Alketbi', hint: 'Individual · +971 50 388 6660' },
+    { value: '1', label: 'Karim Haddad', hint: 'Individual · +971 55 000 1234', keywords: '971550001234 550001234 0550001234' },
+    { value: '2', label: 'Yusuf Karim Hadi', hint: 'Individual · +971 50 000 6660' },
     { value: '3', label: 'Café Noir', keywords: 'hello@cafe.example Amina' },
   ];
 
   it('matches words anywhere, label prefixes first, ignoring case and accents', () => {
-    expect(filterOptions(opts, 'saeed').map((o) => o.value)).toEqual(['1', '2']);
-    expect(filterOptions(opts, 'saeed alk').map((o) => o.value)).toEqual(['1', '2']);
+    expect(filterOptions(opts, 'karim').map((o) => o.value)).toEqual(['1', '2']);
+    expect(filterOptions(opts, 'karim had').map((o) => o.value)).toEqual(['1', '2']);
     expect(filterOptions(opts, 'cafe').map((o) => o.value)).toEqual(['3']);
     expect(filterOptions(opts, 'AMINA').map((o) => o.value)).toEqual(['3']);
     expect(filterOptions(opts, '').length).toBe(3);
@@ -25,9 +25,9 @@ describe('searchable picker', () => {
   });
 
   it('matches phone numbers however they are typed', () => {
-    expect(filterOptions(opts, '055 449').map((o) => o.value)).toEqual(['1']);
-    expect(filterOptions(opts, '+971 50 388').map((o) => o.value)).toEqual(['2']);
-    expect(filterOptions(opts, '0554493363').map((o) => o.value)).toEqual(['1']);
+    expect(filterOptions(opts, '055 000').map((o) => o.value)).toEqual(['1']);
+    expect(filterOptions(opts, '+971 50 000 6').map((o) => o.value)).toEqual(['2']);
+    expect(filterOptions(opts, '0550001234').map((o) => o.value)).toEqual(['1']);
   });
 
   it('builds client options with "Me" first, type and phone as hint, members searchable, archived hidden', () => {

@@ -132,7 +132,7 @@ export function normalizePhone(input: string | null | undefined, callingCode: st
 
 /**
  * National number grouped the way it is written in that country:
- * UAE "54 710 0848" / "4 123 4567", Kenya "712 345 678", US "415 555 0134",
+ * UAE "54 000 0848" / "4 123 4567", Kenya "712 345 678", US "415 555 0134",
  * UK "7700 900123", Qatar "5512 3456"; otherwise threes with a final group of up to four.
  */
 export function groupNational(code: string, national: string): string {
@@ -165,7 +165,7 @@ export function groupNational(code: string, national: string): string {
   return groups.filter(Boolean).join(' ');
 }
 
-/** "+971547100848" → "+971 54 710 0848"; "+254712345678" → "+254 712 345 678". */
+/** "+971540000848" → "+971 54 000 0848"; "+254712345678" → "+254 712 345 678". */
 export function formatPhone(e164: string | null | undefined): string {
   if (!e164) return '';
   // Older free-text numbers (e.g. two numbers in one field) are shown exactly as entered.

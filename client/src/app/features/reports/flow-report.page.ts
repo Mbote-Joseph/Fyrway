@@ -8,12 +8,13 @@ import { computeFlowMetrics, detectConstraints } from '../../core/domain/flow';
 import { addDays, todayISO } from '../../core/domain/dates';
 import { STATUS_LABELS, formatMinutes } from '../../shared/util/format';
 import { BarChartComponent, VIZ, type ChartSeries } from './bar-chart.component';
+import { RowChartComponent, type ChartRow } from './row-chart.component';
 import { ReportCsvService } from './report-csv.service';
 import { WINDOW_OPTIONS, fmtDays, hours, taskLinkParams, trendBuckets } from './report-utils';
 
 @Component({
   selector: 'fy-flow-report',
-  imports: [FormsModule, RouterLink, BarChartComponent],
+  imports: [FormsModule, RouterLink, BarChartComponent, RowChartComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './flow-report.page.html',
   styleUrl: './reports.scss',
@@ -97,20 +98,26 @@ export class FlowReportPage {
     };
   });
 
-  protected readonly cycleChart = computed(() => {
-    const items = this.metrics().cycleTime.items;
-    return {
-      categories: items.map((i) => this.title(i.taskId)),
-      series: [{ name: 'Cycle time', color: VIZ.brick, values: items.map((i) => i.days) }] as ChartSeries[],
-    };
-  });
+  protected readonly cycleRows = computed<ChartRow[]>(() =>
+    [...this.metrics().cycleTime.items]
+      .sort((a, b) => b.days - a.days)
+      .map((i) => ({
+        id: i.taskId,
+        label: this.title(i.taskId),
+        value: i.days,
+        // Days are rounded to a tenth, so 0 means under about an hour.
+        text: i.days === 0 ? '<0.1 days' : `${i.days} ${i.days === 1 ? 'day' : 'days'}`,
+        link: ['/tasks'],
+        queryParams: taskLinkParams([i.taskId]),
+      })),
+  );
 
   protected readonly pvuChart = computed(() => {
     const p = this.metrics().plannedVsUnplanned;
     return {
       categories: ['Planned', 'Unplanned'],
       series: [
-        { name: 'Items', color: VIZ.aubergine, values: [p.planned.count, p.unplanned.count] },
+        { name: 'Items', color: VIZ.active, values: [p.planned.count, p.unplanned.count] },
         { name: 'Estimated hours', color: VIZ.glow, values: [hours(p.planned.estimateMinutes), hours(p.unplanned.estimateMinutes)] },
         { name: 'Logged hours', color: VIZ.ember, values: [hours(p.planned.actualMinutes), hours(p.unplanned.actualMinutes)] },
       ] as ChartSeries[],

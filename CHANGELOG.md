@@ -6,7 +6,14 @@ All notable changes to Fyrway. Versions follow semantic versioning; platform bui
 
 - Greetings follow the time of day (morning, afternoon, evening, Hello at night) on Today and in WhatsApp messages, with the recipient's own time zone and saved name.
 - Today's header changes with the time of day in light and dark themes.
-- "Done, not invoiced" on Today, a badge on Invoices, and reminders that repeat until the work is invoiced.
+- A "not invoiced" total on Today that opens Invoices → Not invoiced, a badge on Invoices, and reminders that repeat until the work is invoiced.
+- Your week on Today: last week's average a working day against this week, and what it takes to beat it. The average is also in the morning reminder and the day's plan.
+- Task count from a day you choose (last 7 days unless changed). Lists and the board show tasks completed in the last 7 days; earlier ones are one tap away.
+- A clear reminder sound on every platform (iPhone reminders had none), and unanswered reminders ring again every 10 minutes for up to 3 hours until opened, snoozed or stopped. Change it in Settings → Reminders.
+- Stopping or snoozing a repeating reminder no longer skips its next day.
+- Invoices: totals for this month, or today, yesterday, this or last week, month, quarter, half-year or year, all time or custom dates. The list follows the period; money still owed from outside it is always shown.
+- Reports: cycle time lists each item's full name with its bar and value, longest first; period names on the other charts no longer overlap.
+- Windows installer (Windows 10/11, 64-bit).
 - Reminders to plan the day, update the task list and back up. "Update these tasks", "Move all to today", and task reminders and the day's plan on WhatsApp.
 - Files: upload several at once to tasks, projects, clients or the workspace, shared with the people in it (Settings → People).
 - Save clients to phone contacts so WhatsApp shows their name.

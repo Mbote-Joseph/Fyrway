@@ -18,6 +18,12 @@ group = project.main_group.find_subpath('App', false) or abort 'App group not fo
   puts "added #{f}"
 end
 
+# Reminder sound (scripts/make-reminder-sound.py), at the bundle root where iOS looks for it.
+unless group.files.any? { |r| r.path == 'fyrway_reminder.wav' }
+  target.resources_build_phase.add_file_reference(group.new_reference('fyrway_reminder.wav'), true)
+  puts 'added fyrway_reminder.wav'
+end
+
 target.build_configurations.each do |c|
   s = c.build_settings
   s['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'

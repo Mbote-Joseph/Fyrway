@@ -332,8 +332,10 @@ describe('reconcileReminders', () => {
     const r0 = d.reminders[0];
     if (!r0) throw new Error();
     expect(r0.nextFireAt).toBe('2026-11-18T06:00:00.000Z');
-    // dismiss "skip next" from upcoming list → advances one more occurrence
-    const p = dismissReminder(r0, t);
+    // stopping the one that just rang keeps tomorrow's
+    expect(dismissReminder(r0, t)).toMatchObject({ state: 'scheduled', nextFireAt: '2026-11-18T06:00:00.000Z' });
+    // with nothing ringing, dismiss skips the next occurrence
+    const p = dismissReminder({ ...r0, ackAt: t }, t);
     expect(p).toMatchObject({ state: 'scheduled', nextFireAt: '2026-11-19T06:00:00.000Z' });
     // snooze the current occurrence → after the snooze fires the series continues
     const s = snoozeReminder({ ...r0, nextFireAt: '2026-11-17T06:00:00.000Z' }, 30, t);

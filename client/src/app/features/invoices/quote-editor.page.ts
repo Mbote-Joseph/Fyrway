@@ -37,7 +37,7 @@ import { WhatsAppDialogComponent, type WhatsAppRecipient } from './whatsapp-dial
     .add-item { display: grid; grid-template-columns: minmax(180px, 2fr) minmax(70px, 0.6fr) minmax(100px, 1fr) minmax(80px, 0.8fr) auto auto; gap: 12px; align-items: end;
       margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--fyr-border); }
     .add-item .amount { padding-bottom: 10px; white-space: nowrap; }
-    .totals { margin-left: auto; min-width: 260px; }
+    .totals { margin-left: auto; min-width: min(260px, 100%); }
     .totals div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; }
     .totals .grand { font-weight: 700; border-top: 2px solid var(--fyr-border); padding-top: 8px; }
     .totals .dep { color: var(--fyr-active); font-weight: 700; }

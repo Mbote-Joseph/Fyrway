@@ -89,39 +89,6 @@
         </section>
       }
 
-      @if (uninvoicedTotal() || facts.billingOff().length) {
-        <section class="card uninv" aria-labelledby="h-uninv">
-          <div class="card-header"><h2 id="h-uninv"><fy-icon name="invoices" /> Done, not invoiced</h2>
-            @if (uninvoicedTotal()) { <span class="count mono warn" [attr.aria-label]="uninvoicedTotal() + ' tasks'">{{ uninvoicedTotal() }}</span> }</div>
-          @for (g of uninvoiced(); track g.client.id) {
-            <div class="ug" role="group" [attr.aria-label]="'Not invoiced: ' + clientLabel(g)">
-              <div class="row ug-head">
-                <div class="grow"><a [routerLink]="['/clients', g.client.id]" class="t-client">{{ clientLabel(g) }}</a>
-                  <div class="small muted">{{ g.tasks.length }} {{ g.tasks.length === 1 ? 'task' : 'tasks' }} · {{ waiting(g) }}@if (groupMoney(g)) { · <span class="mono">{{ groupMoney(g) }}</span> }</div></div>
-                <button type="button" class="btn sm primary" (click)="invoiceGroup(g)" [attr.aria-label]="'Create invoice for ' + clientLabel(g)">Create invoice</button>
-              </div>
-              <ul class="ug-list">
-                @for (t of shownTasks(g); track t.id) {
-                  <li class="row"><fy-icon name="check" [size]="14" /><a [routerLink]="['/tasks', t.id]" class="grow truncate">{{ t.title }}</a>
-                    <button type="button" class="btn sm ghost" (click)="notBillable(t)" [attr.aria-label]="'Don’t bill ' + t.title">Don’t bill</button></li>
-                }
-              </ul>
-              @if (g.tasks.length > 3) {
-                <button type="button" class="btn sm ghost" (click)="toggleGroup(g.client.id)" [attr.aria-expanded]="expanded().has(g.client.id)">{{ expanded().has(g.client.id) ? 'Show fewer' : 'Show all ' + g.tasks.length }}</button>
-              }
-            </div>
-          }
-          @if (uninvoicedTotal() && scheduler.permission() === 'prompt') {
-            <button type="button" class="btn sm ghost" (click)="allowReminders()"><fy-icon name="bell" [size]="16" /> Remind me until it’s invoiced</button>
-          }
-          @if (facts.billingOff().length) {
-            <p class="small muted off">Billing is turned off in:
-              @for (b of facts.billingOff(); track b.project.id; let last = $last) { <a [routerLink]="['/projects', b.project.id]">{{ b.project.name }}</a> ({{ b.count }} finished){{ last ? '.' : ', ' }} }
-              Turn it on in the project to invoice that work.</p>
-          }
-        </section>
-      }
-
       @if (!hasTaskCards()) {
         <section class="card all-clear" aria-labelledby="h-clear">
           <div class="clear-art" aria-hidden="true"><fy-icon name="check" [size]="28" /></div>
@@ -245,6 +212,26 @@
     </div>
 
     <aside class="col stack-lg">
+      @if (hasAnyTasks()) {
+        <section class="card" aria-labelledby="h-week" data-testid="week-card">
+          <div class="card-header"><h2 id="h-week"><fy-icon name="reports" /> Your week</h2></div>
+          <div class="week-nums">
+            <div class="kpi"><span class="value">{{ avg(week().lastAverage) }}</span><span class="label">Last week’s average a working day</span></div>
+            <div class="kpi"><span class="value">{{ avg(week().thisAverage) }}</span><span class="label">This week’s average so far</span></div>
+            <div class="kpi"><span class="value">{{ week().today }}</span><span class="label">Finished today</span></div>
+          </div>
+          <p class="small week-line">{{ week().lastWeek }} finished last week ({{ date(week().lastFrom) }} to {{ date(week().lastTo) }}) · {{ week().thisWeek }} this week. <strong>{{ weekTarget() }}</strong></p>
+          <fy-task-count />
+          <details class="held">
+            <summary>Completed in the last 7 days ({{ recentlyDone().length }})</summary>
+            <ul class="list" aria-label="Completed in the last 7 days">
+              @for (t of recentlyDone(); track t.id) {
+                <li class="row ms"><a [routerLink]="['/tasks', t.id]" class="grow">{{ t.title }}</a><span class="small muted">{{ rel(t.completedAt!) }}</span></li>
+              } @empty { <li class="muted small">Nothing completed yet.</li> }
+            </ul>
+          </details>
+        </section>
+      }
       @if (backups.overdue() && facts.hasData()) {
         <section class="card backup" aria-labelledby="h-bak">
           <div class="card-header"><h2 id="h-bak"><fy-icon name="shield" /> Back up your data</h2></div>
@@ -339,6 +326,16 @@
           } @empty { <li class="muted small">No notes yet.</li> }
         </ul>
       </section>
+
+      @if (facts.uninvoicedCount() || facts.billingOff().length) {
+        <a class="card uninv" routerLink="/invoices/not-invoiced" data-testid="uninvoiced-card">
+          <span class="uninv-icon"><fy-icon name="invoices" [size]="22" /></span>
+          <span class="grow"><strong class="uninv-n">Done, not invoiced</strong>
+            <span class="small muted uninv-sub">{{ uninvoicedSummary() }}</span></span>
+          @if (facts.uninvoicedCount(); as n) { <span class="uninv-total mono" [attr.aria-label]="n + (n === 1 ? ' task' : ' tasks')">{{ n }}</span> }
+          <fy-icon name="chevronRight" />
+        </a>
+      }
     </aside>
   </div>
 </div>

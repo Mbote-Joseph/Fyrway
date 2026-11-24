@@ -16,6 +16,24 @@ Code: `client/src/app/core/domain/automation.ts`, `uninvoiced.ts`, `salutation.t
   contact" (a chat dialog, a client, or all clients) saves the Fyrway name: Android opens the New contact screen,
   other platforms get a `.vcf` file.
 
+## Sound and repeats
+
+`client/scripts/make-reminder-sound.py` makes the sound (original, no samples) for the web, Android and iOS copies; the
+desktop apps bundle the web copy. iOS and macOS play it from the bundle, Android through the `reminders-chime` and
+`alarms-chime` channels (a channel's sound can't change, so a new sound needs new channel ids and a higher
+`QUEUE_REVISION`), Windows and the browser play it in the app.
+
+A reminder with sound that isn't opened, snoozed or stopped rings again every `automation.repeatMinutes` (10) for 3 hours.
+Repeats are separate queued alerts (`<id>~r<n>@<instant>`) so they work with the app closed. iOS queues 60 at most, so
+the soonest reminders get their repeats first and opening the app tops them up. `ackAt` on the reminder records the
+answer and syncs; automatic reminders keep theirs on the device. Swiping an alert away on a phone is not an answer.
+
+## Windows
+
+`cd desktop && npm run dist:win` builds `release/Fyrway-Windows-Setup.exe` (NSIS, per user, x64; also works from a Mac).
+Closing the window keeps Fyrway in the notification area; it starts with Windows (switch in that icon's menu). Nothing
+is delivered after Quit. Unsigned unless `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` are set, so SmartScreen warns.
+
 ## From the server (optional, synced workspaces)
 
 The worker (`run_worker --once` from cron, every 5–15 minutes) queues what is due in the workspace's time zone.

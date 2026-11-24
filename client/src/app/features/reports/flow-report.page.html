@@ -106,7 +106,7 @@
   </div>
 
   <section class="card">
-    <fy-bar-chart title="Cycle time per completed item" unit="days" categoryLabel="Item" [categories]="cycleChart().categories" [series]="cycleChart().series" />
+    <fy-row-chart title="Cycle time per completed item" note="days, longest first" valueLabel="Cycle time" [rows]="cycleRows()" emptyText="No completed items with a start in this window." />
     <button type="button" class="btn ghost sm" (click)="exportCycle()">Export CSV</button>
   </section>
 

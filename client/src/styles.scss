@@ -271,6 +271,13 @@ table.table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
 .kpi { display: flex; flex-direction: column; gap: 2px; }
 .kpi .value { font: 700 1.5rem/1.1 var(--fyr-font-numeric); }
 .kpi .label { color: var(--fyr-text-muted); font-size: 0.75rem; }
+/* Phones: smaller amounts so neighbouring ones never touch or split. */
+@media (max-width: 600px) {
+  .kpi .value { font-size: clamp(1rem, 5vw, 1.25rem); overflow-wrap: anywhere; }
+  .list-item > .mono, .inv-item > .mono { font-size: 0.75rem; white-space: nowrap; }
+  .totals.mono { font-size: clamp(0.75rem, 3.4vw, 0.875rem); }
+  .totals.mono > div > span:last-child { white-space: nowrap; }
+}
 hr.sep { border: 0; border-top: 1px solid var(--fyr-border); margin: var(--fyr-space-16) 0; }
 .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
 

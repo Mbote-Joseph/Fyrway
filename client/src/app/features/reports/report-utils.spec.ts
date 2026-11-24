@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Invoice, InvoiceLine, Payment } from '../../core/model/types';
-import { agingBucketFor, agingByCurrency, billingByCurrency, invoiceViews, trendBuckets } from './report-utils';
+import { agingBucketFor, agingByCurrency, billingByCurrency, invoiceViews, labelEvery, trendBuckets } from './report-utils';
 
 const base = { workspaceId: 'w', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', version: 0, deletedAt: null };
 
@@ -26,6 +26,21 @@ function line(invoiceId: string, rate: string): InvoiceLine {
 function pay(invoiceId: string, amount: string): Payment {
   return { ...base, id: `p-${invoiceId}`, invoiceId, amount, date: '2026-10-05', reference: '', paymentKey: `k-${invoiceId}` };
 }
+
+describe('labelEvery', () => {
+  const slot = (n: number) => 584 / n; // plot width of the chart, in its own units
+  it('names every column when the names fit', () => {
+    expect(labelEvery(['Took longer', 'Took less', 'On target', 'No estimate'], slot(4))).toBe(1);
+    expect(labelEvery([], slot(1))).toBe(1);
+  });
+  it('never lets neighbouring names touch', () => {
+    for (const days of [7, 14, 30, 60, 90]) {
+      const labels = trendBuckets('2026-11-24', days).map((b) => b.label);
+      const every = labelEvery(labels, slot(labels.length));
+      expect(every * slot(labels.length)).toBeGreaterThan(Math.max(...labels.map((l) => l.length)) * 6.7);
+    }
+  });
+});
 
 describe('trendBuckets', () => {
   it('uses daily buckets for 7 days and 7-day buckets for 30 days', () => {

@@ -1,3 +1,4 @@
+import { RingingBarComponent } from './features/reminders/ringing-bar.component';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -38,7 +39,7 @@ const TABS = ['/today', '/inbox', '/projects', '/calendar'];
 
 @Component({
   selector: 'fy-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, FormsModule, IconComponent, QuickAddComponent, DialogHostComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, FormsModule, IconComponent, QuickAddComponent, DialogHostComponent, RingingBarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',
   styleUrl: './app.scss',
@@ -64,7 +65,7 @@ export class App {
     const parts = n.split(/[\s@._]+/).filter(Boolean);
     return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[1][0] : '')).toUpperCase() || '?';
   });
-  protected readonly isMac = this.platform.kind === 'electron' || /Mac/.test(globalThis.navigator?.platform ?? '');
+  protected readonly isMac = /Mac/.test(globalThis.navigator?.platform ?? '');
   protected query = '';
 
   /** Finished work waiting to be invoiced (badge on Invoices). */

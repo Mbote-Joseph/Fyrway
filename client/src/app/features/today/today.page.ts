@@ -13,15 +13,15 @@ import { effectiveStatus, totalsForInvoice } from '../../core/domain/invoice';
 import type { CurrencyCode, InboxItem, Invoice, Priority, ProjectType, Task, TaskStatus } from '../../core/model/types';
 import { STALE_DAYS, digestText } from '../../core/domain/automation';
 import { salutation, type DayPeriod } from '../../core/domain/salutation';
-import { uninvoicedCount, type UninvoicedGroup } from '../../core/domain/uninvoiced';
 import { whatsappUrl } from '../../core/domain/phone';
 import { PLATFORM } from '../../core/platform/platform';
 import { BackupService } from '../../core/services/backup.service';
 import { ClockService } from '../../core/services/clock.service';
-import { ReminderSchedulerService } from '../../core/services/reminder-scheduler.service';
 import { WorkFactsService } from '../../core/services/work-facts.service';
 import { openOutside } from '../../shared/util/open-chat';
-import { InvoiceActionsService } from '../invoices/invoice-actions.service';
+import { averageText, countFromDate, doneSince, lastWeekSentence, weekTarget } from '../../core/domain/productivity';
+import { TaskCountComponent } from '../tasks/task-count.component';
+import { uninvoicedTotals } from '../../core/domain/uninvoiced';
 import { SkySceneComponent } from './sky-scene.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon.component';
@@ -42,7 +42,7 @@ const PERIOD_ICON: Record<DayPeriod, string> = { morning: 'sunrise', afternoon: 
 /** Today: what is due next, in progress, blocked, and what to do now. */
 @Component({
   selector: 'fy-today',
-  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent, UpcomingRemindersComponent, TodayTaskRowComponent, WhatsAppDialogComponent, SkySceneComponent],
+  imports: [FormsModule, RouterLink, EmptyStateComponent, IconComponent, UpcomingRemindersComponent, TodayTaskRowComponent, WhatsAppDialogComponent, SkySceneComponent, TaskCountComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './today.page.html',
   styleUrl: './today.page.scss',
@@ -58,9 +58,7 @@ export class TodayPage {
   private readonly clock = inject(ClockService);
   protected readonly facts = inject(WorkFactsService);
   protected readonly backups = inject(BackupService);
-  protected readonly scheduler = inject(ReminderSchedulerService);
   private readonly platform = inject(PLATFORM);
-  private readonly invoiceActions = inject(InvoiceActionsService);
   private readonly router = inject(Router);
 
   /** Changes exactly at 5:00, 12:00, 17:00 and 22:00 on this device's clock. */
@@ -215,56 +213,26 @@ export class TodayPage {
   protected readonly inboxOpen = computed(() => this.store.list('inbox_item')().filter((i) => i.state === 'open'));
   protected readonly inboxUnplanned = computed(() => this.inboxOpen().filter((i) => i.workType === 'unplanned').length);
 
-  // ---------------------------------------------------------------- finished work not invoiced
-  protected readonly uninvoiced = computed(() => {
-    const pj = this.fProject(), ty = this.fType();
-    if (!pj && !ty) return this.facts.uninvoiced();
-    const pm = this.projectMap();
-    return this.facts
-      .uninvoiced()
-      .map((g) => ({ ...g, tasks: g.tasks.filter((t) => (!pj || t.projectId === pj) && (!ty || pm.get(t.projectId)?.type === ty)) }))
-      .filter((g) => g.tasks.length);
+  /** Second line of the "not invoiced" card: "5 tasks · 3 clients · about USD 662.50". */
+  protected readonly uninvoicedSummary = computed(() => {
+    const g = this.facts.uninvoiced();
+    if (!g.length) return 'Billing is off for some finished work';
+    const totals = uninvoicedTotals(g);
+    const n = this.facts.uninvoicedCount();
+    return `${n} ${n === 1 ? 'task' : 'tasks'} · ${g.length} ${g.length === 1 ? 'client' : 'clients'}${totals.length ? ` · about ${totals.join(', ')}` : ''}`;
   });
-  protected readonly uninvoicedTotal = computed(() => uninvoicedCount(this.uninvoiced()));
-  protected readonly expanded = signal<ReadonlySet<string>>(new Set());
-  protected shownTasks(g: UninvoicedGroup): Task[] {
-    return this.expanded().has(g.client.id) ? g.tasks : g.tasks.slice(0, 3);
-  }
-  protected toggleGroup(id: string) {
-    this.expanded.update((s) => {
-      const n = new Set(s);
-      if (!n.delete(id)) n.add(id);
-      return n;
-    });
-  }
-  protected groupMoney(g: UninvoicedGroup): string {
-    return g.estimate ? `${g.partial ? 'from ' : 'about '}${formatMoney(g.estimate, g.currency)}` : '';
-  }
-  protected waiting(g: UninvoicedGroup): string {
-    const d = g.oldest ? daysBetween(g.oldest, this.today()) : 0;
-    return d <= 0 ? 'finished today' : `waiting ${d} ${d === 1 ? 'day' : 'days'}`;
-  }
-  protected clientLabel(g: UninvoicedGroup): string {
-    return g.client.name.replace(/^[~\s]+/, '');
-  }
-  protected invoiceGroup(g: UninvoicedGroup) {
-    try {
-      const inv = this.invoiceActions.createFromTasks(g.client.id, g.tasks.map((t) => t.id));
-      this.toast.success('Draft invoice created.');
-      void this.router.navigate(['/invoices', inv.id]);
-    } catch (e) {
-      this.toast.error((e as Error).message);
-    }
-  }
-  protected async allowReminders() {
-    const p = await this.scheduler.requestPermission();
-    if (p === 'granted') this.toast.success('Reminders are on. Change the time in Settings → Reminders.');
-    else this.toast.error('Notifications are blocked for Fyrway. Allow them in your system settings.');
-  }
-  protected notBillable(t: Task) {
-    this.store.update('task', t.id, { billable: false });
-    this.toast.success(`“${t.title}” won’t be invoiced.`, { label: 'Undo', run: () => this.store.update('task', t.id, { billable: true }) });
-  }
+
+  // ---------------------------------------------------------------- your week
+  protected readonly week = this.facts.week;
+  protected readonly weekTarget = computed(() => weekTarget(this.week()));
+  protected readonly avg = averageText;
+  /** Completed in the last 7 days, newest first. */
+  protected readonly recentlyDone = computed(() => {
+    const from = countFromDate('last7', this.today());
+    return this.allTasks()
+      .filter((t) => doneSince(t, from))
+      .sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''));
+  });
 
   // ---------------------------------------------------------------- keep the list up to date
   protected readonly staleDays = STALE_DAYS;
@@ -307,6 +275,7 @@ export class TodayPage {
       open: this.facts.open().map((t) => ({ ...t, clientName: this.clientName(t) })),
       groups: this.facts.uninvoiced(),
       owed: this.facts.owed(),
+      lastWeek: lastWeekSentence(this.facts.week()),
     });
     openOutside(this.platform, `${url}?text=${encodeURIComponent(text)}`);
   }
@@ -398,11 +367,10 @@ export class TodayPage {
 
   constructor() {
     this.clock.refresh();
-    // Reminders open Today at the section they are about (?show=uninvoiced | tidy).
+    // Reminders open Today at the section they are about (?show=tidy).
     const show = toSignal(inject(ActivatedRoute).queryParamMap);
     effect(() => {
-      const id = { uninvoiced: 'h-uninv', tidy: 'h-tidy' }[show()?.get('show') ?? ''];
-      if (id) setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'center' }), 150);
+      if (show()?.get('show') === 'tidy') setTimeout(() => document.getElementById('h-tidy')?.scrollIntoView({ block: 'center' }), 150);
     });
     // Record each missed handoff once in the activity log (same rule as task detail).
     effect(() => {

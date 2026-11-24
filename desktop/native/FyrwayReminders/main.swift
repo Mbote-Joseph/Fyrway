@@ -132,7 +132,7 @@ let center = UNUserNotificationCenter.current()
 
 func registerCategories() {
     let snooze = UNNotificationAction(identifier: kSnooze, title: "Snooze 10 min", options: [])
-    let dismiss = UNNotificationAction(identifier: kDismissButton, title: "Dismiss", options: [.destructive])
+    let dismiss = UNNotificationAction(identifier: kDismissButton, title: "Stop", options: [.destructive])
     let cat = UNNotificationCategory(identifier: kCategory, actions: [snooze, dismiss],
                                      intentIdentifiers: [], options: [.customDismissAction])
     center.setNotificationCategories([cat])
@@ -144,7 +144,7 @@ func makeRequest(_ item: Item, fireAt date: Date, identifier: String? = nil) -> 
     content.body = item.body
     content.categoryIdentifier = kCategory
     content.threadIdentifier = "fyrway-reminders"
-    if item.sound ?? true { content.sound = .default }
+    if item.sound ?? true { content.sound = UNNotificationSound(named: UNNotificationSoundName("fyrway_reminder.wav")) }
     if item.mode == "alarm" {
         // Requires the time-sensitive entitlement to break through Focus; otherwise behaves as .active.
         content.interruptionLevel = .timeSensitive
@@ -305,6 +305,26 @@ func cmdDelivered() -> Never {
     emit(["ok": true, "delivered": out])
 }
 
+/// Cancels repeats due in the next 3 hours and clears the reminder's alerts from Notification Center.
+func dropRepeats(of reminderId: String) {
+    if reminderId.isEmpty { return }
+    let until = Date().addingTimeInterval(3 * 3600)
+    center.getPendingNotificationRequests { reqs in
+        let ids = reqs.filter { r in
+            guard r.identifier.hasPrefix(kPrefix), r.content.userInfo["reminderId"] as? String == reminderId,
+                  let key = r.content.userInfo["key"] as? String, key.contains("~r"), !r.identifier.hasSuffix(".snooze"),
+                  let t = r.trigger as? UNCalendarNotificationTrigger, let d = t.nextTriggerDate() else { return false }
+            return d <= until
+        }.map { $0.identifier }
+        if !ids.isEmpty { center.removePendingNotificationRequests(withIdentifiers: ids) }
+    }
+    center.getDeliveredNotifications { shown in
+        let ids = shown.filter { $0.request.identifier.hasPrefix(kPrefix) && $0.request.content.userInfo["reminderId"] as? String == reminderId }
+            .map { $0.request.identifier }
+        if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+    }
+}
+
 // MARK: - notification response handling (no-argument launch)
 
 final class Responder: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
@@ -325,6 +345,8 @@ final class Responder: NSObject, NSApplicationDelegate, UNUserNotificationCenter
         let key = info["key"] as? String ?? ""
         let deepLink = info["deepLink"] as? String ?? "/today"
         let osId = info["osId"] as? Int ?? 0
+        // Answered: the queued repeats ("<id>~r<n>@…") of what just rang must not ring.
+        dropRepeats(of: reminderId)
         switch response.actionIdentifier {
         case kSnooze:
             let item = Item(osId: osId, title: response.notification.request.content.title,

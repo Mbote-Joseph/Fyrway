@@ -2,6 +2,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from '@capacitor-community/sqlite';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
+import { parseReminderKey } from '../domain/reminders';
 import {
   LocalNotifications,
   type ActionPerformed,
@@ -52,6 +53,10 @@ const DB_NAME = 'fyrway';
 const ACTION_TYPE = 'fyrway-reminder';
 const SNOOZE_MS = 10 * 60_000;
 const IOS_PENDING_LIMIT = 64;
+/** ios/App/App and android res/raw (scripts/make-reminder-sound.py). */
+const REMINDER_SOUND = 'fyrway_reminder.wav';
+const CHANNEL_REMINDERS = 'reminders-chime';
+const CHANNEL_ALARMS = 'alarms-chime';
 const ALARMKIT_INDEX = 'fyrway.alarmkit.index';
 
 // ----------------------------------------------------------------- storage
@@ -144,30 +149,27 @@ class CapacitorNotifications implements NotificationBridge {
   private buffered: NotificationAction[] = [];
   private readonly android = Capacitor.getPlatform() === 'android';
   private readonly ios = Capacitor.getPlatform() === 'ios';
+  /** iOS keeps 64; Android allows far more alarms. */
+  readonly maxPending = this.ios ? 60 : 200;
   private alarmIndex = new Map<number, { at: string; key: string }>();
 
   async init(): Promise<void> {
     if (this.android) {
       // Channels are idempotent; created at every startup so settings changes by the user are preserved.
+      // A channel's sound can't change once created, so the ones with the Fyrway sound have their own ids.
+      for (const id of ['reminders', 'alarms']) await LocalNotifications.deleteChannel({ id }).catch(() => undefined);
+      const loud = { sound: REMINDER_SOUND, importance: 5 as const, visibility: 0 as const, vibration: true, lights: true, lightColor: '#FF755F' };
       await LocalNotifications.createChannel({
-        id: 'reminders',
+        ...loud,
+        id: CHANNEL_REMINDERS,
         name: 'Reminders',
         description: 'Task, milestone, project and invoice reminders',
-        importance: 4,
-        visibility: 0,
-        vibration: true,
-        lights: true,
-        lightColor: '#FF755F',
       });
       await LocalNotifications.createChannel({
-        id: 'alarms',
+        ...loud,
+        id: CHANNEL_ALARMS,
         name: 'Alarms',
         description: 'Reminders set to Alarm mode (maximum importance, with sound)',
-        importance: 5,
-        visibility: 0,
-        vibration: true,
-        lights: true,
-        lightColor: '#FF755F',
       });
       await LocalNotifications.createChannel({
         id: 'quiet',
@@ -184,7 +186,7 @@ class CapacitorNotifications implements NotificationBridge {
           id: ACTION_TYPE,
           actions: [
             { id: 'snooze', title: 'Snooze 10 min' },
-            { id: 'dismiss', title: 'Dismiss', destructive: true },
+            { id: 'dismiss', title: 'Stop', destructive: true },
           ],
         },
       ],
@@ -304,7 +306,9 @@ class CapacitorNotifications implements NotificationBridge {
       actionTypeId: ACTION_TYPE,
       smallIcon: 'fyrway_notification',
       iconColor: '#FF755F',
-      ...(this.android ? { channelId: x.mode === 'alarm' ? 'alarms' : x.sound === false ? 'quiet' : 'reminders' } : {}),
+      ...(this.android ? { channelId: x.mode === 'alarm' ? CHANNEL_ALARMS : x.sound === false ? 'quiet' : CHANNEL_REMINDERS } : {}),
+      // iOS plays nothing unless a sound is named.
+      ...(this.ios && x.sound !== false ? { sound: REMINDER_SOUND } : {}),
       ...(this.ios ? { interruptionLevel: x.mode === 'alarm' ? ('timeSensitive' as const) : ('active' as const) } : {}),
     };
   }
@@ -319,6 +323,8 @@ class CapacitorNotifications implements NotificationBridge {
       const a = await FyrwayAlarm.availability().catch(() => null);
       for (const i of future) {
         if (i.mode === 'alarm' && a?.available && a.authorization === 'authorized') {
+          // A system alarm already rings until it is stopped: no repeats.
+          if (parseReminderKey(i.key)?.repeat) continue;
           const r = await FyrwayAlarm.schedule({ id: String(i.osId), at: i.at, title: i.title }).catch(() => null);
           if (r?.scheduled) {
             this.alarmIndex.set(i.osId, { at: i.at, key: i.key });
@@ -357,6 +363,12 @@ class CapacitorNotifications implements NotificationBridge {
       }
       await this.saveAlarmIndex();
     }
+  }
+
+  async clearShown(osIds: number[]): Promise<void> {
+    const ids = new Set(osIds);
+    const shown = (await LocalNotifications.getDeliveredNotifications()).notifications.filter((n) => ids.has(n.id));
+    if (shown.length) await LocalNotifications.removeDeliveredNotifications({ notifications: shown });
   }
 
   async pending(): Promise<{ osId: number; at?: string; key?: string }[]> {

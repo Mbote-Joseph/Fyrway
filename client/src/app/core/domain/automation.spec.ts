@@ -46,11 +46,11 @@ describe('uninvoiced work', () => {
 
   it('puts the longest waiting client first and summarises', () => {
     const g = uninvoicedWork(input({
-      clients: [client(), client({ id: 'd', name: '~Saeed' })],
+      clients: [client(), client({ id: 'd', name: '~Karim' })],
       tasks: [done('a'), done('b', { clientId: 'd', completedAt: '2026-10-01T10:00:00.000Z' }), done('c')],
     }));
-    expect(g.map((x) => x.client.name)).toEqual(['~Saeed', 'Acme']);
-    expect(uninvoicedSentence(g)).toBe('3 finished tasks not invoiced: Saeed (1), Acme (2)');
+    expect(g.map((x) => x.client.name)).toEqual(['~Karim', 'Acme']);
+    expect(uninvoicedSentence(g)).toBe('3 finished tasks not invoiced: Karim (1), Acme (2)');
   });
 });
 
@@ -87,6 +87,17 @@ describe('nudges', () => {
     expect(nudgeText('morning', facts({ open }), '2026-11-24')?.body).toBe('1 due today. Start with “Report”.');
     expect(nudgeText('morning', facts({ open }), '2026-11-25')?.body).toBe('1 overdue task. Start with “Report”.');
     expect(nudgeText('evening', facts({ open, stale: 2, inbox: 1 }), '2026-11-25')?.body).toBe('1 due or overdue, 2 without an update and 1 in your Inbox. Mark what’s done and move the rest.');
+  });
+
+  it('reports last week’s average every morning, even when nothing is due', () => {
+    const open = [{ title: 'Report', dueDate: '2026-11-24', status: 'ready' as const }];
+    const week = () => ({ lastWeek: 12, lastAverage: 2.4 });
+    const said = 'Last week: 12 tasks finished, an average of 2.4 a working day.';
+    expect(nudgeText('morning', facts({ open, week }), '2026-11-24')?.body).toBe(`1 due today. Start with “Report”. ${said}`);
+    expect(nudgeText('morning', facts({ week }), '2026-11-24')?.body).toBe(`Nothing is due. ${said}`);
+    const none = () => ({ lastWeek: 0, lastAverage: 0 });
+    expect(nudgeText('morning', facts({ week: none }), '2026-11-24')).toBeNull();
+    expect(nudgeText('morning', facts({ open, week: none }), '2026-11-24')?.body).toContain('No tasks finished last week.');
   });
 
   it('replaces the queued text when it changes and cancels when nothing is left', () => {
@@ -137,7 +148,8 @@ describe('settings and summary', () => {
 
   it('writes a bounded summary that fits a WhatsApp link', () => {
     const open = Array.from({ length: 40 }, (_, i) => ({ title: `Task number ${i} with quite a long descriptive title that goes on and on`, dueDate: i % 2 ? '2026-11-23' : '2026-11-01', status: 'ready' as const, blocked: i < 2, clientName: 'A client with a very long name indeed' }));
-    const text = digestText({ greeting: 'Good morning', name: 'Joseph', date: 'Mon 23 Nov', today: '2026-11-23', open, groups, owed: ['KES 12,000.00'] });
+    const text = digestText({ greeting: 'Good morning', name: 'Joseph', date: 'Mon 23 Nov', today: '2026-11-23', open, groups, owed: ['KES 12,000.00'], lastWeek: 'Last week: 12 tasks finished, an average of 2.4 a working day.' });
+    expect(text).toContain('an average of 2.4 a working day');
     expect(text).toContain('Good morning Joseph, your Fyrway plan for Mon 23 Nov:');
     expect(text).toContain('*Overdue (20)*');
     expect(text).toContain('… and 16 more');

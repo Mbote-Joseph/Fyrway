@@ -45,6 +45,8 @@ export interface NotificationAction {
   key?: string;
   action: 'open' | 'snooze' | 'dismiss' | 'delivered';
   deepLink?: string;
+  /** The system shows this alert silently: the app plays the reminder sound. */
+  playSound?: boolean;
 }
 
 export interface NotificationCapabilities {
@@ -69,6 +71,10 @@ export interface NotificationBridge {
   /** Currently pending OS-scheduled notifications. */
   pending(): Promise<{ osId: number; at?: string; key?: string }[]>;
   onAction(cb: (a: NotificationAction) => void): void;
+  /** Most alerts the system keeps queued for the app (default 60). */
+  readonly maxPending?: number;
+  /** Remove alerts already on screen or in the notification list. */
+  clearShown?(osIds: number[]): Promise<void>;
 }
 
 export interface PickedFile {

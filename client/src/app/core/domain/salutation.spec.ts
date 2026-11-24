@@ -55,7 +55,7 @@ describe('salutation', () => {
 
   it('derives the recipient zone from the phone country, never guessing for wide countries', () => {
     expect(timezoneForPhone('+254712345678')).toBe('Africa/Nairobi');
-    expect(timezoneForPhone('+971554493363')).toBe('Asia/Dubai');
+    expect(timezoneForPhone('+971550001234')).toBe('Asia/Dubai');
     expect(timezoneForPhone('+14155550134')).toBeNull();
     expect(timezoneForPhone('+61412345678')).toBeNull();
     expect(timezoneForPhone('0712345678')).toBeNull();

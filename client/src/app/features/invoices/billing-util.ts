@@ -7,8 +7,10 @@ import type {
   Payment,
 } from '../../core/model/types';
 import { CURRENCIES } from '../../core/model/types';
+import { inRange, type DateRange } from '../../core/domain/period';
 import { effectiveStatus, totalsForInvoice } from '../../core/domain/invoice';
 import { formatMoney, parseDecimal, toDecimalString } from '../../core/domain/money';
+import { localDay } from '../../core/domain/productivity';
 
 export interface InvoiceRow {
   invoice: Invoice;
@@ -88,6 +90,42 @@ export function subtotalsByCurrency(rows: readonly InvoiceRow[]): CurrencySubtot
       overdue: toDecimalString(v.overdue),
     };
   });
+}
+
+/** The day an invoice counts on: its invoice date, or the day a draft without one was made. */
+export function invoiceDay(r: Pick<InvoiceRow, 'invoice'>): string | null {
+  return r.invoice.issueDate ?? localDay(r.invoice.createdAt);
+}
+
+export interface PeriodTotals extends CurrencySubtotal {
+  /** Still unpaid on invoices dated outside the period, so a short period never hides money owed. */
+  otherPending: string;
+  otherPendingCount: number;
+  /** Payments that arrived in the period, whatever the invoice's date. */
+  received: string;
+}
+
+/**
+ * Totals of the invoices dated in the period (Invoiced = Paid + Pending), per currency. A currency also
+ * appears when nothing was invoiced in the period but money arrived in it or is still owed from outside it.
+ */
+export function periodTotals(rows: readonly InvoiceRow[], payments: readonly Payment[], range: DateRange): PeriodTotals[] {
+  const inside = new Map(subtotalsByCurrency(rows.filter((r) => inRange(invoiceDay(r), range))).map((s) => [s.currency, s]));
+  const unpaid = (r: InvoiceRow) => r.status !== 'draft' && r.status !== 'void' && parseDecimal(r.totals.balance) > 0n;
+  const outside = new Map(subtotalsByCurrency(rows.filter((r) => !inRange(invoiceDay(r), range) && unpaid(r))).map((s) => [s.currency, s]));
+  const currencyOf = new Map(rows.filter((r) => r.status !== 'draft' && r.status !== 'void').map((r) => [r.invoice.id, r.invoice.currency]));
+  const received = new Map<CurrencyCode, bigint>();
+  for (const p of payments) {
+    const cur = currencyOf.get(p.invoiceId);
+    if (!cur || p.deletedAt || !inRange(p.date, range)) continue;
+    received.set(cur, (received.get(cur) ?? 0n) + parseDecimal(p.amount));
+  }
+  return CURRENCIES.filter((c) => inside.has(c) || outside.has(c) || (received.get(c) ?? 0n) > 0n).map((c) => ({
+    ...(inside.get(c) ?? { currency: c, count: 0, total: '0.00', paid: '0.00', balance: '0.00', overdue: '0.00' }),
+    otherPending: outside.get(c)?.balance ?? '0.00',
+    otherPendingCount: outside.get(c)?.count ?? 0,
+    received: toDecimalString(received.get(c) ?? 0n),
+  }));
 }
 
 export function money(amount: string | null | undefined, currency: CurrencyCode): string {

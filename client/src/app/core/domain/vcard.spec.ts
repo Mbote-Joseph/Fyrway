@@ -3,10 +3,10 @@ import { clientCards, nameForPhone, vcard, vcards } from './vcard';
 
 describe('contact cards', () => {
   it('writes a card WhatsApp can match, with the name used in Fyrway', () => {
-    const v = vcard({ name: '~Saeed  Alkhanbouli', phone: '+971554493363', email: 's@example.com' });
-    expect(v).toContain('FN:Saeed Alkhanbouli\r\n');
-    expect(v).toContain('N:Alkhanbouli;Saeed;;;\r\n');
-    expect(v).toContain('TEL;TYPE=CELL;waid=971554493363:+971554493363\r\n');
+    const v = vcard({ name: '~Karim  Haddad', phone: '+971550001234', email: 's@example.com' });
+    expect(v).toContain('FN:Karim Haddad\r\n');
+    expect(v).toContain('N:Haddad;Karim;;;\r\n');
+    expect(v).toContain('TEL;TYPE=CELL;waid=971550001234:+971550001234\r\n');
     expect(v).toContain('EMAIL;TYPE=INTERNET:s@example.com');
     expect(v.endsWith('END:VCARD\r\n')).toBe(true);
   });
@@ -34,8 +34,8 @@ describe('contact cards', () => {
   });
 
   it('finds the name behind a number', () => {
-    const list = [{ name: '~Saeed', phone: '+971554493363' }, { name: 'Acme', phone: '+254700000001', members: [{ id: '1', name: 'Amina', phone: '+254700000002' }] }];
-    expect(nameForPhone(list, '+971554493363')).toBe('Saeed');
+    const list = [{ name: '~Karim', phone: '+971550001234' }, { name: 'Acme', phone: '+254700000001', members: [{ id: '1', name: 'Amina', phone: '+254700000002' }] }];
+    expect(nameForPhone(list, '+971550001234')).toBe('Karim');
     expect(nameForPhone(list, '+254700000002')).toBe('Amina');
     expect(nameForPhone(list, '+254711111111')).toBeNull();
   });

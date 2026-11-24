@@ -44,6 +44,12 @@ export function trendBuckets(today: ISODate, days: number): Bucket[] {
   return out;
 }
 
+/** Name every nth column so that neighbouring names never touch (11px mono, about 6.7 units a character). */
+export function labelEvery(categories: readonly string[], slot: number): number {
+  const widest = Math.max(0, ...categories.map((c) => c.length)) * 6.7 + 8;
+  return Math.max(1, Math.ceil(widest / slot));
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** "16 Nov" */

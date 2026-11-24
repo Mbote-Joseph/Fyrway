@@ -3,6 +3,8 @@ import type { AutomationSettings, ISODate, NudgeFrequency, Reminder, Task, Works
 import { osIdFor } from '../platform/platform';
 import { isInternationalPhone } from './phone';
 import { instantToLocal, localToInstant } from './recurrence';
+import { RING_WINDOW_MINUTES } from './reminders';
+import { lastWeekSentence, type WeekStats } from './productivity';
 import { uninvoicedCount, uninvoicedSentence, type UninvoicedGroup } from './uninvoiced';
 
 export const DEFAULT_AUTOMATION: AutomationSettings = {
@@ -13,7 +15,11 @@ export const DEFAULT_AUTOMATION: AutomationSettings = {
   digestEmail: false,
   digestWhatsapp: false,
   backup: { enabled: true, frequency: 'weekly', time: '20:00', email: false, whatsapp: false },
+  repeatMinutes: 10,
 };
+
+/** How often an unanswered reminder rings again (0 = once). */
+export const REPEAT_CHOICES: readonly number[] = [5, 10, 15, 30, 0];
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const FREQS: readonly NudgeFrequency[] = ['daily', 'working_days', 'weekly'];
@@ -44,6 +50,7 @@ export function automationSettings(s: Pick<WorkspaceSettings, 'automation'> | nu
       email: a.backup?.email ?? d.backup.email,
       whatsapp: !!a.backup?.whatsapp,
     },
+    repeatMinutes: REPEAT_CHOICES.includes(a.repeatMinutes as number) ? (a.repeatMinutes as number) : d.repeatMinutes,
   };
 }
 
@@ -75,6 +82,8 @@ export interface NudgeFacts {
   hasData: boolean;
   /** The server already sends backups automatically. */
   serverBackups: boolean;
+  /** Completed tasks in the week of a day and the one before it. */
+  week?: (date: ISODate) => Pick<WeekStats, 'lastWeek' | 'lastAverage'>;
 }
 
 export interface NudgePlanInput {
@@ -85,13 +94,26 @@ export interface NudgePlanInput {
   now: Date;
   facts: NudgeFacts;
   workspaceId: string;
+  records?: Readonly<Record<string, NudgeRecord>>;
   /** Days ahead to schedule, so nudges keep coming when the app isn't opened. */
   days?: number;
 }
 
+/** What happened to one day's nudge on this device ("morning:2026-11-24"). */
+export interface NudgeRecord {
+  /** It was queued before its time, so it really went off. */
+  planned?: boolean;
+  ackAt?: string;
+  snoozedUntil?: string;
+}
+/** "morning:2026-11-24" for a nudge's reminder id. */
+export function nudgeDay(id: string): string | null {
+  return nudgeKindOf(id) ? id.split(':').slice(1, 3).join(':') : null;
+}
+
 export const NUDGE_PREFIX = 'nudge:';
 export const NUDGE_LINKS: Record<NudgeKind, string> = {
-  uninvoiced: '/today?show=uninvoiced',
+  uninvoiced: '/invoices/not-invoiced',
   morning: '/today',
   evening: '/today?show=tidy',
   backup: '/settings/data',
@@ -121,9 +143,11 @@ export function nudgeText(kind: NudgeKind, f: NudgeFacts, date: ISODate): { titl
       const parts: string[] = [];
       if (overdue.length) parts.push(plural(overdue.length, 'overdue task'));
       if (due.length) parts.push(`${due.length} due today`);
-      if (!parts.length) return null;
+      const week = f.week?.(date);
+      // The average is reported even on a day with nothing due.
+      if (!parts.length) return week?.lastWeek ? { title: 'Plan your day', body: `Nothing is due. ${lastWeekSentence(week)}` } : null;
       const first = (due[0] ?? overdue[0]).title;
-      return { title: 'Plan your day', body: `${list(parts)}. Start with “${first}”.` };
+      return { title: 'Plan your day', body: `${list(parts)}. Start with “${first}”.${week ? ` ${lastWeekSentence(week)}` : ''}` };
     }
     case 'evening': {
       const left = f.open.filter((t) => t.dueDate && t.dueDate <= date).length;
@@ -171,8 +195,10 @@ export function planNudges(input: NudgePlanInput): Reminder[] {
     } catch {
       return;
     }
-    // Inexact alarms can be a little late: keep the entry for a while after its time.
-    if (at.getTime() < now.getTime() - 3_600_000) return;
+    const rec = input.records?.[`${kind}:${date}`];
+    if (rec?.snoozedUntil) at = new Date(rec.snoozedUntil);
+    // Kept after its time so it can ring again until it is opened, snoozed or stopped.
+    if (at.getTime() < now.getTime() - RING_WINDOW_MINUTES * 60_000) return;
     const id = `${NUDGE_PREFIX}${kind}:${date}:${hash(`${input.workspaceId}|${time}|${text.title}|${text.body}`)}`;
     const iso = at.toISOString();
     const past = at.getTime() <= now.getTime();
@@ -197,7 +223,9 @@ export function planNudges(input: NudgePlanInput): Reminder[] {
       sound: true,
       state: past ? 'delivered' : 'scheduled',
       snoozedUntil: null,
-      lastDeliveredAt: null,
+      lastDeliveredAt: past ? iso : null,
+      // Work finished after today's time creates no alarm of its own.
+      ackAt: past && !rec?.planned ? iso : (rec?.ackAt ?? null),
       scheduledKey: null,
       osId: osIdFor(id),
     });
@@ -240,6 +268,8 @@ export interface DigestInput {
   groups: readonly UninvoicedGroup[];
   /** "USD 1,250.00" per currency owed to you. */
   owed: readonly string[];
+  /** How last week went (`lastWeekSentence`). */
+  lastWeek?: string;
 }
 
 /** The day's plan as a WhatsApp message to yourself (bounded: links are limited to ~2,000 characters). */
@@ -263,6 +293,7 @@ export function digestText(d: DigestInput): string {
     d.owed.length ? `Owed to you: ${d.owed.join(', ')}` : '',
   ].filter(Boolean);
   if (body.length === 1) body.push('Nothing is due. Enjoy the clear day.');
+  if (d.lastWeek) body.push(d.lastWeek);
   return body.join('\n\n');
 }
 

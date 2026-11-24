@@ -98,6 +98,8 @@ export interface AutomationSettings {
   digestWhatsapp: boolean;
   /** Regular database backups: sent by the server, and a nudge when one is overdue. */
   backup: { enabled: boolean; frequency: 'daily' | 'weekly'; time: string; email: boolean; whatsapp: boolean };
+  /** Ring again every N minutes until opened, snoozed or stopped (0 = ring once). */
+  repeatMinutes: number;
 }
 
 export interface WorkspaceSettings {
@@ -116,6 +118,8 @@ export interface WorkspaceSettings {
   traceabilityExpected: boolean;
   /** Missing until changed in Settings. */
   automation?: Partial<AutomationSettings>;
+  /** Task counts start here: a preset (`CountPreset`) or a date. Missing = last 7 days. */
+  taskCountFrom?: string;
 }
 
 export interface Workspace extends BaseRecord {
@@ -511,6 +515,8 @@ export interface Reminder extends BaseRecord {
   state: ReminderState;
   snoozedUntil?: ISODateTime | null;
   lastDeliveredAt?: ISODateTime | null;
+  /** Opened, snoozed or stopped at: fires up to this instant no longer ring. */
+  ackAt?: ISODateTime | null;
   /** Dedup key: one OS notification per (reminder id, fire instant). */
   scheduledKey?: string | null;
   /** Numeric id used by OS schedulers (derived deterministically from id). */

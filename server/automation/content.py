@@ -6,12 +6,14 @@ import gzip
 import json
 import re
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from django.utils import timezone
 
 from sync.models import SyncRecord
+
+from . import settings_doc
 
 #: Same format the app exports and restores (client ``data-export.service.ts``).
 BACKUP_FORMAT = "fyrway-backup"
@@ -98,6 +100,28 @@ def _day(d: date) -> str:
     return f"{d:%a} {d.day} {d:%b}"
 
 
+def last_week(tasks: list[dict], local_now: datetime, conf: settings_doc.Automation) -> tuple[int, str]:
+    """Tasks finished in the previous Monday to Sunday, and the sentence that reports their daily average."""
+    today = local_now.date()
+    start = today - timedelta(days=today.weekday() + 7)
+    days = [start + timedelta(days=i) for i in range(7)]
+    count = 0
+    for t in tasks:
+        if t.get("status") != "done" or not isinstance(t.get("completedAt"), str):
+            continue
+        try:
+            at = datetime.fromisoformat(t["completedAt"].replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        count += (at.astimezone(local_now.tzinfo) if at.tzinfo else at).date() in days
+    if not count:
+        return 0, "No tasks finished last week."
+    working = [d for d in days if (d.weekday() + 1) % 7 in conf.working_days and d.isoformat() not in conf.holidays]
+    average = f"{count / (len(working) or 7):.1f}".removesuffix(".0")
+    noun = "task" if count == 1 else "tasks"
+    return count, f"Last week: {count} {noun} finished, an average of {average} a working day."
+
+
 def digest(workspace_id, local_now: datetime, name: str) -> tuple[str, str] | None:
     """``(subject, text)`` of the plan for today, or None when there is nothing to act on."""
     recs = live(workspace_id, "task", "project", "client", "invoice", "invoice_line", "time_entry")
@@ -122,7 +146,8 @@ def digest(workspace_id, local_now: datetime, name: str) -> tuple[str, str] | No
     blocked = sum(1 for t in tasks if t.get("blocked"))
     waiting = uninvoiced(recs)
     count = sum(len(ts) for _, ts in waiting)
-    if not (overdue or due or doing or waiting):
+    finished, report = last_week(recs["task"], local_now, settings_doc.for_workspace(workspace_id))
+    if not (overdue or due or doing or waiting or finished):
         return None
     owed = _owed(workspace_id)
     greeting = salutation(local_now.hour, named=bool(name))
@@ -139,6 +164,7 @@ def digest(workspace_id, local_now: datetime, name: str) -> tuple[str, str] | No
         parts.append(f"*Not invoiced ({count})*\n" + "\n".join(rows[:8]) + more)
     if owed:
         parts.append("Owed to you: " + ", ".join(owed))
+    parts.append(report)
     return f"Your Fyrway plan for {_day(local_now.date())}", "\n\n".join(p for p in parts if p)
 
 

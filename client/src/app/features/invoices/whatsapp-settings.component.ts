@@ -76,7 +76,7 @@ export class WhatsAppSettingsComponent {
     const t = kind === 'invoice' ? s.invoiceTemplate : kind === 'reminder' ? s.reminderTemplate : kind === 'quote' ? s.quoteTemplate : s.receiptTemplate;
     const today = localToday();
     return renderMessage(t, {
-      clientName: 'Saeed Alkhanbouli',
+      clientName: 'Karim Haddad',
       number: `${issuer?.invoicePrefix || 'FYR'}-0007`,
       currency: issuer?.defaultCurrency ?? 'USD',
       total: '950.00',

@@ -218,13 +218,13 @@ test('menu shortcuts are registered and reach the renderer', async () => {
     walk(Menu.getApplicationMenu()!.items);
     return out;
   });
-  expect(labels['New Task']).toBe('Cmd+N');
-  expect(labels['New Project']).toBe('Shift+Cmd+N');
-  expect(labels['Search…']).toBe('Cmd+K');
-  expect(labels['Quick Capture to Inbox']).toBe('Cmd+I');
-  expect(labels['Today']).toBe('Cmd+1');
-  expect(labels['Settings']).toBe('Cmd+9');
-  expect(labels['Settings…']).toBe('Cmd+,');
+  expect(labels['New Task']).toBe('CmdOrCtrl+N');
+  expect(labels['New Project']).toBe('Shift+CmdOrCtrl+N');
+  expect(labels['Search…']).toBe('CmdOrCtrl+K');
+  expect(labels['Quick Capture to Inbox']).toBe('CmdOrCtrl+I');
+  expect(labels['Today']).toBe('CmdOrCtrl+1');
+  expect(labels['Settings']).toBe('CmdOrCtrl+9');
+  expect(labels['Settings…']).toBe('CmdOrCtrl+,');
 
   await page.evaluate(() => {
     const f = (globalThis as unknown as { fyrway: { onMenuCommand: Function } }).fyrway;

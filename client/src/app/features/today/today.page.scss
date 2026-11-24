@@ -79,26 +79,24 @@ a.answer { color: var(--fyr-action); }
   background: var(--fyr-complete-bg); color: var(--fyr-complete);
 }
 .row.center { justify-content: center; }
-.owe { margin: 0 0 4px; } .owe strong { margin-right: 6px; } .wa { color: var(--fyr-complete); }
+.owe { margin: 0 0 4px; } .owe strong { margin-right: 6px; } .owe .mono { white-space: nowrap; } .wa { color: var(--fyr-complete); }
 
-/* Done, not invoiced */
-.uninv { border-left: 4px solid var(--fyr-brand-highlight); }
+/* Not invoiced: total, opens the page under Invoices */
 .card-header h2 { display: inline-flex; align-items: center; gap: 8px; }
-.count.warn { color: var(--fyr-due-soon); background: var(--fyr-due-soon-bg); border-radius: 999px; padding: 1px 10px; }
-.ug { padding: 10px 0; border-top: 1px solid var(--fyr-border); }
-.ug:first-of-type { border-top: 0; padding-top: 0; }
-.ug-head { flex-wrap: nowrap; align-items: flex-start; }
-.t-client { font-weight: 700; color: var(--fyr-text); }
-.ug-list { list-style: none; margin: 4px 0 0; padding: 0; }
-.ug-list li { flex-wrap: nowrap; gap: 8px; min-height: 34px; align-items: center; color: var(--fyr-complete); }
-.ug-list a { color: var(--fyr-text-muted); }
-.off { margin: 8px 0 0; }
+.uninv { display: flex; align-items: center; gap: 12px; color: var(--fyr-text); text-decoration: none; border-left: 4px solid var(--fyr-brand-highlight); }
+.uninv:hover { background: var(--fyr-surface-2); }
+.uninv-icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 12px; background: var(--fyr-due-soon-bg); color: var(--fyr-due-soon); }
+.uninv-total { font-size: clamp(1.125rem, 5vw, 1.5rem); overflow-wrap: anywhere; font-weight: 700; color: var(--fyr-due-soon); }
+.uninv-n { display: block; font-size: 1.0625rem; } .uninv-sub { display: block; }
 .tidy { border-left: 4px solid var(--fyr-active); }
 .still { margin-top: 4px; padding-left: 0; color: var(--fyr-active); }
 .backup { border-left: 4px solid var(--fyr-complete); }
 
+/* Your week against the last one */
+.week-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); gap: var(--fyr-space-12); }
+.week-line { margin: var(--fyr-space-12) 0; }
+
 /* Large text: everything wraps instead of widening the page. */
 .hero-text, .hero-actions { max-width: 100%; min-width: 0; }
-.hero-actions .btn, .card-header .btn, .ug .btn, .uninv > .btn { white-space: normal; max-width: 100%; }
-.card-header, .ug-head { flex-wrap: wrap; }
-.ug-list li { min-width: 0; }
+.hero-actions .btn, .card-header .btn { white-space: normal; max-width: 100%; }
+.card-header { flex-wrap: wrap; }

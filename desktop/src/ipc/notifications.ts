@@ -1,7 +1,8 @@
-import { Notification, powerMonitor } from 'electron';
+import { app, Notification, powerMonitor } from 'electron';
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ValidOsNotification } from './guard';
+import { isRepeat, latestPerReminder, withoutRepeats } from './repeats';
 import {
   helperAuthorize,
   helperAvailable,
@@ -20,6 +21,8 @@ export interface NotificationAction {
   key?: string;
   action: 'open' | 'snooze' | 'dismiss' | 'delivered';
   deepLink?: string;
+  /** The renderer plays the reminder sound (Windows toasts can't use a custom file). */
+  playSound?: boolean;
 }
 
 type Item = ValidOsNotification;
@@ -30,6 +33,10 @@ const SNOOZE_MS = 10 * 60_000;
 /** Missed reminders older than this are reported as delivered but not shown again. */
 const MISSED_SHOW_MS = 6 * 3600_000;
 const TICK_MS = 15_000;
+const RING_WINDOW_MS = 180 * 60_000;
+const WIN = process.platform === 'win32';
+/** In Contents/Resources (electron-builder.config.js). */
+const SOUND_FILE = 'fyrway_reminder.wav';
 
 /**
  * Desktop reminder engine (main process).
@@ -50,7 +57,8 @@ const TICK_MS = 15_000;
 export class ReminderEngine {
   private items = new Map<number, Item>();
   private handedOff = new Set<number>();
-  private live = new Set<Notification>();
+  /** On screen or in the notification list, by reminder: a repeat replaces the one before it. */
+  private live = new Map<string, { n: Notification; done: () => void }>();
   private queue: NotificationAction[] = [];
   private rendererReady = false;
   private timer: NodeJS.Timeout | null = null;
@@ -76,7 +84,8 @@ export class ReminderEngine {
     this.ingestHelperActions();
     void this.reconcileAfterGap().then(() => this.scheduleSync());
     this.tick = setInterval(() => this.check(), TICK_MS);
-    powerMonitor.on('suspend', () => this.syncFullBlocking());
+    // Asleep: one alert per reminder on wake is enough; the app goes on repeating after that.
+    powerMonitor.on('suspend', () => this.syncFullBlocking(false));
     powerMonitor.on('resume', () => void this.reconcileAfterGap());
     this.arm();
   }
@@ -184,10 +193,22 @@ export class ReminderEngine {
   }
 
   async capabilities() {
+    if (WIN)
+      return {
+        closedApp: 'none' as const,
+        alarm: 'fallback' as const,
+        exact: 'not_applicable' as const,
+        notes: [
+          'Closing the window keeps Fyrway in the notification area, so reminders keep coming. “Quit” there stops them.',
+          'Fyrway starts with Windows so reminders work after a restart. Turn this off from its icon in the notification area.',
+          'Reminders don’t come while the PC is asleep; the ones you missed appear when it wakes.',
+          'Focus and Do not disturb can hide notifications.',
+        ],
+      };
     const status = helperAvailable() ? (this.lastHelper = await helperStatus()) : null;
     const helperOk = status?.authorization === 'authorized' || status?.authorization === 'provisional';
     const notes = [
-      'App open: Fyrway shows reminders as macOS notifications with Snooze (10 min) and Dismiss; clicking opens the item.',
+      'App open: Fyrway shows reminders as macOS notifications with Snooze (10 min) and Stop; clicking opens the item.',
       'Window closed: Fyrway keeps running in the Dock until you quit (⌘Q), so reminders keep firing.',
     ];
     if (!status) {
@@ -230,13 +251,16 @@ export class ReminderEngine {
   private check() {
     const now = Date.now();
     const handoff: number[] = [];
+    // After sleep several repeats can be due at once: show one alert per reminder.
+    const showNow = latestPerReminder([...this.items.values()].filter((i) => Date.parse(i.at) <= now));
     for (const i of [...this.items.values()]) {
       const at = Date.parse(i.at);
       if (at <= now) {
         this.items.delete(i.osId);
         this.handedOff.delete(i.osId);
-        if (now - at <= MISSED_SHOW_MS) this.show(i);
-        this.emit({ reminderId: i.reminderId, key: i.key, action: 'delivered', deepLink: i.deepLink });
+        const visible = now - at <= MISSED_SHOW_MS && showNow.has(i.osId);
+        if (visible) this.show(i);
+        this.emit({ reminderId: i.reminderId, key: i.key, action: 'delivered', deepLink: i.deepLink, ...(WIN && visible && i.sound ? { playSound: true } : {}) });
         handoff.push(i.osId);
       } else if (at - now <= HANDOFF_MS && !this.handedOff.has(i.osId)) {
         this.handedOff.add(i.osId);
@@ -271,35 +295,57 @@ export class ReminderEngine {
 
   private show(i: Item) {
     if (!Notification.isSupported()) return;
+    this.live.get(i.reminderId)?.done();
     let handled = false;
     const n = new Notification({
       title: i.title,
       body: i.body,
-      silent: !i.sound,
+      // Windows: the renderer plays the sound.
+      silent: WIN || !i.sound,
+      ...(i.sound && app.isPackaged ? { sound: SOUND_FILE } : {}),
       timeoutType: i.mode === 'alarm' ? 'never' : 'default',
       urgency: i.mode === 'alarm' ? 'critical' : 'normal',
-      actions: [{ type: 'button', text: 'Snooze 10 min' }],
-      closeButtonText: 'Dismiss',
+      actions: [
+        { type: 'button', text: 'Snooze 10 min' },
+        { type: 'button', text: 'Stop' },
+      ],
+      closeButtonText: 'Stop',
     });
-    const done = () => this.live.delete(n);
-    n.on('click', () => {
+    const forget = () => {
+      if (this.live.get(i.reminderId)?.n === n) this.live.delete(i.reminderId);
+    };
+    const answer = (action: 'open' | 'snooze' | 'dismiss') => {
+      if (handled) return;
       handled = true;
-      this.focusApp();
-      this.emit({ reminderId: i.reminderId, key: i.key, action: 'open', deepLink: i.deepLink });
-      done();
+      forget();
+      this.dropRepeats(i.reminderId);
+      if (action === 'open') this.focusApp();
+      if (action === 'snooze') this.snoozeLocally(i);
+      this.emit({ reminderId: i.reminderId, key: i.key, action, deepLink: i.deepLink });
+    };
+    n.on('click', () => answer('open'));
+    n.on('action', (e, index) => answer((e.actionIndex ?? index) === 1 ? 'dismiss' : 'snooze'));
+    n.on('close', (e) => {
+      // Timed out on screen (Windows) is not an answer: it rings again.
+      if (e?.reason === 'timedOut' || e?.reason === 'applicationHidden') return;
+      answer('dismiss');
     });
-    n.on('action', () => {
-      handled = true;
-      this.snoozeLocally(i);
-      this.emit({ reminderId: i.reminderId, key: i.key, action: 'snooze', deepLink: i.deepLink });
-      done();
+    this.live.set(i.reminderId, {
+      n,
+      done: () => {
+        handled = true;
+        forget();
+        n.close();
+      },
     });
-    n.on('close', () => {
-      if (!handled) this.emit({ reminderId: i.reminderId, key: i.key, action: 'dismiss', deepLink: i.deepLink });
-      done();
-    });
-    this.live.add(n);
     n.show();
+  }
+
+  /** Answered: cancel the queued repeats of what just rang (a later occurrence keeps its own). */
+  private dropRepeats(reminderId: string) {
+    const until = Date.now() + RING_WINDOW_MS;
+    const ids = [...this.items.values()].filter((i) => i.reminderId === reminderId && isRepeat(i.key) && Date.parse(i.at) <= until).map((i) => i.osId);
+    if (ids.length) this.cancel(ids);
   }
 
   /** Default snooze: re-arm the same OS id 10 minutes out (the renderer may replace it). */
@@ -309,9 +355,10 @@ export class ReminderEngine {
 
   // ------------------------------------------------------------ helper sync
 
-  private helperSet(full: boolean) {
+  private helperSet(full: boolean, repeats = true) {
     const horizon = Date.now() + (full ? 1000 : HANDOFF_MS);
-    return [...this.items.values()].filter((i) => Date.parse(i.at) > horizon).slice(0, 500);
+    const all = [...this.items.values()].filter((i) => Date.parse(i.at) > horizon);
+    return (repeats ? all : withoutRepeats(all)).slice(0, 500);
   }
 
   private scheduleSync() {
@@ -323,10 +370,10 @@ export class ReminderEngine {
   }
 
   /** before-quit / suspend: give the OS the complete future schedule, synchronously. */
-  syncFullBlocking() {
+  syncFullBlocking(repeats = true) {
     if (!helperAvailable()) return;
     if (this.syncTimer) clearTimeout(this.syncTimer);
-    helperSyncBlocking(this.helperSet(true));
+    helperSyncBlocking(this.helperSet(true, repeats));
     this.handedOff.clear();
   }
 
@@ -360,6 +407,7 @@ export class ReminderEngine {
             const prev = this.items.get(o['osId']);
             if (prev) this.items.set(prev.osId, { ...prev, at: o['until'] });
           }
+          this.dropRepeats(reminderId);
           if (action !== 'open') this.emit(a);
           out.push(a);
         } catch {
@@ -375,6 +423,7 @@ export class ReminderEngine {
 
   /** Called by main for a fyrway://open?…&reminderId= URL (notification click handled by the helper). */
   openedFromHelper(reminderId: string, key: string | undefined, deepLink: string) {
+    this.dropRepeats(reminderId);
     this.emit({ reminderId, ...(key ? { key } : {}), action: 'open', deepLink });
   }
 }

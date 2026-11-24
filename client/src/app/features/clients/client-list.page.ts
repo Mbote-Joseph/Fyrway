@@ -144,7 +144,7 @@ interface ClientRow {
               <label class="checkbox"><input type="checkbox" [checked]="owingOnly()" (change)="owingOnly.set(!owingOnly())" /> Owing money</label>
             </div>
             <p class="summary small" aria-live="polite">
-              {{ rows().length }} of {{ allRows().length }} clients@for (s of owed(); track s.currency) { · <span class="mono">{{ m(s.balance, s.currency) }}</span> outstanding }
+              {{ rows().length }} of {{ allRows().length }} clients@for (s of owed(); track s.currency) { · <span class="mono" style="white-space: nowrap">{{ m(s.balance, s.currency) }}</span> outstanding }
               @if (missingPhones() > 0) { · <span class="warn">{{ missingPhones() }} without a valid phone</span> }
             </p>
           }
