@@ -10,6 +10,7 @@
       <div class="row">
         <a class="btn primary" routerLink="/invoices/new" [queryParams]="{ client: c.id }"><fy-icon name="plus" /> New invoice</a>
         <a class="btn" routerLink="/invoices/quotes" [queryParams]="{ client: c.id }"><fy-icon name="plus" /> New quote</a>
+        <fy-client-update [clientId]="c.id" />
         @if (cards().length) { <button class="btn" (click)="saveContacts()" title="WhatsApp shows the name saved in your phone"><fy-icon name="contact" /> Save to contacts</button> }
         <button class="btn" (click)="toggleArchive()"><fy-icon name="archive" /> {{ c.archivedAt ? 'Unarchive' : 'Archive' }}</button>
         <button class="btn danger" (click)="remove()"><fy-icon name="trash" /> Delete</button>
@@ -40,6 +41,18 @@
               </div>
             }
           </div>
+        }
+        @if (payStats(); as ps) {
+          @if (ps.invoices > 0) {
+            <p class="small" style="margin: 12px 0 0" data-testid="client-pay-habits">
+              @if (ps.slowPayer) { <span class="chip overdue" style="margin-right:6px">Slow payer</span> }
+              @if (ps.avgDaysToPay !== null) { Pays in <strong>{{ ps.avgDaysToPay }} days</strong> on average ({{ ps.paidInvoices }} paid {{ ps.paidInvoices === 1 ? 'invoice' : 'invoices' }}). }
+              @else { No invoice paid in full yet. }
+              @if (ps.lateShare !== null && ps.lateShare > 0) { {{ pct(ps.lateShare) }}% paid late, {{ ps.avgDaysLate }} days late on average. }
+              @if (ps.overdueNow) { <span style="color: var(--fyr-blocked)">{{ ps.overdueNow }} overdue now.</span> }
+              @if (lifetime().length) { <span class="muted">Paid you so far: @for (l of lifetime(); track l[0]; let last = $last) { <span class="mono">{{ m2(l[1], l[0]) }}</span>@if (!last) { · } }</span> }
+            </p>
+          }
         }
       </section>
       }

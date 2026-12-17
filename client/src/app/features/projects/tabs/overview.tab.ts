@@ -7,6 +7,10 @@ import type { Contact, CustomField, Project } from '../../../core/model/types';
 import { rankNextWork, detectConstraints } from '../../../core/domain/flow';
 import { estimateVsActual } from '../../../core/domain/capacity';
 import { buildWbsTree } from '../../../core/domain/wbs';
+import { budgetUse } from '../../../core/domain/finance';
+import { expenseTotals, profitByCurrency } from '../../../core/domain/expense';
+import { formatMoney, isValidDecimal, parseDecimal, toDecimalString } from '../../../core/domain/money';
+import type { CurrencyCode } from '../../../core/model/types';
 import { ToastService } from '../../../shared/ui/toast.service';
 import { StatusChipComponent } from '../../../shared/ui/status-chip.component';
 import { formatDate, formatMinutes } from '../../../shared/util/format';
@@ -38,6 +42,72 @@ export class ProjectOverviewTab {
   protected readonly formatDate = formatDate;
   protected readonly formatMinutes = formatMinutes;
   protected readonly healthUi = HEALTH_UI;
+
+  protected readonly budget = computed(() => {
+    const p = this.ctx.project()!;
+    return budgetUse(p, this.store.list('time_entry')(), this.store.list('expense')());
+  });
+  /** Received (payments on this project's invoices) and spent, per currency. */
+  protected readonly money2 = computed(() => {
+    const p = this.ctx.project();
+    if (!p) return [];
+    const invoices = new Map(this.store.list('invoice')().filter((i) => i.projectId === p.id && i.status !== 'void').map((i) => [i.id, i]));
+    const received = new Map<CurrencyCode, bigint>();
+    for (const pay of this.store.list('payment')()) {
+      const inv = invoices.get(pay.invoiceId);
+      if (!inv) continue;
+      try {
+        received.set(inv.currency, (received.get(inv.currency) ?? 0n) + parseDecimal(pay.amount));
+      } catch {
+        /* skip malformed */
+      }
+    }
+    const spent = expenseTotals(this.store.list('expense')().filter((x) => x.projectId === p.id));
+    return profitByCurrency(received, spent);
+  });
+  protected neg(v: bigint) {
+    return v < 0n;
+  }
+  protected pct(share: number | null) {
+    return share === null ? 0 : Math.round(share * 100);
+  }
+  protected bar(share: number | null) {
+    return Math.min(100, this.pct(share));
+  }
+  protected barColor(share: number | null) {
+    return (share ?? 0) >= 1 ? 'var(--fyr-blocked)' : (share ?? 0) >= 0.8 ? 'var(--fyr-due-soon)' : null;
+  }
+  protected money(v: bigint) {
+    return formatMoney(v, this.ctx.project()?.currency ?? 'USD');
+  }
+  protected fmt(v: bigint, c: CurrencyCode) {
+    return formatMoney(v, c);
+  }
+  protected saveBudgetHours(raw: string) {
+    const p = this.ctx.project();
+    if (!p) return;
+    const n = Number(raw);
+    const v = raw.trim() === '' ? null : Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : undefined;
+    if (v === undefined) {
+      this.toast.error('Budget hours must be a number above zero.');
+      return;
+    }
+    this.store.update('project', p.id, { budgetHours: v });
+  }
+  protected saveBudgetAmount(raw: string) {
+    const p = this.ctx.project();
+    if (!p) return;
+    const t = raw.trim().replace(/,/g, '');
+    if (!t) {
+      this.store.update('project', p.id, { budgetAmount: null });
+      return;
+    }
+    if (!isValidDecimal(t) || parseDecimal(t) <= 0n) {
+      this.toast.error('Budget must be an amount like 50000 or 1200.50.');
+      return;
+    }
+    this.store.update('project', p.id, { budgetAmount: toDecimalString(parseDecimal(t)) });
+  }
 
   protected readonly health = computed(() => {
     const p = this.ctx.project();

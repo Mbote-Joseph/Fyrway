@@ -11,6 +11,8 @@ import { AuthService } from './core/services/auth.service';
 import { PLATFORM } from './core/platform/platform';
 import { QuickAddComponent } from './core/shell/quick-add.component';
 import { DialogHostComponent } from './core/shell/dialog-host.component';
+import { LockScreenComponent } from './shared/ui/lock-screen.component';
+import { AppLockService } from './core/services/app-lock.service';
 import { IconComponent } from './shared/ui/icon.component';
 
 interface NavItem {
@@ -39,7 +41,7 @@ const TABS = ['/today', '/inbox', '/projects', '/calendar'];
 
 @Component({
   selector: 'fy-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, FormsModule, IconComponent, QuickAddComponent, DialogHostComponent, RingingBarComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, FormsModule, IconComponent, QuickAddComponent, DialogHostComponent, RingingBarComponent, LockScreenComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',
   styleUrl: './app.scss',
@@ -48,6 +50,7 @@ export class App {
   protected readonly store = inject(StoreService);
   protected readonly commands = inject(CommandsService);
   protected readonly theme = inject(ThemeService);
+  protected readonly lock = inject(AppLockService);
   protected readonly auth = inject(AuthService);
   private readonly platform = inject(PLATFORM);
   private readonly router = inject(Router);

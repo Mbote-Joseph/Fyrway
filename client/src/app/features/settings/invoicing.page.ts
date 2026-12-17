@@ -9,6 +9,7 @@ import { isValidDecimal } from '../../core/domain/money';
 import { CURRENCIES, type CurrencyCode, type IssuerDetails } from '../../core/model/types';
 import { PaymentMethodsSettingsComponent } from '../invoices/payment-methods-settings.component';
 import { WhatsAppSettingsComponent } from '../invoices/whatsapp-settings.component';
+import { ExchangeRatesSettingsComponent } from './exchange-rates-settings.component';
 
 export const MAX_LOGO_BYTES = 200 * 1024;
 const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp'];
@@ -25,7 +26,7 @@ function toDataUrl(mime: string, data: Uint8Array): string {
 const DEFAULT_ACCENT = '#FF755F';
 @Component({
   selector: 'fy-invoicing-settings',
-  imports: [ReactiveFormsModule, PaymentMethodsSettingsComponent, WhatsAppSettingsComponent],
+  imports: [ReactiveFormsModule, PaymentMethodsSettingsComponent, WhatsAppSettingsComponent, ExchangeRatesSettingsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form class="stack-lg" [formGroup]="form" (ngSubmit)="save()">
@@ -115,7 +116,8 @@ const DEFAULT_ACCENT = '#FF755F';
       <div class="row">
         <button type="submit" class="btn primary" [disabled]="form.invalid">Save invoicing settings</button>
       </div>
-    </form>`,
+    </form>
+    <div style="margin-top: 24px"><fy-exchange-rates /></div>`,
 })
 export class InvoicingSettingsPage {
   private readonly store = inject(StoreService);

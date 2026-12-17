@@ -113,6 +113,8 @@ def test_every_entity_type_has_valid_minimal_document(owner, workspace):
         "quote": docs.base(ws, number="Q-1", clientId=client["id"], currency="USD", status="draft",
                            issueDate="2026-11-18", lines=[], discountPercent="0", taxRate="0", taxLabel="Tax",
                            notes="", terms="", depositPercent="0"),
+        "expense": docs.base(ws, date="2026-12-01", amount="1500.00", currency="KES", category="Transport",
+                             vendor="Taxi", note="", projectId=pid, clientId=client["id"], billable=True),
     }
     ops = [docs.op("client", client), docs.op("project", project), docs.op("task", task)]
     ops += [docs.op(entity, doc) for entity, doc in extra.items()]

@@ -11,10 +11,13 @@ import type { Invoice, InvoiceLine, InvoiceTotals, IssuerDetails, Client } from 
 import { formatMoney, lineAmount, parseDecimal } from './money';
 import type { RichBlock, RichRun } from './rich-text';
 import { formatPhone } from './phone';
+import { qrMatrix, qrSvg, utf8Length } from './qr';
 
 export interface PdfOptions {
   /** Deflate content streams (default true). Tests use false to search text. */
   compress?: boolean;
+  /** Invoices and quotes: print the QR code with the document's details (default true). */
+  qr?: boolean;
 }
 
 type RGB = [number, number, number];
@@ -155,6 +158,96 @@ function partyLines(p: { name?: string; contactName?: string; address?: string; 
   return [p.name, p.contactName, ...(p.address ? p.address.split(/\n/) : []), p.email, p.phone, p.taxId ? `Tax ID: ${p.taxId}` : undefined].filter(
     (x): x is string => !!x && x.trim() !== '',
   );
+}
+
+// ------------------------------------------------------------------ invoice QR
+
+/** Above this many UTF-8 bytes the code gets too dense to scan from paper, so details are shortened. */
+export const INVOICE_QR_BUDGET = 1000;
+
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, Math.max(1, n - 1)).trimEnd()}…` : s);
+const oneLine = (s: string) => s.replace(/\s*\n\s*/g, ', ').replace(/\s+/g, ' ').trim();
+
+/**
+ * Plain text inside an invoice's (or quote's) QR code: the document as it is,
+ * meaning number, status, parties, dates, every line, the totals and how to pay.
+ * A phone camera shows it as text, with no app or internet needed. Long invoices are
+ * shortened in steps (item names, payment details, then later items are counted
+ * instead of listed) so the code stays scannable from a printed page.
+ */
+export function invoiceQrText(input: InvoiceDocInput, budget = INVOICE_QR_BUDGET): string {
+  const cur = input.invoice.currency;
+  const title = input.kind?.title ?? 'Invoice';
+  const amount = (v: string) => formatMoney(v, cur).slice(cur.length + 1);
+  const lines = sortedLines(input);
+  const methods = (input.invoice.paymentMethods ?? []).filter((m) => m.label.trim() || m.details.trim());
+  const build = (descMax: number, payMax: number, itemCount: number): string => {
+    const out: string[] = [`${title.toUpperCase()} ${input.invoice.number || 'DRAFT'}`, `Status: ${input.statusLabel}`];
+    const from = [input.issuer.businessName, input.issuer.phone ? formatPhone(input.issuer.phone) : '', input.issuer.email ?? ''].filter((x) => x && x.trim());
+    out.push(`From: ${from.join(' · ')}`);
+    out.push(`Bill to: ${input.client.name}`);
+    const a = input.invoice.attention;
+    if (a?.name?.trim()) out.push(`Attn: ${a.name.trim()}`);
+    if (input.project) out.push(`Project: ${input.project.name}`);
+    if (input.invoice.issueDate) out.push(`${input.kind ? 'Date' : 'Issued'}: ${formatLongDate(input.invoice.issueDate)}`);
+    if (input.invoice.dueDate) out.push(`${input.kind?.dueLabel ?? 'Payment due'}: ${formatLongDate(input.invoice.dueDate)}`);
+    out.push('', `Items (${cur}):`);
+    lines.slice(0, itemCount).forEach((l, i) => {
+      const disc = l.discountPercent && parseDecimal(l.discountPercent, 4) !== 0n ? ` -${l.discountPercent}%` : '';
+      out.push(`${i + 1}. ${clip(oneLine(l.description || '-'), descMax)}: ${l.quantity} x ${amount(l.unitRate)}${disc} = ${amount(lineAmount(l))}`);
+    });
+    if (itemCount < lines.length) out.push(`…and ${lines.length - itemCount} more item${lines.length - itemCount === 1 ? '' : 's'}`);
+    out.push('');
+    for (const r of invoiceTotalsRows(input)) out.push(`${r.label}: ${r.value}`);
+    if (methods.length) {
+      out.push('', 'How to pay:');
+      for (const m of methods) out.push(`${oneLine(m.label)}: ${clip(oneLine(m.details), payMax)}`);
+    }
+    return out.join('\n');
+  };
+  const fits = (t: string) => utf8Length(t) <= budget;
+  let text = build(200, 400, lines.length);
+  if (fits(text)) return text;
+  text = build(48, 400, lines.length);
+  if (fits(text)) return text;
+  text = build(48, 140, lines.length);
+  if (fits(text)) return text;
+  for (let k = lines.length - 1; k >= 0; k--) {
+    text = build(40, 140, k);
+    if (fits(text)) return text;
+  }
+  // Last resort (huge party names or many payment methods): keep the start, which holds the essentials.
+  while (!fits(text)) text = text.slice(0, Math.floor(text.length * 0.9));
+  return `${text.trimEnd()}…`;
+}
+
+/** Draws a QR code with its top-left corner at (x, y), `size` points wide, plus a quiet zone. */
+function drawQr(doc: jsPDF, text: string, x: number, y: number, size: number): void {
+  const m = qrMatrix(text);
+  const n = m.length;
+  const cell = size / (n + 8);
+  doc.setFillColor(255, 255, 255);
+  doc.rect(x, y, size, size, 'F');
+  doc.setFillColor(0, 0, 0);
+  for (let r = 0; r < n; r++) {
+    let c = 0;
+    while (c < n) {
+      if (!m[r]?.[c]) {
+        c++;
+        continue;
+      }
+      const start = c;
+      while (c < n && m[r]?.[c]) c++;
+      // Slight overlap avoids hairline gaps between cells in some PDF viewers.
+      doc.rect(x + (start + 4) * cell, y + (r + 4) * cell, (c - start) * cell + 0.05, cell + 0.05, 'F');
+    }
+  }
+}
+
+/** Point size for a code with this text: big enough for ~0.45 mm modules, within 104–170 pt. */
+function qrPdfSize(text: string): number {
+  const n = qrMatrix(text).length + 8;
+  return Math.min(170, Math.max(104, n * 1.3));
 }
 
 export function invoicePdf(input: InvoiceDocInput, opts: PdfOptions = {}): Uint8Array {
@@ -304,11 +397,21 @@ export function invoicePdf(input: InvoiceDocInput, opts: PdfOptions = {}): Uint8
   }
   y += 16;
 
-  // Totals block
+  // Totals block, with the QR code (the whole invoice as text) beside it.
   const rows = invoiceTotalsRows(input);
-  if (y + rows.length * 18 + 20 > H - M - 20) {
+  const qrText = opts.qr === false ? '' : invoiceQrText(input);
+  const qrSize = qrText ? qrPdfSize(qrText) : 0;
+  if (y + Math.max(rows.length * 18 + 20, qrSize + 26) > H - M - 20) {
     doc.addPage();
     y = M;
+  }
+  const qrTop = y - 12;
+  if (qrText) {
+    drawQr(doc, qrText, M - 4, qrTop, qrSize);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED);
+    doc.text(`Scan for the ${title.toLowerCase()} details`, M, qrTop + qrSize + 8);
   }
   for (const r of rows) {
     const balance = r.label === 'Balance due';
@@ -320,6 +423,7 @@ export function invoicePdf(input: InvoiceDocInput, opts: PdfOptions = {}): Uint8
     y += balance ? 22 : 17;
   }
   y += 10;
+  if (qrText) y = Math.max(y, qrTop + qrSize + 26);
 
   const section = (title: string, body: string) => {
     if (!body.trim()) return;
@@ -387,6 +491,7 @@ export function invoiceHtml(input: InvoiceDocInput): string {
   const title = input.kind?.title ?? 'Invoice';
   const instructions = input.invoice.paymentInstructions || input.issuer.paymentInstructions || '';
   const methods = (input.invoice.paymentMethods ?? []).filter((m) => m.label.trim() || m.details.trim());
+  const qr = qrSvg(invoiceQrText(input), `QR code with the details of ${title.toLowerCase()} ${number}`);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} ${esc(number)}</title>
@@ -401,6 +506,8 @@ dl{margin:0}dd{margin:0}.status{color:var(--accent);font-weight:700;text-transfo
 .parties{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:24px;margin:24px 0}
 table{width:100%;border-collapse:collapse;text-align:left;margin-top:16px}th,td{padding:10px 7px;border-bottom:1px solid var(--border);vertical-align:top}
 thead th{background:var(--cream)}.n{text-align:right;white-space:nowrap}
+.sum{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap-reverse;margin-top:16px}.sum .totals{margin-top:0}
+.qr{margin:0;text-align:center;font-size:.75rem;color:var(--muted)}.qr svg{display:block;width:132px;height:132px}
 .totals{width:auto;margin-left:auto;min-width:300px}.totals th{font-weight:400}.totals td{text-align:right;white-space:nowrap}
 .pay{margin-top:24px}.pay .method{border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin:8px 0}.pay h3{margin:0 0 2px;font-size:.95rem}.pay p{margin:0}
 .totals .strong th,.totals .strong td{font-weight:700}.totals .balance th,.totals .balance td{font-weight:700;font-size:1.2rem;color:var(--accent)}
@@ -415,7 +522,7 @@ thead th{background:var(--cream)}.n{text-align:right;white-space:nowrap}
 <tbody>
 ${lines}
 </tbody></table>
-<table class="totals"><tbody>${totals}</tbody></table>
+<div class="sum">${qr ? `<figure class="qr">${qr}<figcaption>Scan for the ${esc(title.toLowerCase())} details</figcaption></figure>` : ''}<table class="totals"><tbody>${totals}</tbody></table></div>
 ${methods.length ? `<section class="pay"><h2>How to pay</h2>${methods.map((m) => `<div class="method"><h3>${esc(m.label)}</h3><p class="muted">${nl2br(m.details)}</p></div>`).join('')}</section>` : ''}
 ${instructions.trim() ? `<h2>${methods.length ? 'Payment notes' : 'Payment instructions'}</h2><p class="muted">${nl2br(instructions)}</p>` : ''}
 ${input.invoice.notes?.trim() ? `<h2>Notes</h2><p class="muted">${nl2br(input.invoice.notes)}</p>` : ''}
@@ -992,7 +1099,39 @@ function receiptRows(r: ReceiptDocInput): [string, string][] {
   return rows;
 }
 
-/** One-page payment receipt PDF with the business logo. */
+/** True when nothing is left to pay on the invoice after this payment. */
+export function receiptIsFull(r: Pick<ReceiptDocInput, 'balance'>): boolean {
+  return parseDecimal(r.balance) <= 0n;
+}
+
+/** "PAID IN FULL" or "PART PAYMENT", as printed on the receipt and in its QR code. */
+export function receiptStatus(r: Pick<ReceiptDocInput, 'balance'>): string {
+  return receiptIsFull(r) ? 'PAID IN FULL' : 'PART PAYMENT';
+}
+
+/**
+ * Text inside the receipt's QR code: the same facts as the printed receipt, line by line.
+ * Only a very long note is shortened, so the code always fits and scans.
+ */
+export function receiptQrText(r: ReceiptDocInput): string {
+  const cur = r.currency as Invoice['currency'];
+  const from = [r.issuer.businessName, r.issuer.phone ? formatPhone(r.issuer.phone) : '', r.issuer.email ?? ''].filter((x) => x && x.trim());
+  const head = [
+    `RECEIPT ${r.number}`,
+    `Status: ${receiptStatus(r)}`,
+    `From: ${from.join(' · ')}`,
+    `Amount received: ${formatMoney(r.amount, cur)}`,
+    ...receiptRows(r).map(([k, v]) => `${k}: ${oneLine(v)}`),
+  ];
+  const note = oneLine(r.note ?? '');
+  for (const max of [Infinity, 400, 120, 0]) {
+    const text = [...head, ...(note && max > 0 ? [`Note: ${clip(note, max)}`] : [])].join('\n');
+    if (utf8Length(text) <= INVOICE_QR_BUDGET) return text;
+  }
+  return head.join('\n');
+}
+
+/** One-page payment receipt PDF with the business logo and a QR code of its details. */
 export function receiptPdf(r: ReceiptDocInput, opts: PdfOptions = {}): Uint8Array {
   const doc = newDoc(false, opts);
   const W = doc.internal.pageSize.getWidth();
@@ -1024,7 +1163,7 @@ export function receiptPdf(r: ReceiptDocInput, opts: PdfOptions = {}): Uint8Arra
   doc.text(pdfSafe(`Receipt ${r.number}`), W - M, y + 14, { align: 'right' });
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(...accent);
-  doc.text('PAID', W - M, y + 30, { align: 'right' });
+  doc.text(receiptStatus(r), W - M, y + 30, { align: 'right' });
   y += 76;
 
   doc.setFont('helvetica', 'bold');
@@ -1077,11 +1216,24 @@ export function receiptPdf(r: ReceiptDocInput, opts: PdfOptions = {}): Uint8Arra
     doc.setTextColor(...MUTED);
     doc.text(doc.splitTextToSize(pdfSafe(r.note.trim()), W - 2 * M) as string[], M, y);
   }
-  y += 30;
+  y += 24;
+  // QR code with the receipt's details (always shown), "Thank you" beside it.
+  const qrText = receiptQrText(r);
+  const qrSize = qrPdfSize(qrText);
+  const H = doc.internal.pageSize.getHeight();
+  if (y + qrSize + 40 > H - 40) {
+    doc.addPage();
+    y = M;
+  }
+  drawQr(doc, qrText, M, y, qrSize);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(...MUTED);
+  doc.text('Scan for the receipt details', M + qrSize / 2, y + qrSize + 12, { align: 'center' });
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
   doc.setTextColor(...INK);
-  doc.text('Thank you for your payment.', M, y);
+  doc.text('Thank you for your payment.', M + qrSize + 24, y + qrSize / 2);
   footer(doc, `${r.issuer.businessName} - Receipt ${r.number}`, M);
   return toBytes(doc);
 }
@@ -1105,15 +1257,16 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
 small,.muted{color:var(--muted)}h1{margin:24px 0 4px;font-size:2.4rem}.paid{color:var(--accent);font-weight:700;letter-spacing:.04em}
 .amount{background:var(--cream);border:1px solid var(--border);border-radius:12px;padding:16px 20px;margin:20px 0}.amount strong{display:block;font-size:2rem;color:var(--accent)}
 table{width:100%;border-collapse:collapse}th,td{padding:10px 0;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}td{text-align:right}th{font-weight:400;color:var(--muted)}
-.strong td{font-weight:700}@media print{body,main{padding:0;background:#fff}main{border:0;border-radius:0;max-width:none}}
+.strong td{font-weight:700}.end{display:flex;align-items:center;gap:24px;margin-top:24px;flex-wrap:wrap}.qr{margin:0;text-align:center}.qr svg{display:block;width:132px;height:132px}.qr figcaption{font-size:.75rem;color:var(--muted)}@media print{body,main{padding:0;background:#fff}main{border:0;border-radius:0;max-width:none}}
 </style></head>
 <body><main>
-<header>${logo}<small>Receipt ${esc(r.number)} · <span class="paid">PAID</span></small></header>
+<header>${logo}<small>Receipt ${esc(r.number)} · <span class="paid">${receiptStatus(r)}</span></small></header>
 <h1>Receipt</h1>
 <p class="muted">${from.map(esc).join('<br>')}</p>
 <div class="amount"><span class="muted">Amount received</span><strong>${esc(formatMoney(r.amount, r.currency as Invoice['currency']))}</strong></div>
 <table><tbody>${rows}</tbody></table>
 ${r.note?.trim() ? `<p class="muted">${nl2br(r.note)}</p>` : ''}
-<p><strong>Thank you for your payment.</strong></p>
+<div class="end"><figure class="qr">${qrSvg(receiptQrText(r), `QR code with the details of receipt ${r.number}`)}<figcaption>Scan for the receipt details</figcaption></figure>
+<p><strong>Thank you for your payment.</strong></p></div>
 </main></body></html>`;
 }

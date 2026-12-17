@@ -9,6 +9,7 @@ import { BackupError, DataExportService, parseBackup, readBackupBytes, type Back
 import { DemoDataService } from '../../core/services/demo-data.service';
 import { ENTITY_TYPES, type AutomationSettings, type EntityType } from '../../core/model/types';
 import { formatDateTime } from '../../shared/util/format';
+import { buildIcs, type CalendarItem } from '../../core/domain/ics';
 
 export function entityLabel(e: EntityType): string {
   const s = e.replace(/_/g, ' ');
@@ -68,6 +69,10 @@ function bytes(n: number): string {
             @for (e of entities; track e) { <option [value]="e">{{ label(e) }}</option> }
           </select>
           <button class="btn" (click)="exportCsv()">Export CSV</button>
+        </div>
+        <div class="row">
+          <button class="btn" (click)="exportCalendar()"><fy-icon name="calendar" /> Export calendar (.ics)</button>
+          <span class="muted small">Task due dates, milestones, quote and invoice due dates as all-day events. Import the file into Google, Apple or Outlook Calendar; importing again later updates them.</span>
         </div>
       </section>
 
@@ -203,6 +208,40 @@ export class DataSettingsPage {
   }
   protected when(iso: string) {
     return formatDateTime(iso);
+  }
+
+  protected async exportCalendar() {
+    const items: CalendarItem[] = [];
+    const clientName = (id: string | null | undefined) => (id ? this.store.get('client', id)?.name ?? '' : '');
+    for (const t of this.store.list('task')()) {
+      if (!t.dueDate || t.status === 'done' || t.status === 'cancelled') continue;
+      const p = this.store.get('project', t.projectId);
+      items.push({ uid: `task-${t.id}`, date: t.dueDate, title: `Due: ${t.title}`, description: [p?.name, clientName(t.clientId)].filter(Boolean).join(' · '), category: 'Task' });
+    }
+    for (const n of this.store.list('wbs_node')()) {
+      if (!n.milestone || !n.milestoneDate) continue;
+      const p = this.store.get('project', n.projectId);
+      items.push({ uid: `milestone-${n.id}`, date: n.milestoneDate, title: `Milestone: ${n.title}`, description: p?.name ?? '', category: 'Milestone' });
+    }
+    for (const i of this.store.list('invoice')()) {
+      if (!i.dueDate || i.status === 'draft' || i.status === 'void' || i.status === 'paid') continue;
+      items.push({ uid: `invoice-${i.id}`, date: i.dueDate, title: `Payment due: ${i.number ?? 'invoice'} (${clientName(i.clientId)})`, category: 'Invoice' });
+    }
+    for (const q of this.store.list('quote')()) {
+      if (!q.validUntil || (q.status !== 'draft' && q.status !== 'sent')) continue;
+      items.push({ uid: `quote-${q.id}`, date: q.validUntil, title: `Quote ${q.number} expires (${clientName(q.clientId)})`, category: 'Quote' });
+    }
+    if (!items.length) {
+      this.toast.show('Nothing with a date to export yet.');
+      return;
+    }
+    const name = this.store.workspace()?.name || 'Fyrway';
+    try {
+      await this.platform.files.save('fyrway-calendar.ics', 'text/calendar', new TextEncoder().encode(buildIcs(items, name)));
+      this.toast.success(`Exported ${items.length} calendar ${items.length === 1 ? 'event' : 'events'}.`);
+    } catch (e) {
+      this.toast.error(`Could not export: ${(e as Error).message}`);
+    }
   }
 
   protected async exportCsv() {

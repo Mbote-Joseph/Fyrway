@@ -6,7 +6,8 @@ import { nowIso } from '../../core/data/ids';
 import { CLIENT_KIND_LABELS, PROJECT_COLORS, PROJECT_TYPE_LABELS, projectDefaults } from '../../core/data/defaults';
 import { newId } from '../../core/data/ids';
 import { INVOICE_STATUS_LABEL } from '../../core/domain/invoice';
-import { isValidDecimal } from '../../core/domain/money';
+import { formatMoney, isValidDecimal, parseDecimal } from '../../core/domain/money';
+import { clientPayStats } from '../../core/domain/finance';
 import { CURRENCIES, type ClientKind, type Contact, type CurrencyCode, type ProjectType } from '../../core/model/types';
 import { FormsModule } from '@angular/forms';
 import { ConfirmService } from '../../shared/ui/confirm.service';
@@ -15,6 +16,7 @@ import { IconComponent } from '../../shared/ui/icon.component';
 import { ToastService } from '../../shared/ui/toast.service';
 import { formatDate, localToday } from '../../shared/util/format';
 import { ClientTasksComponent } from './client-tasks.component';
+import { ClientUpdateDialogComponent } from './client-update-dialog.component';
 import { PhoneInputComponent } from '../../shared/ui/phone-input.component';
 import { clientCards, contactName } from '../../core/domain/vcard';
 import { ContactsService } from '../../core/services/contacts.service';
@@ -27,7 +29,7 @@ const TYPES: ProjectType[] = ['freelance', 'thesis', 'senior', 'side', 'personal
 
 @Component({
   selector: 'fy-client-detail',
-  imports: [ReactiveFormsModule, FormsModule, RouterLink, EmptyStateComponent, IconComponent, ClientTasksComponent, PhoneInputComponent, PhoneActionsComponent, FilesComponent],
+  imports: [ReactiveFormsModule, FormsModule, RouterLink, EmptyStateComponent, IconComponent, ClientTasksComponent, PhoneInputComponent, PhoneActionsComponent, FilesComponent, ClientUpdateDialogComponent],
   styles: [`
     .contact-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; }
     .warn-text { color: var(--fyr-due-soon); }
@@ -103,6 +105,21 @@ export class ClientDetailPage {
     ).sort((a, b) => (b.invoice.issueDate ?? '').localeCompare(a.invoice.issueDate ?? '')),
   );
   protected readonly balances = computed(() => subtotalsByCurrency(this.invoices()));
+  /** How this client pays: days to pay, late share, slow-payer flag. */
+  protected readonly payStats = computed(() =>
+    clientPayStats(
+      this.id(),
+      this.invoices().map((r) => ({ invoice: r.invoice, status: r.status, total: parseDecimal(r.totals.total), paid: parseDecimal(r.totals.paid), balance: parseDecimal(r.totals.balance) })),
+      this.store.list('payment')(),
+    ),
+  );
+  protected readonly lifetime = computed(() => [...this.payStats().lifetime].filter(([, v]) => v > 0n).sort((a, b) => a[0].localeCompare(b[0])));
+  protected pct(share: number) {
+    return Math.round(share * 100);
+  }
+  protected m2(v: bigint, c: CurrencyCode) {
+    return formatMoney(v, c);
+  }
 
   private loadedFor = '';
 

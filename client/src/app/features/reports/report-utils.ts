@@ -94,6 +94,9 @@ export interface InvoiceView {
   total: bigint;
   paid: bigint;
   balance: bigint;
+  /** Tax charged and the amount it was charged on (after discount), minor units. */
+  tax?: bigint;
+  taxable?: bigint;
 }
 
 export function invoiceViews(
@@ -114,6 +117,8 @@ export function invoiceViews(
         total: parseDecimal(totals.total),
         paid: parseDecimal(totals.paid),
         balance: parseDecimal(totals.balance),
+        tax: parseDecimal(totals.tax),
+        taxable: parseDecimal(totals.taxableAmount),
       };
     });
 }

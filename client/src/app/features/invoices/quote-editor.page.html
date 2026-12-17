@@ -114,25 +114,25 @@
           <fy-empty icon="invoices" title="No items yet" message="Add what you will deliver: a title, quantity and price for each item." />
         } @else {
           <div class="table-wrap">
-            <table class="table lines" aria-label="Quote items">
+            <table class="table lines stack-mobile" aria-label="Quote items">
               <thead><tr><th>Title</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Discount %</th><th class="num">Amount</th>@if (editable()) { <th><span class="sr-only">Actions</span></th> }</tr></thead>
               <tbody>
                 @for (l of q.lines; track l.id; let i = $index; let last = $last) {
                   <tr>
                     @if (editable()) {
-                      <td><input class="input desc" [attr.aria-label]="'Item ' + (i + 1) + ' title'" [value]="l.description" (change)="patchLine(l, { description: $any($event.target).value })" /></td>
-                      <td><input class="input mono qty" inputmode="decimal" [attr.aria-label]="'Item ' + (i + 1) + ' quantity'" [value]="l.quantity" (change)="patchLine(l, { quantity: $any($event.target).value.trim() || '1' })" /></td>
-                      <td><input class="input mono" inputmode="decimal" [attr.aria-label]="'Item ' + (i + 1) + ' price'" [attr.aria-invalid]="!valid(l.unitRate)" [value]="l.unitRate" (change)="patchLine(l, { unitRate: $any($event.target).value.trim() })" /></td>
-                      <td><input class="input mono" inputmode="decimal" [attr.aria-label]="'Item ' + (i + 1) + ' discount percent'" [value]="l.discountPercent" (change)="patchLine(l, { discountPercent: $any($event.target).value.trim() || '0' })" /></td>
-                      <td class="num mono">{{ m(amount(l), q.currency) }}</td>
-                      <td><div class="row" style="flex-wrap: nowrap">
+                      <td data-label="Title"><input class="input desc" [attr.aria-label]="'Item ' + (i + 1) + ' title'" [value]="l.description" (change)="patchLine(l, { description: $any($event.target).value })" /></td>
+                      <td data-label="Qty"><input class="input mono qty" inputmode="decimal" [attr.aria-label]="'Item ' + (i + 1) + ' quantity'" [value]="l.quantity" (change)="patchLine(l, { quantity: $any($event.target).value.trim() || '1' })" /></td>
+                      <td data-label="Price"><input class="input mono" inputmode="decimal" [attr.aria-label]="'Item ' + (i + 1) + ' price'" [attr.aria-invalid]="!valid(l.unitRate)" [value]="l.unitRate" (change)="patchLine(l, { unitRate: $any($event.target).value.trim() })" /></td>
+                      <td data-label="Discount %"><input class="input mono" inputmode="decimal" [attr.aria-label]="'Item ' + (i + 1) + ' discount percent'" [value]="l.discountPercent" (change)="patchLine(l, { discountPercent: $any($event.target).value.trim() || '0' })" /></td>
+                      <td class="num mono" data-label="Amount">{{ m(amount(l), q.currency) }}</td>
+                      <td class="actions"><div class="row" style="flex-wrap: nowrap">
                         <button class="btn icon sm ghost" (click)="move(l, -1)" [disabled]="i === 0" [attr.aria-label]="'Move item ' + (i + 1) + ' up'"><fy-icon name="arrowUp" /></button>
                         <button class="btn icon sm ghost" (click)="move(l, 1)" [disabled]="last" [attr.aria-label]="'Move item ' + (i + 1) + ' down'"><fy-icon name="arrowDown" /></button>
                         <button class="btn icon sm ghost" (click)="removeLine(l)" [attr.aria-label]="'Remove item ' + (i + 1)"><fy-icon name="trash" /></button>
                       </div></td>
                     } @else {
-                      <td>{{ l.description }}</td><td class="num mono">{{ l.quantity }}</td><td class="num mono">{{ m(l.unitRate, q.currency) }}</td>
-                      <td class="num mono">{{ l.discountPercent !== '0' ? l.discountPercent + '%' : '' }}</td><td class="num mono">{{ m(amount(l), q.currency) }}</td>
+                      <td data-label="Title">{{ l.description }}</td><td class="num mono" data-label="Qty">{{ l.quantity }}</td><td class="num mono" data-label="Price">{{ m(l.unitRate, q.currency) }}</td>
+                      <td class="num mono" data-label="Discount %">{{ l.discountPercent !== '0' ? l.discountPercent + '%' : '–' }}</td><td class="num mono" data-label="Amount">{{ m(amount(l), q.currency) }}</td>
                     }
                   </tr>
                 }
@@ -153,6 +153,18 @@
             <div class="amount mono" aria-live="polite"><span class="muted small">Amount</span><br /><strong>{{ m(itemAmount(), q.currency) }}</strong></div>
             <button type="submit" class="btn" [disabled]="!itemValid()"><fy-icon name="plus" /> Add item</button>
           </form>
+          @if (ai.possible()) {
+            <details class="more-sources" style="margin-top: 12px">
+              <summary class="muted small"><fy-icon name="lightbulb" [size]="16" /> Draft items from the client's message (AI)</summary>
+              <div class="stack" style="margin-top: 8px">
+                <label for="q-ai-msg" class="small">Paste what the client asked for</label>
+                <textarea id="q-ai-msg" class="textarea" rows="5" [value]="aiMessage()" (input)="aiMessage.set($any($event.target).value)" placeholder="e.g. We need a logo, a 5-page website and someone to manage Instagram for 3 months."></textarea>
+                <p class="muted small" style="margin:0">When you press Draft, this message and your hourly rate go to your Fyrway server and its AI provider (Claude). The items are added for you to check and price; nothing is sent to the client.</p>
+                <div class="row"><button type="button" class="btn sm" (click)="draftItems()" [disabled]="aiBusy() || aiMessage().trim().length < 10">{{ aiBusy() ? 'Drafting…' : 'Draft items' }}</button></div>
+                @if (aiNotes()) { <div class="banner info small" role="note" style="white-space: pre-line"><strong>Questions and assumptions:</strong> {{ aiNotes() }}</div> }
+              </div>
+            </details>
+          }
         }
       </section>
 

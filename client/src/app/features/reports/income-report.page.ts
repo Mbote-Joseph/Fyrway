@@ -5,6 +5,8 @@ import { StoreService } from '../../core/data/store.service';
 import { todayISO } from '../../core/domain/dates';
 import { tablePdf } from '../../core/domain/export';
 import { incomeByClient, incomeByMonth, monthsBetween, periodRange, totalsByCurrency, type IncomeInvoice } from '../../core/domain/income';
+import { expenseTotals, profitByCurrency } from '../../core/domain/expense';
+import { combinedTotal } from '../../core/domain/finance';
 import { formatMoney, toDecimalString } from '../../core/domain/money';
 import { CURRENCIES, type CurrencyCode } from '../../core/model/types';
 import { PLATFORM } from '../../core/platform/platform';
@@ -57,17 +59,32 @@ const PERIODS: { key: Period; label: string }[] = [
           </select></div>
       </div>
 
-      @if (totals().length === 0) {
+      @if (totals().length === 0 && profit().length === 0) {
         <div class="card"><p class="muted">No invoices or payments in this period. <a routerLink="/invoices">Go to Invoices</a></p></div>
       } @else {
         <div class="grid-auto" role="list" aria-label="Totals by currency">
-          @for (t of totals(); track t.currency) {
+          @for (t of cards(); track t.currency) {
             <div class="card stack" role="listitem" [attr.data-currency]="t.currency" style="gap:6px">
               <strong class="mono">{{ t.currency }}</strong>
               <div class="row between"><span class="muted">Invoiced</span><span class="mono" [attr.data-testid]="'inc-invoiced-' + t.currency">{{ m(t.invoiced, t.currency) }}</span></div>
               <div class="row between"><span class="muted">Received</span><span class="mono" style="color: var(--fyr-complete)" [attr.data-testid]="'inc-received-' + t.currency">{{ m(t.received, t.currency) }}</span></div>
               <div class="row between"><span class="muted">Pending</span><span class="mono" [attr.data-testid]="'inc-pending-' + t.currency">{{ m(t.pending, t.currency) }}</span></div>
               <div class="row between"><span class="muted">Overdue</span><span class="mono" style="color: var(--fyr-blocked)">{{ m(t.overdue, t.currency) }}</span></div>
+              @if (profitOf(t.currency); as p) {
+                <div class="row between" style="border-top: 1px solid var(--fyr-border); padding-top: 6px"><span class="muted">Expenses</span><span class="mono" [attr.data-testid]="'inc-spent-' + t.currency">{{ m(p.spent, t.currency) }}</span></div>
+                <div class="row between"><strong>Profit</strong><strong class="mono" [style.color]="neg(p.profit) ? 'var(--fyr-blocked)' : null" [attr.data-testid]="'inc-profit-' + t.currency">{{ m(p.profit, t.currency) }}@if (p.margin !== null) { <span class="muted small"> ({{ p.margin }}%)</span> }</strong></div>
+              }
+            </div>
+          }
+          @if (combined(); as c) {
+            <div class="card stack" role="listitem" style="gap:6px" data-testid="inc-combined">
+              <strong>All currencies, about</strong>
+              <div class="row between"><span class="muted">Received</span><span class="mono">≈ {{ m(c.received, c.base) }}</span></div>
+              <div class="row between"><span class="muted">Expenses</span><span class="mono">≈ {{ m(c.spent, c.base) }}</span></div>
+              <div class="row between"><strong>Profit</strong><strong class="mono">≈ {{ m(c.received - c.spent, c.base) }}</strong></div>
+              <div class="row between"><span class="muted">Pending</span><span class="mono">≈ {{ m(c.pending, c.base) }}</span></div>
+              @if (c.missing.length) { <span class="small" style="color: var(--fyr-blocked)">No rate for {{ c.missing.join(', ') }}; left out. <a routerLink="/settings/invoicing">Set rates</a></span> }
+              @else { <span class="muted small">At your rates in <a routerLink="/settings/invoicing">Settings → Invoicing</a>.</span> }
             </div>
           }
         </div>
@@ -152,6 +169,39 @@ export class IncomeReportPage {
     return incomeByClient(invoices, payments, from, to).filter(this.cur);
   });
   protected readonly totals = computed(() => totalsByCurrency(this.monthRows()));
+  /** Expenses in the period, and profit = received - expenses, per currency. */
+  protected readonly profit = computed(() => {
+    const { from, to } = this.range();
+    const spent = expenseTotals(this.store.list('expense')().filter((x) => !this.currency() || x.currency === this.currency()), from, to);
+    const received = new Map(this.totals().map((t) => [t.currency, t.received] as const));
+    return profitByCurrency(received, spent);
+  });
+  /** Totals per currency, plus currencies that only have expenses in the period. */
+  protected readonly cards = computed(() => {
+    const t = this.totals();
+    const extra = this.profit()
+      .filter((p) => !t.some((x) => x.currency === p.currency))
+      .map((p) => ({ currency: p.currency, invoiced: 0n, received: 0n, pending: 0n, overdue: 0n, invoices: 0 }));
+    return [...t, ...extra].sort((a, b) => a.currency.localeCompare(b.currency));
+  });
+  protected neg(v: bigint) {
+    return v < 0n;
+  }
+  protected profitOf(c: CurrencyCode) {
+    return this.profit().find((p) => p.currency === c) ?? null;
+  }
+  /** One approximate figure in the main currency when more than one currency is involved. */
+  protected readonly combined = computed(() => {
+    const ws = this.store.workspace();
+    const cur = new Set([...this.totals().map((t) => t.currency), ...this.profit().map((p) => p.currency)]);
+    if (!ws || cur.size < 2) return null;
+    const base = ws.settings.baseCurrency ?? ws.issuer.defaultCurrency;
+    const rates = ws.settings.exchangeRates;
+    const r = combinedTotal(this.totals().map((t) => ({ currency: t.currency, amount: t.received })), base, rates);
+    const p = combinedTotal(this.totals().map((t) => ({ currency: t.currency, amount: t.pending })), base, rates);
+    const s = combinedTotal(this.profit().map((x) => ({ currency: x.currency, amount: x.spent })), base, rates);
+    return { base, received: r.total, pending: p.total, spent: s.total, missing: [...new Set([...r.missing, ...p.missing, ...s.missing])] };
+  });
   protected readonly charts = computed(() => {
     const { from, to } = this.range();
     const months = monthsBetween(from, to);

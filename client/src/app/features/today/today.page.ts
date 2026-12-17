@@ -22,6 +22,7 @@ import { openOutside } from '../../shared/util/open-chat';
 import { averageText, countFromDate, doneSince, lastWeekSentence, weekTarget } from '../../core/domain/productivity';
 import { TaskCountComponent } from '../tasks/task-count.component';
 import { uninvoicedTotals } from '../../core/domain/uninvoiced';
+import { budgetUse } from '../../core/domain/finance';
 import { SkySceneComponent } from './sky-scene.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { IconComponent } from '../../shared/ui/icon.component';
@@ -297,6 +298,23 @@ export class TodayPage {
   protected readonly billingRelevant = computed(
     () => this.store.list('project')().some((p) => p.billingEnabled && p.type !== 'personal') || this.store.list('invoice')().length > 0,
   );
+  /** Drafts made by repeating invoices that are still drafts. */
+  protected readonly repeatDrafts = computed(() => this.store.list('invoice')().filter((i) => i.repeatOf && i.status === 'draft'));
+  /** Active projects at 80% or more of a budget. */
+  protected readonly budgetAlerts = computed(() => {
+    const entries = this.store.list('time_entry')();
+    const expenses = this.store.list('expense')();
+    return this.store
+      .list('project')()
+      .filter((p) => !p.archivedAt && p.status !== 'completed' && (p.budgetHours || p.budgetAmount))
+      .map((p) => {
+        const u = budgetUse(p, entries, expenses);
+        return { id: p.id, name: p.name, level: u.level, pct: Math.round(Math.max(u.hoursShare ?? 0, u.amountShare ?? 0) * 100) };
+      })
+      .filter((b) => b.level === 'warn' || b.level === 'over')
+      .sort((a, b) => b.pct - a.pct);
+  });
+
   protected readonly invoiceSummary = computed(() => {
     if (!this.billingRelevant()) return null;
     const lines = this.store.list('invoice_line')();

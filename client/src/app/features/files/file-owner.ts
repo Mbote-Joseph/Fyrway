@@ -34,6 +34,10 @@ export function ownerOf(a: Pick<Attachment, 'ownerType' | 'ownerId'>, store: Pic
       const r = store.get('requirement', a.ownerId);
       return r && !r.deletedAt ? { label: `${r.ref} ${r.title}`, link: ['/projects', r.projectId, 'requirements'], kind: 'Requirement' } : null;
     }
+    case 'expense': {
+      const x = store.get('expense', a.ownerId);
+      return x && !x.deletedAt ? { label: `${x.vendor || x.category || 'Expense'} (${x.date})`, link: ['/invoices', 'expenses'], kind: 'Expense receipt' } : null;
+    }
     case 'workspace':
       return null;
   }

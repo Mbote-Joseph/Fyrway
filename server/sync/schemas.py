@@ -183,6 +183,8 @@ WORKSPACE_SETTINGS = {
     "timezone": "str",
     "privacyMode": "bool",
     "traceabilityExpected": "bool",
+    "baseCurrency": Eo(*CURRENCIES),
+    "exchangeRates": "dict?",
 }
 
 ORIGIN_WBS = ("manual", "template", "generated", "ai_suggested")
@@ -265,7 +267,7 @@ SCHEMAS: dict[str, dict] = {
         "conflictOf": "uuid?", "demo": "bool?",
     },
     "attachment": {
-        "ownerType": E("project", "task", "note", "requirement", "invoice", "client", "workspace"),
+        "ownerType": E("project", "task", "note", "requirement", "invoice", "client", "workspace", "expense"),
         "ownerId": "uuid",
         "filename": "str", "mime": "str", "size": F("int", lo=0), "sha256": "sha256", "localKey": "str?",
         "remoteKey": "str?", "uploadState": E("local", "pending", "uploaded", "failed"),
@@ -348,11 +350,15 @@ SCHEMAS: dict[str, dict] = {
     },
     "invoice_line": {
         "invoiceId": "uuid", "description": "str", "quantity": "signed_decimal", "unitRate": "decimal",
-        "discountPercent": "percent", "order": "num", "sourceType": E("manual", "time", "milestone", "task"),
+        "discountPercent": "percent", "order": "num", "sourceType": E("manual", "time", "milestone", "task", "expense"),
         "sourceIds": "list",
     },
     "payment": {
         "invoiceId": "uuid", "date": "date", "amount": "positive", "reference": "str", "paymentKey": "str",
+    },
+    "expense": {
+        "date": "date", "amount": "positive", "currency": E(*CURRENCIES), "category": "str", "vendor": "str",
+        "note": "str", "projectId": "uuid?", "clientId": "uuid?", "billable": "bool", "invoiceLineId": "uuid?",
     },
 }
 

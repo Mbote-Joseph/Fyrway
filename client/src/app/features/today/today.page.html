@@ -336,6 +336,28 @@
           <fy-icon name="chevronRight" />
         </a>
       }
+
+      @if (repeatDrafts().length) {
+        <a class="card uninv" routerLink="/invoices" [queryParams]="{ status: 'draft' }" data-testid="repeat-drafts-card">
+          <span class="uninv-icon"><fy-icon name="sync" [size]="22" /></span>
+          <span class="grow"><strong class="uninv-n">Repeat invoices ready</strong>
+            <span class="small muted uninv-sub">Drafts made from your repeating invoices. Check them and send.</span></span>
+          <span class="uninv-total mono">{{ repeatDrafts().length }}</span>
+          <fy-icon name="chevronRight" />
+        </a>
+      }
+
+      @if (budgetAlerts().length) {
+        <section class="card" aria-labelledby="h-budget">
+          <div class="card-header"><h2 id="h-budget"><fy-icon name="warning" /> Budgets</h2></div>
+          <ul class="list">
+            @for (b of budgetAlerts(); track b.id) {
+              <li class="row inv-item"><a [routerLink]="['/projects', b.id]" class="grow truncate">{{ b.name }}</a>
+                <span class="chip" [class.overdue]="b.level === 'over'" [class.due-soon]="b.level === 'warn'">{{ b.pct }}% used</span></li>
+            }
+          </ul>
+        </section>
+      }
     </aside>
   </div>
 </div>

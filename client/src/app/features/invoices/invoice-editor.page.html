@@ -23,9 +23,12 @@
           @if (payVerdict().ok && (status() === 'overdue' || status() === 'issued' || status() === 'partially_paid')) {
             <button class="btn wa" (click)="whatsapp(inv, 'reminder')"><fy-icon name="whatsapp" /> Remind on WhatsApp</button>
           }
-          @if (status() !== 'overdue') {
+          @if (status() !== 'overdue' && !fullyPaid()) {
             <button class="btn wa" (click)="whatsapp(inv, 'invoice')"><fy-icon name="whatsapp" /> Send on WhatsApp</button>
           }
+        }
+        @if (lastPayment(); as lp) {
+          <button class="btn" [class.primary]="fullyPaid()" (click)="openLastReceipt(inv)" [attr.aria-label]="(fullyPaid() ? 'Send receipt' : 'Receipt for the last payment') + ' (' + m(lp.amount, inv.currency) + ')'"><fy-icon name="invoices" /> {{ fullyPaid() ? 'Send receipt' : 'Last payment receipt' }}</button>
         }
         @if (voidVerdict().ok) {
           <button class="btn danger" (click)="voidInvoice()">Void</button>
@@ -33,9 +36,14 @@
         <button class="btn" (click)="showPreview.set(!showPreview())" [attr.aria-pressed]="showPreview()">{{ showPreview() ? 'Hide preview' : 'Preview' }}</button>
         <button class="btn" (click)="downloadPdf()"><fy-icon name="download" /> PDF</button>
         <button class="btn" (click)="print()"><fy-icon name="print" /> Print</button>
-        <button class="btn" (click)="share()"><fy-icon name="share" /> {{ canShare ? 'Share' : 'Save to share' }}</button>
+        @if (!fullyPaid()) {
+          <button class="btn" (click)="share()"><fy-icon name="share" /> {{ canShare ? 'Share' : 'Save to share' }}</button>
+        }
       </div>
     </header>
+    @if (fullyPaid()) {
+      <p class="banner info small" role="note">This invoice is paid in full, so it can't be sent again. Send the receipt instead: use <strong>Send receipt</strong>, or <strong>Receipt</strong> next to each payment below.</p>
+    }
 
     @if (error(); as e) {
       <div class="banner danger" role="alert" style="margin-bottom: 12px"><fy-icon name="warning" /> {{ e }}</div>
@@ -149,7 +157,7 @@
           <fy-empty icon="invoices" title="No lines yet" [message]="editable() ? 'Pick completed tasks for this client, or add an item below with a title and price.' : 'This invoice has no lines.'" />
         } @else {
           <div class="table-wrap">
-            <table class="table lines" aria-label="Invoice lines">
+            <table class="table lines stack-mobile" aria-label="Invoice lines">
               <thead>
                 <tr><th>Title</th><th class="num">Price</th><th class="num">Discount %</th><th class="num">Amount</th>@if (editable()) { <th><span class="sr-only">Actions</span></th> }</tr>
               </thead>
@@ -157,11 +165,11 @@
                 @for (l of lines(); track l.id; let i = $index; let last = $last) {
                   <tr>
                     @if (editable()) {
-                      <td>
+                      <td data-label="Title">
                         <input class="input desc" [attr.aria-label]="'Line ' + (i + 1) + ' title'" [ngModel]="l.description" (ngModelChange)="patchLine(l, { description: $event })" />
-                        @if (l.sourceType !== 'manual') { <div class="muted small">From {{ l.sourceType === 'time' ? 'billable time' : l.sourceType === 'task' ? 'completed task' : 'milestone' }}</div> }
+                        @if (l.sourceType !== 'manual') { <div class="muted small">From {{ l.sourceType === 'time' ? 'billable time' : l.sourceType === 'task' ? 'completed task' : l.sourceType === 'expense' ? 'an expense' : 'milestone' }}</div> }
                       </td>
-                      <td>
+                      <td data-label="Price">
                         <input class="input mono" inputmode="decimal" [attr.aria-label]="'Line ' + (i + 1) + ' price'" [attr.aria-invalid]="!validDecimal(l.unitRate)" [ngModel]="l.unitRate" (ngModelChange)="patchLine(l, { unitRate: $event })" />
                         @if (showQty(l)) {
                           <div class="qty muted small">×
@@ -170,9 +178,9 @@
                           </div>
                         }
                       </td>
-                      <td><input class="input mono" inputmode="decimal" [attr.aria-label]="'Line ' + (i + 1) + ' discount percent'" [attr.aria-invalid]="!validDecimal(l.discountPercent)" [ngModel]="l.discountPercent" (ngModelChange)="patchLine(l, { discountPercent: $event })" /></td>
-                      <td class="num mono" [attr.data-testid]="'line-amount-' + i">{{ m(amount(l), inv.currency) }}</td>
-                      <td>
+                      <td data-label="Discount %"><input class="input mono" inputmode="decimal" [attr.aria-label]="'Line ' + (i + 1) + ' discount percent'" [attr.aria-invalid]="!validDecimal(l.discountPercent)" [ngModel]="l.discountPercent" (ngModelChange)="patchLine(l, { discountPercent: $event })" /></td>
+                      <td class="num mono" data-label="Amount" [attr.data-testid]="'line-amount-' + i">{{ m(amount(l), inv.currency) }}</td>
+                      <td class="actions">
                         <div class="row" style="flex-wrap: nowrap">
                           <button class="btn icon sm ghost" (click)="move(l, -1)" [disabled]="i === 0" [attr.aria-label]="'Move line ' + (i + 1) + ' up'"><fy-icon name="arrowUp" /></button>
                           <button class="btn icon sm ghost" (click)="move(l, 1)" [disabled]="last" [attr.aria-label]="'Move line ' + (i + 1) + ' down'"><fy-icon name="arrowDown" /></button>
@@ -180,10 +188,10 @@
                         </div>
                       </td>
                     } @else {
-                      <td>{{ l.description }}</td>
-                      <td class="num mono">{{ m(l.unitRate, inv.currency) }}@if (showQty(l)) { <div class="muted small">× {{ l.quantity }}</div> }</td>
-                      <td class="num mono">{{ l.discountPercent && l.discountPercent !== '0' ? l.discountPercent + '%' : '' }}</td>
-                      <td class="num mono" [attr.data-testid]="'line-amount-' + i">{{ m(amount(l), inv.currency) }}</td>
+                      <td data-label="Title">{{ l.description }}</td>
+                      <td class="num mono" data-label="Price">{{ m(l.unitRate, inv.currency) }}@if (showQty(l)) { <div class="muted small">× {{ l.quantity }}</div> }</td>
+                      <td class="num mono" data-label="Discount %">{{ l.discountPercent && l.discountPercent !== '0' ? l.discountPercent + '%' : '–' }}</td>
+                      <td class="num mono" data-label="Amount" [attr.data-testid]="'line-amount-' + i">{{ m(amount(l), inv.currency) }}</td>
                     }
                   </tr>
                 }
@@ -208,6 +216,11 @@
             <div class="amount mono" aria-live="polite"><span class="muted small">Amount</span><br /><strong data-testid="item-amount">{{ m(itemAmount(), inv.currency) }}</strong></div>
             <button type="submit" class="btn" [disabled]="!itemValid()"><fy-icon name="plus" /> Add item</button>
           </form>
+          @if (unbilledExpenseCount() > 0) {
+            <div class="row" style="margin-top: 12px">
+              <button class="btn sm" (click)="addExpenses()"><fy-icon name="wallet" /> Add {{ unbilledExpenseCount() }} billable {{ unbilledExpenseCount() === 1 ? 'expense' : 'expenses' }}</button>
+            </div>
+          }
           @if (inv.projectId) {
             <details class="more-sources">
               <summary class="muted small">More sources for {{ project()?.name }}: billable time, approved milestones</summary>
@@ -295,6 +308,33 @@
               </div>
               <button class="btn primary" type="submit" [disabled]="busy()">Record payment</button>
             </form>
+          }
+        </section>
+      }
+
+      @if (inv.status !== 'void') {
+        <section class="card stack" aria-labelledby="repeat-h">
+          <h2 id="repeat-h">Repeat</h2>
+          @if (inv.repeatOf) { <p class="muted small" style="margin:0">Made from a repeating invoice. <a [routerLink]="['/invoices', inv.repeatOf]">Open the original</a></p> }
+          @if (inv.repeat; as r) {
+            <p style="margin:0"><strong>{{ repeatLabel[r.every] }}.</strong> Next draft on {{ date(r.nextDate) }}@if (r.until) {, until {{ date(r.until) }}}. You review and send each one; nothing is sent automatically.</p>
+            <div class="row">
+              <div class="field"><label for="rp-every">How often</label>
+                <select id="rp-every" class="select" [ngModel]="r.every" (ngModelChange)="setRepeat(inv, { every: $event })">
+                  @for (k of repeatKeys; track k) { <option [value]="k">{{ repeatLabel[k] }}</option> }
+                </select></div>
+              <div class="field"><label for="rp-next">Next draft on</label><input id="rp-next" class="input mono" type="date" [ngModel]="r.nextDate" (ngModelChange)="$event && setRepeat(inv, { nextDate: $event })" /></div>
+              <div class="field"><label for="rp-until">Stop after <span class="muted">(optional)</span></label><input id="rp-until" class="input mono" type="date" [ngModel]="r.until ?? ''" (ngModelChange)="setRepeat(inv, { until: $event || null })" /></div>
+              <button type="button" class="btn sm" style="align-self:flex-end" (click)="stopRepeat(inv)">Stop repeating</button>
+            </div>
+          } @else {
+            <p class="muted small" style="margin:0">For retainers and monthly work: a new draft with the same lines is made on each date, ready for you to check and send.</p>
+            <div class="row">
+              <button type="button" class="btn sm" (click)="startRepeat(inv, 'month')"><fy-icon name="sync" /> Repeat every month</button>
+              <button type="button" class="btn sm ghost" (click)="startRepeat(inv, 'week')">Every week</button>
+              <button type="button" class="btn sm ghost" (click)="startRepeat(inv, 'quarter')">Every 3 months</button>
+              <button type="button" class="btn sm ghost" (click)="startRepeat(inv, 'year')">Every year</button>
+            </div>
           }
         </section>
       }

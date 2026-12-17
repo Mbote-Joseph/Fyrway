@@ -1,9 +1,11 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { ThemeService, type ThemePref } from '../../core/services/theme.service';
+import { AppLockSettingsComponent } from './app-lock-settings.component';
 
 /** Settings → General: theme, text size, keyboard shortcuts. */
 @Component({
   selector: 'fy-general-settings',
+  imports: [AppLockSettingsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="stack-lg">
@@ -25,6 +27,7 @@ import { ThemeService, type ThemePref } from '../../core/services/theme.service'
         <p class="muted">Fyrway follows your system text size. Use {{ mod }} + and {{ mod }} − (browser zoom) or your operating system's
           display settings to make text larger; layouts stay usable at 200% zoom.</p>
       </section>
+      <fy-app-lock-settings />
       <section class="card">
         <h2>Keyboard shortcuts</h2>
         <div class="table-wrap">

@@ -89,6 +89,22 @@ def test_receipt_wording_stays_editable_after_issue(owner, workspace, billing_se
     assert r2["status"] == "rejected" and "receipts" in r2["error"]
 
 
+def test_repeat_schedule_stays_editable_after_issue_but_amounts_do_not(owner, workspace, billing_setup, make_draft):
+    from sync.models import SyncRecord
+    from tests.test_billing_commands import issue
+    ws = workspace.pk
+    inv = make_draft()
+    issue(owner, inv)
+    cur = SyncRecord.objects.get(entity="invoice", record_id=inv)
+    repeat = {"every": "month", "nextDate": "2027-01-16", "until": None}
+    [r] = owner.push(ws, [docs.op("invoice", {**cur.data, "repeat": repeat}, base_version=cur.version)])
+    assert r["status"] == "applied", r
+    assert SyncRecord.objects.get(entity="invoice", record_id=inv).data["repeat"] == repeat
+    changed = {**cur.data, "repeat": repeat, "taxRate": "99"}
+    [r2] = owner.push(ws, [docs.op("invoice", changed, base_version=r["version"])])
+    assert r2["status"] == "rejected" and "taxRate" in r2["error"]
+
+
 def quote_doc(ws_id, client_id, **extra):
     return docs._merge(extra, docs.base(
         ws_id, number="Q-261118-4F2", clientId=client_id, projectId=None, currency="AED", status="sent",

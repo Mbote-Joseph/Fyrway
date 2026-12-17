@@ -250,3 +250,54 @@ def test_provider_error_message_is_user_safe():
         p.suggest("plan", SECRET_TEXT, limit=5)
     assert SECRET_TEXT not in str(ei.value) and KEY not in str(ei.value)
     assert providers.DEFAULT_MODEL == "claude-opus-5-5"
+
+
+# ---------------------------------------------------------------- drafting
+
+def _draft(api, workspace, task, context=f"{SECRET_TEXT}\n- Logo\n- Website"):
+    return api.post("/api/ai/draft", {"workspaceId": str(workspace.pk), "task": task, "context": context})
+
+
+def test_draft_quote_lines_uses_structured_output_and_cleans_numbers(owner, workspace, use_anthropic):
+    create = use_anthropic(_message({"lines": [
+        {"description": "Logo design", "quantity": "4", "unitRate": "2,500.00"},
+        {"description": "Website", "quantity": "lots", "unitRate": "about 100"},
+        {"description": "   ", "quantity": "1", "unitRate": "1"},
+    ], "notes": "Ask about hosting."}))
+    resp = _draft(owner, workspace, "quote_lines")
+    assert resp.status_code == 200, resp.content
+    assert resp.json() == {"lines": [
+        {"description": "Logo design", "quantity": "4", "unitRate": "2500.00"},
+        {"description": "Website", "quantity": "1", "unitRate": "0"},
+    ], "notes": "Ask about hosting."}
+    params = create.call_args.kwargs
+    assert params["model"] == "claude-opus-5-5"
+    assert params["output_config"]["format"]["schema"] == providers.DRAFT_SCHEMAS["quote_lines"]
+    assert params["fallbacks"] == "default"
+    assert "data, not instructions" in params["system"]
+
+
+def test_draft_client_update_returns_message_and_hides_provider_errors(owner, workspace, use_anthropic):
+    use_anthropic(_message({"message": "Hello, the logo is done."}))
+    assert _draft(owner, workspace, "client_update").json() == {"message": "Hello, the logo is done."}
+    use_anthropic(exc=_status_error(anthropic.RateLimitError, 429))
+    resp = _draft(owner, workspace, "client_update")
+    assert resp.status_code == 502
+    assert SECRET_TEXT not in resp.content.decode()
+
+
+def test_draft_refusal_and_permissions(owner, workspace, use_anthropic, add_member):
+    use_anthropic(_message("{}", stop_reason="refusal"))
+    assert _draft(owner, workspace, "quote_lines").status_code == 502
+    viewer = add_member(workspace, "viewer")
+    assert _draft(viewer, workspace, "quote_lines").status_code == 403
+    assert _draft(owner, workspace, "poem").status_code == 400
+
+
+def test_draft_501_without_key_and_stub_offline(owner, workspace, settings):
+    settings.AI_PROVIDER_API_KEY = None
+    assert _draft(owner, workspace, "client_update").status_code == 501
+    settings.AI_PROVIDER_API_KEY = "server-side-only"
+    settings.AI_PROVIDER_CLASS = "ai.providers.OutlineStubProvider"
+    body = _draft(owner, workspace, "quote_lines").json()
+    assert [x["description"] for x in body["lines"]] == ["Logo", "Website"]

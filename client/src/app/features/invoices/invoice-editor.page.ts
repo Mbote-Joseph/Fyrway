@@ -9,7 +9,9 @@ import { PLATFORM } from '../../core/platform/platform';
 import { INVOICE_STATUS_LABEL, canBillProject, canPerform, effectiveStatus } from '../../core/domain/invoice';
 import { isValidDecimal, lineAmount } from '../../core/domain/money';
 import { taskLineRate } from '../../core/domain/task-billing';
-import { CURRENCIES, type CurrencyCode, type Invoice, type InvoiceLine, type InvoiceStatus } from '../../core/model/types';
+import { CURRENCIES, type CurrencyCode, type Invoice, type InvoiceLine, type InvoiceRepeat, type InvoiceStatus, type RepeatEvery } from '../../core/model/types';
+import { REPEAT_LABEL, nextRepeatDate } from '../../core/domain/recurring-invoice';
+import { unbilledExpenses } from '../../core/domain/expense';
 import { PROJECT_TYPE_LABELS } from '../../core/data/defaults';
 import { ActivityFeedComponent } from '../../shared/ui/activity-feed.component';
 import { ConfirmService } from '../../shared/ui/confirm.service';
@@ -41,8 +43,7 @@ import { clientComboOptions } from '../../shared/ui/client-options';
     .method .details { display: block; white-space: pre-line; color: var(--fyr-text-muted); font-size: 0.875rem; overflow-wrap: anywhere; }
     .btn.wa { color: var(--fyr-complete); }
     .lines td { vertical-align: top; }
-    .lines .input { min-width: 70px; }
-    .lines .desc { min-width: 200px; }
+    @media (min-width: 721px) { .lines .input { min-width: 70px; } .lines .desc { min-width: 200px; } }
     .lines .qty { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
     .lines .qty .input { min-width: 0; width: 90px; }
     .add-item { display: grid; grid-template-columns: minmax(180px, 2fr) minmax(100px, 1fr) minmax(90px, 1fr) auto auto; gap: 12px; align-items: end; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--fyr-border); }
@@ -105,7 +106,7 @@ export class InvoiceEditorPage {
     const id = this.id();
     return this.store
       .list('payment')()
-      .filter((p) => p.invoiceId === id)
+      .filter((p) => p.invoiceId === id && !p.deletedAt)
       .sort((a, b) => a.date.localeCompare(b.date));
   });
   protected readonly totals = computed(() => {
@@ -203,7 +204,16 @@ export class InvoiceEditorPage {
     return this.messages.enabled();
   });
   protected whatsapp(inv: Invoice, kind: 'invoice' | 'reminder') {
+    if (this.fullyPaid()) return; // a paid invoice is not sent again: send its receipt
     this.waDialog().show(this.messages.request(inv, kind));
+  }
+  /** Paid in full: the invoice is no longer sent or shared, only its receipts. */
+  protected readonly fullyPaid = computed(() => this.status() === 'paid');
+  /** The most recent payment (for "Send receipt" at the top of the page). */
+  protected readonly lastPayment = computed(() => [...this.payments()].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))[0] ?? null);
+  protected openLastReceipt(inv: Invoice) {
+    const p = this.lastPayment();
+    if (p) this.receiptDialog().show(inv, p);
   }
   protected readonly payVerdict = computed(() => {
     const inv = this.invoice();
@@ -408,6 +418,42 @@ export class InvoiceEditorPage {
     });
   }
 
+  protected readonly repeatLabel = REPEAT_LABEL;
+  protected readonly repeatKeys = Object.keys(REPEAT_LABEL) as RepeatEvery[];
+  protected readonly unbilledExpenseCount = computed(() => {
+    const inv = this.invoice();
+    if (!inv || !this.editable()) return 0;
+    return unbilledExpenses(this.store.list('expense')(), { clientId: inv.clientId, projectId: inv.projectId ?? null, currency: inv.currency }).length;
+  });
+  protected addExpenses() {
+    const inv = this.invoice();
+    if (!inv) return;
+    this.run(() => {
+      const n = this.actions.addFromExpenses(inv);
+      if (n) this.toast.success(`Added ${n} billable ${n === 1 ? 'expense' : 'expenses'}.`);
+      else this.toast.show(`No billable ${inv.currency} expenses to add.`);
+    });
+  }
+  protected startRepeat(inv: Invoice, every: RepeatEvery) {
+    const from = inv.issueDate ?? localToday();
+    let next = nextRepeatDate(from, every);
+    while (next <= localToday()) next = nextRepeatDate(next, every);
+    this.run(() => {
+      this.actions.setRepeat(inv, { every, nextDate: next, until: null });
+      this.toast.success(`The next draft will be ready on ${this.date(next)}.`);
+    });
+  }
+  protected setRepeat(inv: Invoice, patch: Partial<InvoiceRepeat>) {
+    if (!inv.repeat) return;
+    this.run(() => this.actions.setRepeat(inv, { ...inv.repeat!, ...patch }));
+  }
+  protected stopRepeat(inv: Invoice) {
+    this.run(() => {
+      this.actions.setRepeat(inv, null);
+      this.toast.show('This invoice no longer repeats.');
+    });
+  }
+
   protected addMilestones() {
     const inv = this.invoice();
     if (!inv) return;
@@ -507,7 +553,7 @@ export class InvoiceEditorPage {
   }
   protected async share() {
     const d = this.doc();
-    if (!d) return;
+    if (!d || this.fullyPaid()) return;
     const bytes = renderInvoicePdf(d);
     if (this.platform.files.share) await this.platform.files.share(`${this.fileBase()}.pdf`, 'application/pdf', bytes);
     else await this.platform.files.save(`${this.fileBase()}.pdf`, 'application/pdf', bytes);

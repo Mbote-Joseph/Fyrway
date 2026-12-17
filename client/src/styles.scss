@@ -222,6 +222,20 @@ small, .small { font-size: 0.75rem; }
 .input:focus, .select:focus, .textarea:focus { outline: 2px solid var(--fyr-focus); outline-offset: 0; border-color: transparent; }
 .input[aria-invalid='true'] { border-color: var(--fyr-blocked); }
 @media (pointer: coarse) { .input, .select { min-height: 44px; font-size: 1rem; } .textarea { font-size: 1rem; } }
+/* Fields never grow past their column (long option text, iOS date/time controls). */
+.input, .select, .textarea { min-width: 0; max-width: 100%; }
+.select { text-overflow: ellipsis; }
+input.input[type='date'], input.input[type='time'], input.input[type='datetime-local'], input.input[type='month'], input.input[type='week'] {
+  display: block; min-width: 0; max-width: 100%; text-align: left; line-height: 1.4;
+}
+input.input::-webkit-date-and-time-value { text-align: left; margin: 0; min-height: 1.4em; }
+input.input::-webkit-datetime-edit { padding: 0; }
+/* iOS Safari/WKWebView: native date controls keep their own width and height and centre the text. */
+@supports (-webkit-touch-callout: none) {
+  input.input[type='date'], input.input[type='time'], input.input[type='datetime-local'], input.input[type='month'], input.input[type='week'] {
+    -webkit-appearance: none; appearance: none; height: 44px;
+  }
+}
 .checkbox { display: inline-flex; align-items: center; gap: var(--fyr-space-8); cursor: pointer; }
 .checkbox input { width: 18px; height: 18px; accent-color: var(--fyr-action); }
 fieldset { border: 1px solid var(--fyr-border); border-radius: var(--fyr-radius-12); padding: var(--fyr-space-16); margin: 0; }
@@ -324,3 +338,28 @@ details.more > summary { cursor: pointer; min-height: 32px; display: flex; align
 .rt-content mark { background: var(--fyr-note-hl-yellow); color: inherit; border-radius: 2px; padding: 0 1px; }
 .rt-content p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--fyr-text-muted); float: left; height: 0; pointer-events: none; }
 .rt-content .ProseMirror-selectednode { outline: 2px solid var(--fyr-focus); }
+
+/* ------------------------------------------------------------ tables that become stacked cards on phones */
+@media (max-width: 720px) {
+  .table.stack-mobile, .table.stack-mobile tbody { display: block; width: 100%; }
+  .table.stack-mobile thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .table.stack-mobile tr {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--fyr-space-8) var(--fyr-space-12);
+    padding: var(--fyr-space-12) 0; border-bottom: 1px solid var(--fyr-border);
+  }
+  .table.stack-mobile td { display: block; min-width: 0; padding: 0; border: 0; text-align: left; }
+  .table.stack-mobile td:first-child, .table.stack-mobile td.actions { grid-column: 1 / -1; }
+  .table.stack-mobile td[data-label]::before {
+    content: attr(data-label); display: block; margin-bottom: 4px;
+    font: 600 0.75rem/1.3 var(--fyr-font); color: var(--fyr-text-muted);
+  }
+  .table.stack-mobile .input { min-width: 0; width: 100%; }
+  .table.stack-mobile td.actions .row { justify-content: flex-end; }
+}
+
+/* ------------------------------------------------------------ phones: fields in a row share the width evenly */
+@media (max-width: 560px) {
+  .row > .field { flex: 1 1 calc(50% - var(--fyr-space-8)); min-width: 0 !important; }
+  .row > .field.grow, .row > .field.wide, .row > .field:has(> input[type='search']) { flex-basis: 100%; }
+  .row > .field > .input, .row > .field > .select { width: 100%; }
+}

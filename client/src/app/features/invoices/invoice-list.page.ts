@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { WorkFactsService } from '../../core/services/work-facts.service';
 import { StoreService } from '../../core/data/store.service';
 import { PLATFORM } from '../../core/platform/platform';
@@ -75,6 +75,7 @@ const STATUSES: InvoiceStatus[] = ['draft', 'issued', 'partially_paid', 'paid', 
         <a routerLink="/invoices" class="active" aria-current="page">Invoices</a>
         <a routerLink="/invoices/quotes">Quotes</a>
         <a routerLink="/invoices/not-invoiced">Not invoiced@if (uninvoiced() > 0) { <span class="chip no-dot due-soon" style="margin-left:6px">{{ uninvoiced() }}</span> }</a>
+        <a routerLink="/invoices/expenses">Expenses</a>
       </nav>
 
       <section class="card" aria-labelledby="subtotals-h" style="margin-bottom: 16px">
@@ -205,7 +206,7 @@ export class InvoiceListPage {
   protected readonly statuses = STATUSES;
   protected readonly currencies = CURRENCIES;
   protected readonly statusLabel = INVOICE_STATUS_LABEL;
-  protected readonly status = signal('');
+  protected readonly status = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('status') ?? '');
   protected readonly client = signal('');
   protected readonly currency = signal('');
   protected readonly project = signal('');

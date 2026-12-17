@@ -20,6 +20,7 @@ import { IconComponent } from '../../shared/ui/icon.component';
 import { ToastService } from '../../shared/ui/toast.service';
 import { formatDate, localToday } from '../../shared/util/format';
 import { invoiceLabel, money, statusChipClass } from './billing-util';
+import { AiDraftService } from '../../core/services/ai-draft.service';
 import { QuoteActionsService } from './quote-actions.service';
 import { WhatsAppDialogComponent, type WhatsAppRecipient } from './whatsapp-dialog.component';
 
@@ -31,8 +32,7 @@ import { WhatsAppDialogComponent, type WhatsAppRecipient } from './whatsapp-dial
   templateUrl: './quote-editor.page.html',
   styles: [`
     .lines td { vertical-align: top; }
-    .lines .input { min-width: 70px; }
-    .lines .desc { min-width: 200px; }
+    @media (min-width: 721px) { .lines .input { min-width: 70px; } .lines .desc { min-width: 200px; } }
     .lines .qty { width: 80px; }
     .add-item { display: grid; grid-template-columns: minmax(180px, 2fr) minmax(70px, 0.6fr) minmax(100px, 1fr) minmax(80px, 0.8fr) auto auto; gap: 12px; align-items: end;
       margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--fyr-border); }
@@ -181,6 +181,38 @@ export class QuoteEditorPage {
     const q = this.quote();
     if (q) this.run(() => this.actions.moveLine(q, l.id, dir));
   }
+  protected readonly ai = inject(AiDraftService);
+  protected readonly aiMessage = signal('');
+  protected readonly aiBusy = signal(false);
+  protected readonly aiNotes = signal('');
+  protected async draftItems() {
+    const q = this.quote();
+    if (!q || this.aiBusy()) return;
+    const client = this.store.get('client', q.clientId);
+    const project = q.projectId ? this.store.get('project', q.projectId) : null;
+    const rate = client?.hourlyRate || project?.hourlyRate || '';
+    const context = [`Currency: ${q.currency}`, rate ? `Hourly rate: ${rate} ${q.currency}` : 'Hourly rate: unknown', '', 'Client message:', this.aiMessage().trim()].join('\n');
+    this.aiBusy.set(true);
+    try {
+      const d = await this.ai.draft('quote_lines', context);
+      const cur = this.quote() ?? q;
+      if (!d.lines.length) this.toast.show('No items found in that message.');
+      this.run(() => {
+        let latest = cur;
+        for (const l of d.lines) {
+          this.actions.addLine(latest, { description: l.description, quantity: l.quantity, unitRate: l.unitRate, discountPercent: '0' });
+          latest = this.quote() ?? latest;
+        }
+      });
+      this.aiNotes.set(d.notes);
+      if (d.lines.length) this.toast.success(`Added ${d.lines.length} draft ${d.lines.length === 1 ? 'item' : 'items'}. Check the prices.`);
+    } catch (e) {
+      this.toast.error((e as Error).message);
+    } finally {
+      this.aiBusy.set(false);
+    }
+  }
+
   protected addItem() {
     const q = this.quote();
     if (!q || !this.itemValid()) return;

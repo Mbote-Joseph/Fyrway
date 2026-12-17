@@ -120,6 +120,10 @@ export interface WorkspaceSettings {
   automation?: Partial<AutomationSettings>;
   /** Task counts start here: a preset (`CountPreset`) or a date. Missing = last 7 days. */
   taskCountFrom?: string;
+  /** Currency for combined totals ("about KES 1.2M across all currencies"). Missing = the invoice default currency. */
+  baseCurrency?: CurrencyCode;
+  /** How much one unit of each currency is worth in the base currency, e.g. { USD: "129.50" } with base KES. */
+  exchangeRates?: Partial<Record<CurrencyCode, DecimalString>>;
 }
 
 export interface Workspace extends BaseRecord {
@@ -206,6 +210,10 @@ export interface Project extends BaseRecord {
   actualEnd?: ISODate | null;
   /** Per-project WIP limit for in_progress tasks (0 = workspace default). */
   wipLimit: number;
+  /** Planned hours for the whole project (null/missing = no hours budget). */
+  budgetHours?: number | null;
+  /** Planned cost/fee in the project currency: time at the hourly rate plus expenses (null/missing = none). */
+  budgetAmount?: DecimalString | null;
   tags: string[];
   customFields: CustomField[];
   templateId?: string | null;
@@ -476,7 +484,7 @@ export interface Note extends BaseRecord {
 
 export interface Attachment extends BaseRecord {
   /** `workspace`: a general file shared with everyone in the workspace (ownerId = workspace id). */
-  ownerType: 'project' | 'task' | 'note' | 'requirement' | 'invoice' | 'client' | 'workspace';
+  ownerType: 'project' | 'task' | 'note' | 'requirement' | 'invoice' | 'client' | 'workspace' | 'expense';
   ownerId: UUID;
   filename: string;
   mime: string;
@@ -786,6 +794,20 @@ export interface Invoice extends BaseRecord {
   issuePending?: boolean;
   /** Project type at the time of issue, for audit if classification changes. */
   projectTypeAtIssue?: ProjectType | null;
+  /** Repeat this invoice: a new draft with the same lines is made on each `nextDate`. */
+  repeat?: InvoiceRepeat | null;
+  /** The invoice this one was repeated from. */
+  repeatOf?: UUID | null;
+}
+
+export type RepeatEvery = 'week' | 'month' | 'quarter' | 'year';
+
+export interface InvoiceRepeat {
+  every: RepeatEvery;
+  /** Date of the next draft (its issue date). */
+  nextDate: ISODate;
+  /** Stop after this date (null = until turned off). */
+  until?: ISODate | null;
 }
 
 export interface InvoiceLine extends BaseRecord {
@@ -796,8 +818,29 @@ export interface InvoiceLine extends BaseRecord {
   /** Per-line discount percent */
   discountPercent: DecimalString;
   order: number;
-  sourceType: 'manual' | 'time' | 'milestone' | 'task';
+  sourceType: 'manual' | 'time' | 'milestone' | 'task' | 'expense';
   sourceIds: UUID[];
+}
+
+// ---------------------------------------------------------------- expenses
+
+/** Money spent for work: software, transport, a subcontractor… Optionally billed back to the client. */
+export interface Expense extends BaseRecord {
+  date: ISODate;
+  /** Positive decimal in `currency`. */
+  amount: DecimalString;
+  currency: CurrencyCode;
+  /** e.g. "Software", "Transport" (free text; suggestions in EXPENSE_CATEGORIES). */
+  category: string;
+  /** Who was paid. */
+  vendor: string;
+  note: string;
+  projectId?: UUID | null;
+  clientId?: UUID | null;
+  /** The client pays this back: it can be added to their invoice. */
+  billable: boolean;
+  /** Set once billed (anti double-billing, like time entries). */
+  invoiceLineId?: UUID | null;
 }
 
 // ---------------------------------------------------------------- quotes
@@ -885,6 +928,7 @@ export interface EntityMap {
   invoice: Invoice;
   invoice_line: InvoiceLine;
   payment: Payment;
+  expense: Expense;
 }
 
 export type EntityType = keyof EntityMap;
@@ -894,6 +938,7 @@ export const ENTITY_TYPES: EntityType[] = [
   'requirement', 'trace_link', 'import_source', 'baseline', 'note', 'attachment',
   'reminder', 'time_entry', 'event', 'change_request', 'risk', 'issue', 'retrospective',
   'decision', 'lesson', 'experiment', 'skill', 'learning_objective', 'project_template', 'quote', 'invoice', 'invoice_line', 'payment',
+  'expense',
 ];
 
 // ---------------------------------------------------------------- sync

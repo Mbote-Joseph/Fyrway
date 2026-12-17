@@ -61,7 +61,7 @@ export const UPLOAD_ORDER: EntityType[] = [
   'workspace', 'client', 'project', 'project_template', 'wbs_node', 'task', 'dependency', 'requirement',
   'trace_link', 'import_source', 'baseline', 'inbox_item', 'note', 'attachment', 'reminder', 'time_entry',
   'change_request', 'risk', 'issue', 'retrospective', 'decision', 'lesson', 'experiment', 'skill', 'learning_objective',
-  'quote', 'invoice', 'invoice_line', 'payment', 'event',
+  'quote', 'invoice', 'invoice_line', 'payment', 'expense', 'event',
 ];
 
 /** Rejections caused by ordering (missing referenced record) are retried a few times. */

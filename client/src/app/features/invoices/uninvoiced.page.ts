@@ -25,6 +25,7 @@ import { InvoiceActionsService } from './invoice-actions.service';
       <a routerLink="/invoices">Invoices</a>
       <a routerLink="/invoices/quotes">Quotes</a>
       <a routerLink="/invoices/not-invoiced" class="active" aria-current="page">Not invoiced</a>
+      <a routerLink="/invoices/expenses">Expenses</a>
     </nav>
     <div class="stack-lg">
       @if (facts.uninvoicedCount(); as n) {

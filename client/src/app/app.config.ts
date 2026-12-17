@@ -3,6 +3,7 @@ import { provideRouter, withComponentInputBinding, withInMemoryScrolling, withHa
 import { routes } from './app.routes';
 import { StoreService } from './core/data/store.service';
 import { BackgroundService } from './core/services/background.service';
+import { AppLockService } from './core/services/app-lock.service';
 import { ThemeService } from './core/services/theme.service';
 
 export const appConfig: ApplicationConfig = {
@@ -15,7 +16,9 @@ export const appConfig: ApplicationConfig = {
       inject(ThemeService);
       const store = inject(StoreService);
       const bg = inject(BackgroundService);
+      const lock = inject(AppLockService);
       await store.init();
+      await lock.init();
       void bg.start();
     }),
   ],

@@ -1,5 +1,5 @@
 <a class="skip-link" href="#main">Skip to content</a>
-<div class="shell" [class.bare]="bare()">
+<div class="shell" [class.bare]="bare()" [attr.inert]="lock.locked() ? '' : null" [attr.aria-hidden]="lock.locked() ? 'true' : null">
   @if (!bare()) {
   <nav class="sidebar" aria-label="Main">
     <a routerLink="/today" class="brand" aria-label="Fyrway home">
@@ -100,3 +100,4 @@
 </div>
 <fy-quick-add />
 <fy-dialog-host />
+@if (lock.locked()) { <fy-lock-screen /> }

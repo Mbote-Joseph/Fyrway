@@ -13,7 +13,8 @@ import {
   releasedSources,
   voidInvoice,
 } from '../../core/domain/invoice';
-import type { Invoice, InvoiceLine, Payment, Project, Task } from '../../core/model/types';
+import type { Invoice, InvoiceLine, InvoiceRepeat, Payment, Project, Task } from '../../core/model/types';
+import { buildLinesFromExpenses } from '../../core/domain/expense';
 import {
   TaskBillingContext,
   buildBillingIndex,
@@ -173,6 +174,13 @@ export class InvoiceActionsService {
       for (const e of this.store.list('time_entry')()) if (e.invoiceLineId === line.id) this.store.update('time_entry', e.id, { invoiceLineId: null });
       return;
     }
+    if (rel.type === 'expense') {
+      for (const id of rel.ids) {
+        const x = this.store.get('expense', id);
+        if (x && x.invoiceLineId === line.id) this.store.update('expense', id, { invoiceLineId: null });
+      }
+      return;
+    }
     for (const id of rel.ids) {
       if (rel.type === 'time') {
         const e = this.store.get('time_entry', id);
@@ -218,6 +226,37 @@ export class InvoiceActionsService {
       for (const p of built.patches) this.store.update('time_entry', p.id, p.patch);
       return built.lines.length;
     });
+  }
+
+  /** Billable expenses not invoiced yet for this invoice's client (and project), in its currency. */
+  addFromExpenses(inv: Invoice): number {
+    this.assertEditable(inv);
+    const expenses = this.store
+      .list('expense')()
+      .filter((x) => x.clientId === inv.clientId || (!x.clientId && !!inv.projectId && x.projectId === inv.projectId))
+      .filter((x) => !inv.projectId || !x.projectId || x.projectId === inv.projectId);
+    return this.store.transaction(() => {
+      const lines = this.linesOf(inv.id);
+      const built = buildLinesFromExpenses({
+        expenses,
+        invoiceId: inv.id,
+        workspaceId: inv.workspaceId,
+        currency: inv.currency,
+        existingLines: this.store.list('invoice_line')(),
+        startOrder: lines.reduce((m, l) => Math.max(m, l.order), -1) + 1,
+        now: nowIso(),
+        newId,
+      });
+      for (const l of built.lines) this.store.create('invoice_line', l);
+      for (const p of built.patches) this.store.update('expense', p.id, p.patch);
+      return built.lines.length;
+    });
+  }
+
+  /** Repeat schedule: allowed on drafts and issued invoices (not void); it never changes the amounts. */
+  setRepeat(inv: Invoice, repeat: InvoiceRepeat | null) {
+    if (inv.status === 'void') throw new BillingActionError('A voided invoice cannot repeat.');
+    this.store.update('invoice', inv.id, { repeat });
   }
 
   billingIndex() {

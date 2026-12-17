@@ -21,6 +21,37 @@
       </dl>
     </section>
 
+    @if (p.type !== 'personal' || budget().level !== 'none') {
+      <section class="card stack" aria-labelledby="ov-budget">
+        <div class="card-header">
+          <h2 id="ov-budget">Budget and money</h2>
+          @if (budget().level === 'over') { <span class="chip overdue">Over budget</span> }
+          @else if (budget().level === 'warn') { <span class="chip due-soon">Near the budget</span> }
+          @else if (budget().level === 'ok') { <span class="chip done">Within budget</span> }
+        </div>
+        <div class="inline-form">
+          <div class="field"><label for="ov-bh">Budget hours</label>
+            <input id="ov-bh" class="input mono" type="number" min="0" step="0.5" [ngModel]="p.budgetHours ?? ''" (change)="saveBudgetHours($any($event.target).value)" placeholder="None" /></div>
+          <div class="field"><label for="ov-ba">Budget ({{ p.currency }})</label>
+            <input id="ov-ba" class="input mono" inputmode="decimal" [ngModel]="p.budgetAmount ?? ''" (change)="saveBudgetAmount($any($event.target).value)" placeholder="None" /></div>
+        </div>
+        @if (budget().hoursBudget) {
+          <div class="row"><div class="progress" style="flex:1" role="progressbar" aria-label="Budget hours used" [attr.aria-valuenow]="pct(budget().hoursShare)" aria-valuemin="0" aria-valuemax="100"><span [style.width.%]="bar(budget().hoursShare)" [style.background]="barColor(budget().hoursShare)"></span></div>
+            <span class="mono small">{{ budget().hoursUsed }} / {{ budget().hoursBudget }} h ({{ pct(budget().hoursShare) }}%)</span></div>
+        }
+        @if (budget().amountBudget) {
+          <div class="row"><div class="progress" style="flex:1" role="progressbar" aria-label="Budget money used" [attr.aria-valuenow]="pct(budget().amountShare)" aria-valuemin="0" aria-valuemax="100"><span [style.width.%]="bar(budget().amountShare)" [style.background]="barColor(budget().amountShare)"></span></div>
+            <span class="mono small">{{ money(budget().amountUsed) }} of {{ money(budget().amountBudget!) }} ({{ pct(budget().amountShare) }}%)</span></div>
+          @if (!p.hourlyRate) { <p class="muted small" style="margin:0">Set an hourly rate (Edit project) so logged time counts toward the money budget. Expenses already count.</p> }
+        }
+        <dl class="dl">
+          <dt>Received</dt><dd class="mono">@for (r of money2(); track r.currency) { <span>{{ fmt(r.received, r.currency) }}&nbsp; </span> } @empty { — }</dd>
+          <dt>Expenses</dt><dd class="mono">@for (r of money2(); track r.currency) { @if (r.spent) { <span>{{ fmt(r.spent, r.currency) }}&nbsp; </span> } } <a routerLink="/invoices/expenses" class="small">Expenses</a></dd>
+          <dt>Profit</dt><dd class="mono">@for (r of money2(); track r.currency) { <span [style.color]="neg(r.profit) ? 'var(--fyr-blocked)' : null">{{ fmt(r.profit, r.currency) }}@if (r.margin !== null) { <span class="muted"> ({{ r.margin }}%)</span> }&nbsp; </span> } @empty { — }</dd>
+        </dl>
+      </section>
+    }
+
     <section class="card stack" aria-labelledby="ov-next">
       <h2 id="ov-next">Why next</h2>
       @for (r of next(); track r.task.id) {

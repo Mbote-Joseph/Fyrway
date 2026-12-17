@@ -37,6 +37,7 @@ type Filter = '' | QuoteDisplayStatus | 'open';
         <a routerLink="/invoices">Invoices</a>
         <a routerLink="/invoices/quotes" class="active" aria-current="page">Quotes</a>
         <a routerLink="/invoices/not-invoiced">Not invoiced@if (uninvoiced() > 0) { <span class="chip no-dot due-soon" style="margin-left:6px">{{ uninvoiced() }}</span> }</a>
+        <a routerLink="/invoices/expenses">Expenses</a>
       </nav>
 
       <form class="card new" (submit)="$event.preventDefault(); create()" aria-label="New quote">
