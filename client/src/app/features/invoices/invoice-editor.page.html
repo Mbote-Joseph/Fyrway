@@ -41,10 +41,6 @@
         }
       </div>
     </header>
-    @if (fullyPaid()) {
-      <p class="banner info small" role="note">This invoice is paid in full, so it can't be sent again. Send the receipt instead: use <strong>Send receipt</strong>, or <strong>Receipt</strong> next to each payment below.</p>
-    }
-
     @if (error(); as e) {
       <div class="banner danger" role="alert" style="margin-bottom: 12px"><fy-icon name="warning" /> {{ e }}</div>
     }
@@ -54,11 +50,9 @@
     @if (draft() && !issueVerdict().ok && issueVerdict().reason) {
       <div class="banner" role="status" style="margin-bottom: 12px"><fy-icon name="info" /> {{ issueVerdict().reason }}</div>
     }
-    @if (!draft()) {
+    @if (inv.status === 'void') {
       <div class="banner info" role="status" style="margin-bottom: 12px">
-        <fy-icon name="info" />
-        @if (inv.status === 'void') { Voided {{ inv.voidedAt ? date(inv.voidedAt.slice(0, 10)) : '' }}{{ inv.voidReason ? ': ' + inv.voidReason : '' }}. }
-        @else { Issued invoices are locked. The amounts, lines, client and issuer details are a snapshot from issue time. }
+        <fy-icon name="info" /> Voided {{ inv.voidedAt ? date(inv.voidedAt.slice(0, 10)) : '' }}{{ inv.voidReason ? ': ' + inv.voidReason : '' }}.
       </div>
     }
     @if (draft() && missingIssuer()) {

@@ -39,7 +39,6 @@ test('part payment: receipt says part payment with a QR code; paid in full: invo
   await expect(rc2.frameLocator('iframe[title="Receipt preview"]').locator('body')).toContainText('PAID IN FULL');
   await rc2.getByRole('button', { name: 'Close' }).click();
 
-  await expect(page.getByRole('note')).toContainText("can't be sent again");
   await expect(page.getByRole('button', { name: /^(Share|Save to share)$/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Send on WhatsApp' })).toHaveCount(0);
   await page.getByRole('button', { name: /^Send receipt/ }).click();

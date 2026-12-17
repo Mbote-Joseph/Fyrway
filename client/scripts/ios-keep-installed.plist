@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Runs scripts/ios-keep-installed.sh every hour and at login, from a private copy of client/ in
+     ~/Library/Developer/FyrwayIosKeeper/client (macOS does not let background jobs read the
+     Desktop; the path must have no spaces or the SQLite plugin fails to build). Refresh that copy after installing a new version on the phone:
+       rsync -a --delete --exclude /.angular --exclude /dist --exclude /test-results --exclude /playwright-report \
+         --exclude /android --exclude /ios/App/build client/ ~/Library/Developer/FyrwayIosKeeper/client/
+     Turn on:  cp client/scripts/ios-keep-installed.plist ~/Library/LaunchAgents/app.fyrway.ios-keeper.plist
+               launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/app.fyrway.ios-keeper.plist
+     Turn off: launchctl bootout gui/$(id -u)/app.fyrway.ios-keeper
+               rm ~/Library/LaunchAgents/app.fyrway.ios-keeper.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>app.fyrway.ios-keeper</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/zsh</string><string>/Users/josephmbote/Library/Developer/FyrwayIosKeeper/client/scripts/ios-keep-installed.sh</string></array>
+  <key>StartInterval</key><integer>3600</integer>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Standard</string>
+  <key>EnvironmentVariables</key>
+  <dict><key>CI</key><string>1</string><key>NG_CLI_ANALYTICS</key><string>false</string></dict>
+  <key>StandardOutPath</key><string>/Users/josephmbote/Library/Application Support/FyrwayIosKeeper/launchd.log</string>
+  <key>StandardErrorPath</key><string>/Users/josephmbote/Library/Application Support/FyrwayIosKeeper/launchd.log</string>
+</dict>
+</plist>
